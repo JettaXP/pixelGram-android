@@ -27,6 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -92,6 +97,12 @@ fun ProfileHeader(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     var infoHeight by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0.dp) }
+    var rootRect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var badgeRect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val supporters by graph.remote.supporters.collectAsState()
+    val badgeNumber = supporters.numbers[userId]
+    var showBadgeTip by androidx.compose.runtime.remember(userId) { androidx.compose.runtime.mutableStateOf(badgeNumber != null && userId != snapshot.meId) }
+    var tipWidth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     val path = localPhoto ?: snapshot.files[photoFileId]
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val e = expand().coerceIn(0f, 1f)
@@ -101,7 +112,7 @@ fun ProfileHeader(
         val height = collapsedHeight + (maxOf(full, collapsedHeight) - collapsedHeight) * e
         val size = AvatarSize + (full - AvatarSize) * e
         val top = avatarTop * (1f - e)
-        Box(Modifier.fillMaxWidth().height(height + 12.dp * e)) {
+        Box(Modifier.fillMaxWidth().height(height + 12.dp * e).onGloballyPositioned { rootRect = it.boundsInWindow() }) {
             val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
             val profileUser = snapshot.users[userId]
             val profileChat = if (profileUser == null) graph.store.chat(userId) else null
@@ -277,7 +288,9 @@ fun ProfileHeader(
                             modifier = if (onTitleClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onTitleClick).padding(horizontal = 6.dp) else Modifier,
                         )
                     }
-                    NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
+                    androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { badgeRect = it.boundsInWindow() }) {
+                        NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
+                    }
                 }
                 if (!subtitle.isNullOrBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
@@ -292,6 +305,17 @@ fun ProfileHeader(
                     it()
                 }
                 Spacer(Modifier.height(16.dp))
+            }
+            if (showBadgeTip && badgeNumber != null && badgeRect != null) {
+                val gap = with(density) { 10.dp.roundToPx() }
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .offset { IntOffset((badgeRect!!.center.x - rootRect.left).toInt() - tipWidth / 2, (badgeRect!!.bottom - rootRect.top).toInt() + gap) }
+                        .onSizeChanged { tipWidth = it.width },
+                ) {
+                    com.pixelgram.android.feature.pixel.SupporterBadgeTooltip(badgeNumber, onClick = { com.pixelgram.android.feature.pixel.SupporterWindows.other = userId }, onDone = { showBadgeTip = false })
+                }
             }
             val tint = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurface, Color.White, e)
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tint) {

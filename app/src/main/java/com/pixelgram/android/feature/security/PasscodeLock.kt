@@ -179,7 +179,10 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         }
                         if (inside) change.consume()
                         if (!change.pressed) {
-                            scope.launch { progress.animateTo(0f, tween(300, easing = Standard)) }
+                            scope.launch {
+                                if (progress.value < 1f) progress.animateTo(1f, tween(33, easing = LinearEasing))
+                                progress.animateTo(0f, tween(300, easing = Standard))
+                            }
                             if (inside) {
                                 change.consume()
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -225,7 +228,7 @@ fun PinPad(title: String, subtitle: String?, error: Boolean, length: Int, biomet
             Column(header, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.Lock, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(16.dp))
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                 if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(24.dp))
                 PinShapes(length, if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, Modifier.padding(horizontal = 24.dp).graphicsLayer { translationX = shake.value / 30f })

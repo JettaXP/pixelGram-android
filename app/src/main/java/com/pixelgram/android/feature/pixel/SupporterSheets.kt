@@ -3,7 +3,6 @@ package com.pixelgram.android.feature.pixel
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,9 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,10 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -119,17 +115,15 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
             Text(stringResource(R.string.supporter_perks_you, number), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
             Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 PerkRow(
-                    Icons.Rounded.Verified,
+                    Icons.Outlined.Verified,
                     stringResource(R.string.supporter_perk_badge_title),
                     stringResource(R.string.supporter_perk_badge_text),
-                    chevron = true,
                     onClick = { close(); navigator.open(ProfileKey(myId)) },
                 )
                 PerkRow(
                     Icons.Rounded.Headphones,
                     stringResource(R.string.supporter_perk_now_title),
                     stringResource(R.string.supporter_perk_now_text),
-                    chevron = true,
                     onClick = { close(); navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
                 )
             }
@@ -161,8 +155,8 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
             )
             Text(stringResource(R.string.supporter_other_sub), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                PerkRow(Icons.Rounded.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), chevron = false, onClick = {})
-                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), chevron = false, onClick = {})
+                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), onClick = {})
+                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), onClick = {})
             }
             Button(
                 onClick = { close() },
@@ -175,7 +169,7 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
 }
 
 @Composable
-private fun PerkRow(icon: ImageVector, title: String, desc: String, chevron: Boolean, onClick: () -> Unit) {
+private fun PerkRow(icon: ImageVector, title: String, desc: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
@@ -189,12 +183,11 @@ private fun PerkRow(icon: ImageVector, title: String, desc: String, chevron: Boo
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text(desc, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
     }
 }
 
 @Composable
-private fun BadgePill(text: String) {
+internal fun BadgePill(text: String) {
     val animate = animationsOn()
     val a = MaterialTheme.colorScheme.primaryContainer
     val b = MaterialTheme.colorScheme.tertiaryContainer
@@ -203,11 +196,6 @@ private fun BadgePill(text: String) {
         animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing)),
         label = "shift",
     ).value else 0.5f
-    val sweep = if (animate) rememberInfiniteTransition(label = "pill-sweep").animateFloat(
-        initialValue = -0.6f, targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(keyframes { durationMillis = 3600; -0.6f at 0; 1.6f at 1600 }),
-        label = "sweep",
-    ).value else 2f
     Box(
         Modifier
             .clip(CircleShape)
@@ -220,21 +208,53 @@ private fun BadgePill(text: String) {
                     ),
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                 )
-                if (sweep in -0.5f..1.5f) {
-                    val band = size.width * 0.4f
-                    val x = size.width * sweep
-                    rotate(degrees = 20f, pivot = Offset(x, size.height / 2f)) {
-                        drawRect(
-                            color = Color.White.copy(alpha = 0.4f),
-                            topLeft = Offset(x - band / 2f, -size.height),
-                            size = Size(band, size.height * 3f),
-                        )
-                    }
-                }
             }
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+
+
+@Composable
+fun SupporterBadgeTooltip(number: Int, onClick: () -> Unit, onDone: () -> Unit) {
+    val animate = animationsOn()
+    var shown by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(250)
+        shown = true
+        kotlinx.coroutines.delay(4000)
+        shown = false
+        kotlinx.coroutines.delay(320)
+        onDone()
+    }
+    val grow = if (animate) androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0.1f, tween(300), label = "tip-grow").value else 1f
+    val fade = if (animate) androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(300), label = "tip-fade").value else 1f
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = grow
+                scaleY = grow
+                alpha = fade
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            }
+            .clickable(onClick = {
+                onClick()
+                onDone()
+            }),
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.width(18.dp).height(9.dp)) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width / 2f, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path, MaterialTheme.colorScheme.primaryContainer)
+        }
+        BadgePill(stringResource(R.string.supporter_other_pill, number))
     }
 }
 
