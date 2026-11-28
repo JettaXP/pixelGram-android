@@ -137,8 +137,8 @@ fun UniqueGiftArt(gift: TdApi.UpgradedGift, modifier: Modifier = Modifier, shape
         if (thumb != null) {
             val path = files[thumb.id]
             if (path == null) LaunchedEffect(thumb.id) { graph.store.requestFileAsync(thumb.id) }
-            val image by produceState<ImageBitmap?>(null, path) {
-                value = path?.let { withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } }
+            val image by produceState<ImageBitmap?>(null, path, still) {
+                value = if (still) null else path?.let { withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } }
             }
             val tint = colors?.let { giftColor(it.symbolColor) } ?: MaterialTheme.colorScheme.onSurfaceVariant
             val filter = remember(tint) { ColorFilter.tint(tint, BlendMode.SrcIn) }

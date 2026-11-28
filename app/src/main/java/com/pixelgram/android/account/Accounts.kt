@@ -92,7 +92,8 @@ object Accounts {
             }
         }
         prefs(context).edit().putInt("active", id).commit()
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.pixelgram.android.MainActivity")
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)
         Runtime.getRuntime().exit(0)

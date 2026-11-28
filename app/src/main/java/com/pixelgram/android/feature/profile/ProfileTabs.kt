@@ -250,12 +250,16 @@ private fun GiftsGrid(graph: AppGraph, owner: TdApi.MessageSender) {
     val meId by remember { androidx.compose.runtime.derivedStateOf { store.value.meId } }
     val own = (owner as? TdApi.MessageSenderUser)?.userId == meId
     val ordered = remember(list) { list.sortedByDescending { it.isPinned } }
+    val windowView = androidx.compose.ui.platform.LocalView.current
     Grid(ordered.withIndex().toList()) { (index, gift) ->
         val shape = cellShape(index, ordered.size, 3)
         val upgraded = (gift.gift as? TdApi.SentGiftUpgraded)?.gift
         var visible by remember { mutableStateOf(false) }
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { visible = it.boundsInWindow().height > 0f }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Received(gift, own) },
+            Modifier.fillMaxSize().onGloballyPositioned {
+                val bounds = it.boundsInWindow()
+                visible = bounds.bottom > 0f && bounds.top < windowView.rootView.height
+            }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Received(gift, own) },
             contentAlignment = Alignment.Center,
         ) {
             if (upgraded != null) {

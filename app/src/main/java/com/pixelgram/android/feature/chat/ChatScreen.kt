@@ -1943,7 +1943,11 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             draft = RichDraft()
         },
     )
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = Modifier.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
+    ) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
             val replySnapshot by com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState()
             val target = editing ?: replyTo

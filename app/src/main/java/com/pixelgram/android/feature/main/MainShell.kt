@@ -47,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Badge
@@ -363,7 +364,13 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            accountsOpen = !accountsOpen
+                            com.pixelgram.android.account.Accounts.setDrawerOpen(accountsContext, accountsOpen)
+                        }
+                        .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
                 ) {
                     Avatar(
                         title = me?.name.orEmpty(),

@@ -387,8 +387,8 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
     }) {
         Column(Modifier.fillMaxSize()) {
             val chips = remember { mutableStateListOf<Long>().apply { addAll(initial) } }
-            androidx.compose.runtime.LaunchedEffect(selected.toList()) { selected.forEach { if (it !in chips) chips.add(it) } }
             var focused by remember { mutableStateOf<Long?>(null) }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -408,6 +408,7 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                             onClick = {
                                 if (active) {
                                     selected.remove(id)
+                                    chips.remove(id)
                                     focused = null
                                 } else {
                                     focused = id
@@ -417,7 +418,7 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                             color = bg,
                             contentColor = fg,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)) {
                                 Box(Modifier.size(28.dp)) {
                                     Avatar(c?.title.orEmpty(), id, c?.local ?: c?.photo?.let { snapshot.files[it] }, c?.mini, 28.dp)
                                     androidx.compose.animation.AnimatedVisibility(active, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
@@ -433,6 +434,7 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                     }
                 }
             }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
                 OutlinedTextField(query, { query = it }, placeholder = { Text(stringResource(R.string.privacy_search)) }, singleLine = true, shape = CircleShape, modifier = Modifier.weight(1f))
                 if (selected.isNotEmpty()) TextButton(onClick = { selected.clear() }) { Text(stringResource(R.string.privacy_deselect_all)) }
@@ -442,7 +444,12 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                 itemsIndexed(shown, key = { _, it -> it.id }) { index, c ->
                     val checked = c.id in selected
                     androidx.compose.material3.SegmentedListItem(
-                        onClick = { if (checked) selected.remove(c.id) else selected.add(c.id) },
+                        onClick = {
+                            if (checked) selected.remove(c.id) else {
+                                selected.add(c.id)
+                                if (c.id !in chips) chips.add(c.id)
+                            }
+                        },
                         shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, shown.size),
                         colors = com.pixelgram.android.ui.components.segmentedColors(),
                         leadingContent = {
