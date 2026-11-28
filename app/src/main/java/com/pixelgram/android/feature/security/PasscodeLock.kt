@@ -167,6 +167,7 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     scope.launch { progress.animateTo(1f, tween(33, easing = LinearEasing)) }
                     var inside = true
                     while (true) {
@@ -185,7 +186,6 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                             }
                             if (inside) {
                                 change.consume()
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onPress()
                             }
                             return@awaitEachGesture
