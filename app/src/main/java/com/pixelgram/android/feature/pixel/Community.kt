@@ -203,6 +203,7 @@ private suspend fun openPublicChat(graph: AppGraph, navigator: Navigator, userna
     navigator.open(ChatKey(chat.id))
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CommunityLogo(size: androidx.compose.ui.unit.Dp) {
     Box(
@@ -282,7 +283,7 @@ private fun ViewableChatCard(title: String, count: Int?, isChannel: Boolean, top
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(top = top, bottom = bottom))
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),

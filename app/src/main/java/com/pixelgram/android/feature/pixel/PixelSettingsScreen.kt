@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Code
@@ -575,7 +576,7 @@ internal fun LinksPage() {
             stringResource(R.string.community_links_sub),
             painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram),
             onClick = { com.pixelgram.android.feature.pixel.CommunityWindows.open = true },
-            trailing = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
         SettingsItem(
             stringResource(R.string.community_source),
@@ -601,7 +602,7 @@ internal fun LinksPage() {
             ) {
                 com.pixelgram.android.feature.pixel.BadgePill(stringResource(R.string.supporter_other_pill, meNumber))
                 Spacer(Modifier.weight(1f))
-                Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
