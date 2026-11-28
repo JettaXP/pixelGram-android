@@ -77,6 +77,12 @@ import com.pixelgram.android.ui.components.segmentPosition
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val EXPAND_ANIMATION_MS = 100
+private const val EXPAND_COLOR_ANIMATION_MS = 50
+private const val CONTRACT_ANIMATION_DELAY_MS = 33
+private const val CONTRACT_ANIMATION_MS = 417
+private const val PRESSED_CORNER_RATIO = 0.28f
+
 object PasscodeLock {
     private const val Prefs = "pixel_passcode"
     var locked by mutableStateOf(false)
@@ -152,13 +158,13 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
     val scheme = MaterialTheme.colorScheme
     val normalBg = if (action) scheme.secondary else scheme.surfaceContainerHigh
     val normalText = if (action) scheme.onSecondary else scheme.onSurface
-    val progress = remember { Animatable(0f) }
+    val shape = remember { Animatable(0f) }
+    val color = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val p = progress.value
-    val bg = androidx.compose.ui.graphics.lerp(normalBg, scheme.primaryContainer, p)
-    val fg = androidx.compose.ui.graphics.lerp(normalText, scheme.onPrimaryContainer, p)
-    val radius = size / 2 - (size / 4) * p
+    val bg = androidx.compose.ui.graphics.lerp(normalBg, scheme.primaryContainer, color.value)
+    val fg = androidx.compose.ui.graphics.lerp(normalText, scheme.onPrimaryContainer, color.value)
+    val radius = size / 2f - (size / 2f - size * PRESSED_CORNER_RATIO) * shape.value
     Box(
         Modifier
             .size(size)
@@ -168,13 +174,18 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    val collapse = {
+                    val expand = {
+                        scope.launch { shape.animateTo(1f, tween(EXPAND_ANIMATION_MS, easing = LinearEasing)) }
+                        scope.launch { color.animateTo(1f, tween(EXPAND_COLOR_ANIMATION_MS, easing = LinearEasing)) }
+                    }
+                    val contract = {
                         scope.launch {
-                            if (progress.value < 1f) progress.animateTo(1f, tween(33, easing = LinearEasing))
-                            progress.animateTo(0f, tween(300, easing = Standard))
+                            kotlinx.coroutines.delay(CONTRACT_ANIMATION_DELAY_MS)
+                            launch { shape.animateTo(0f, tween(CONTRACT_ANIMATION_MS, easing = Standard)) }
+                            launch { color.animateTo(0f, tween(CONTRACT_ANIMATION_MS, easing = Standard)) }
                         }
                     }
-                    scope.launch { progress.animateTo(1f, tween(33, easing = LinearEasing)) }
+                    expand()
                     var inside = true
                     while (true) {
                         val event = awaitPointerEvent()
@@ -182,14 +193,14 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         val inBounds = change.position.x in 0f..this.size.width.toFloat() && change.position.y in 0f..this.size.height.toFloat()
                         if (inside && !inBounds) {
                             inside = false
-                            scope.launch { progress.animateTo(0f, tween(300, easing = Standard)) }
+                            contract()
                         }
                         if (inside) change.consume()
                         if (!change.pressed) {
                             if (inside) {
                                 change.consume()
                                 onPress()
-                                collapse()
+                                contract()
                             }
                             return@awaitEachGesture
                         }
@@ -197,9 +208,8 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                 }
             },
         contentAlignment = Alignment.Center,
-    ) { content(fg, 1f + 0.35f * p) }
+    ) { content(fg, 1f) }
 }
-
 @Composable
 fun PinPad(title: String, subtitle: String?, error: Boolean, length: Int, biometric: Boolean, onDigit: (Char) -> Unit, onDelete: () -> Unit, onEnter: () -> Unit, onBiometric: () -> Unit) {
     val shake = remember { Animatable(0f) }
