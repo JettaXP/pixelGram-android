@@ -1945,12 +1945,22 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     )
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
+            val replySnapshot by com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState()
             val target = editing ?: replyTo
             AnimatedVisibility(target != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     leadingContent = { Icon(if (editing != null) Icons.Rounded.Edit else Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary) },
-                    overlineContent = { Text(stringResource(if (editing != null) R.string.chat_editing else R.string.chat_replying)) },
+                    overlineContent = {
+                        val replyName = replyTo?.let { targetUser -> replySnapshot.users[targetUser.senderId]?.name ?: graph.store.chat(targetUser.senderId)?.title }
+                        Text(
+                            when {
+                                editing != null -> stringResource(R.string.chat_editing)
+                                replyName != null -> stringResource(R.string.chat_replying_to, replyName)
+                                else -> stringResource(R.string.chat_replying)
+                            }
+                        )
+                    },
                     headlineContent = { Text(target?.text.orEmpty().ifBlank { stringResource(R.string.preview_photo) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
                         IconButton(onClick = {
@@ -2298,7 +2308,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                         },
                     ) else Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(if (telegramStyle) 48.dp else 56.dp).clip(if (telegramStyle) CircleShape else RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.primary).combinedClickable(
+                        modifier = Modifier.size(if (telegramStyle) 48.dp else 56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).combinedClickable(
                             enabled = ready,
                             onLongClick = if (editing == null) ({
                                 sendHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2931,12 +2941,15 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                controller.deleteAll(messages, canEveryone && everyone)
-                onDone(true)
-            }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            androidx.compose.material3.Button(
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                onClick = {
+                    controller.deleteAll(messages, canEveryone && everyone)
+                    onDone(true)
+                },
+            ) { Text(stringResource(R.string.action_delete)) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { onDone(false) }) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -4140,11 +4153,11 @@ private fun PinDialog(graph: com.pixelgram.android.AppGraph, chatId: Long, onDis
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
+            androidx.compose.material3.Button(onClick = {
                 if (privateName != null) onPin(false, !checked) else onPin(!saved && checked, false)
             }) { Text(stringResource(R.string.action_pin)) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

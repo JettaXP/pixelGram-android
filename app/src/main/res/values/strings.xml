@@ -1469,4 +1469,5 @@
     <string name="supporter_other_got_it">Got it</string>
     <string name="pixel_icons_rounded">Rounded</string>
     <string name="pixel_icons_rounded_sub">Rounded material icons</string>
+    <string name="chat_replying_to">Reply to %1$s</string>
 </resources>

@@ -43,7 +43,7 @@ data class AppearanceSettings(
     val iconPack: IconPack = IconPack.Material,
     val materialRounded: Boolean = true,
     val folderTitle: FolderTitle = FolderTitle.NamesAndIcons,
-    val capsuleInset: Int = 12,
+    val capsuleInset: Int = 8,
     val capsuleSpacing: Int = 4,
     val capsuleHeight: Int = 64,
     val navTabs: List<com.pixelgram.android.feature.main.MainTab> = com.pixelgram.android.feature.main.MainTab.entries,

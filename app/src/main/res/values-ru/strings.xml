@@ -1524,4 +1524,5 @@
     <string name="supporter_other_got_it">Понятно</string>
     <string name="pixel_icons_rounded">Закруглённые</string>
     <string name="pixel_icons_rounded_sub">Закруглённые Material-иконки</string>
+    <string name="chat_replying_to">Ответ %1$s</string>
 </resources>
