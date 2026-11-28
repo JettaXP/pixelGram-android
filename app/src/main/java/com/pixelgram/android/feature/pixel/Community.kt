@@ -203,7 +203,7 @@ private suspend fun openPublicChat(graph: AppGraph, navigator: Navigator, userna
     navigator.open(ChatKey(chat.id))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CommunityLogo(size: androidx.compose.ui.unit.Dp) {
     Box(
