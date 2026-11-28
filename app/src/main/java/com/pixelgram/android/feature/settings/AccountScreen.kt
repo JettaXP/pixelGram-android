@@ -402,11 +402,14 @@ fun NowPlayingScreen(navigator: Navigator) {
                 title = { Text(stringResource(R.string.now_playing_title)) },
                 navigationIcon = { androidx.compose.material3.IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                 actions = {
-                    androidx.compose.material3.IconButton(onClick = {
-                        NowPlayingPrefs.save(context, service, username, key, share)
-                        com.pixelgram.android.feature.profile.NowPlayingFeed.reset()
-                        navigator.back()
-                    }) { Icon(Icons.Rounded.Check, stringResource(R.string.action_done)) }
+                    androidx.compose.material3.IconButton(
+                        enabled = service == NowPlayingPrefs.None || share,
+                        onClick = {
+                            NowPlayingPrefs.save(context, service, username, key, share)
+                            com.pixelgram.android.feature.profile.NowPlayingFeed.reset()
+                            navigator.back()
+                        },
+                    ) { Icon(Icons.Rounded.Check, stringResource(R.string.action_done)) }
                 },
             )
         },
@@ -430,19 +433,6 @@ fun NowPlayingScreen(navigator: Navigator) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).combinedClickable(interactionSource = null, indication = null) { share = !share }) {
                     androidx.compose.material3.Checkbox(checked = share, onCheckedChange = { share = it })
                     Text(stringResource(R.string.now_playing_share), style = MaterialTheme.typography.bodySmall)
-                }
-                if (service == NowPlayingPrefs.LastFm) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(key, { key = it.take(64) }, label = { Text(stringResource(R.string.now_playing_key)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        buildAnnotatedString {
-                            append(stringResource(R.string.now_playing_key_note) + " ")
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("last.fm/api/account/create") }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp).combinedClickable(interactionSource = null, indication = null) { com.pixelgram.android.nav.PendingNav.external = "https://www.last.fm/api/account/create" },
-                    )
                 }
             }
         }
