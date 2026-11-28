@@ -200,7 +200,6 @@ internal fun GeneralPage(settings: AppearanceSettings, update: ((AppearanceSetti
             { value -> update { it.copy(phoneDetails = value) } },
             SegmentPosition.Single,
             stringResource(R.string.pixel_phone_details_sub),
-            Icons.Rounded.Phone,
         )
     }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -562,11 +561,9 @@ private fun AvatarShapePicker(selected: AvatarShape, corner: Int, kind: com.pixe
 @Composable
 internal fun AboutPage() {
     val uri = LocalUriHandler.current
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PixelLogo(88.dp)
-        Text(stringResource(R.string.pixel_about_text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SettingsGroup(stringResource(R.string.pixel_updates)) {
+        UpdateCard()
     }
-    UpdateCard()
     SettingsGroup(stringResource(R.string.support_title)) {
         SettingsItem(stringResource(R.string.support_entry), SegmentPosition.Single, stringResource(R.string.support_entry_sub), Icons.Rounded.Favorite, onClick = { SupportProject.open = true })
     }
@@ -892,7 +889,7 @@ private fun UpdateCard() {
     androidx.compose.material3.Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(20.dp).animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 500f)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             androidx.compose.animation.AnimatedContent(

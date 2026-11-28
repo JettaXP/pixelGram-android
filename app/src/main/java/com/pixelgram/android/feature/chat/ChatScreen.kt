@@ -1952,7 +1952,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     leadingContent = { Icon(if (editing != null) Icons.Rounded.Edit else Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary) },
                     overlineContent = {
-                        val replyName = replyTo?.let { targetUser -> replySnapshot.users[targetUser.senderId]?.name ?: graph.store.chat(targetUser.senderId)?.title }
+                        val replyName = replyTo?.let { targetUser -> replySnapshot.users[targetUser.senderId]?.name ?: com.pixelgram.android.LocalGraph.current.store.chat(targetUser.senderId)?.title }
                         Text(
                             when {
                                 editing != null -> stringResource(R.string.chat_editing)

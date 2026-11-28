@@ -84,6 +84,7 @@
     <string name="pixel_hide_phone">Hide phone number</string>
     <string name="pixel_hide_phone_sub">Show shapes instead of digits until tapped</string>
     <string name="pixel_about_text">A Material 3 Expressive Telegram client built on TDLib.</string>
+    <string name="pixel_updates">Updates</string>
     <string name="pixel_links">Links</string>
     <string name="pixel_channel">Channel</string>
     <string name="pixel_desktop">pixelGram Desktop</string>

@@ -83,6 +83,7 @@
     <string name="pixel_hide_phone">Скрывать номер</string>
     <string name="pixel_hide_phone_sub">Фигуры вместо цифр, пока не нажмёте</string>
     <string name="pixel_about_text">Клиент Telegram в стиле Material 3 Expressive на TDLib.</string>
+    <string name="pixel_updates">Обновления</string>
     <string name="pixel_links">Ссылки</string>
     <string name="pixel_channel">Канал</string>
     <string name="pixel_desktop">pixelGram Desktop</string>

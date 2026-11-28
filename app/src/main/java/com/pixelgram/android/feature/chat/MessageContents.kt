@@ -170,6 +170,13 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val thumb = localPath(video.thumbnail?.file, files)
     video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { onNeedFile(it.id) } }
+    val path = localPath(video.video, files)
+    val context = LocalContext.current
+    val autoplay = remember(path, context) { path != null && inlineAutoplayAllowed(context) }
+    if (autoplay && path != null) {
+        InlineAutoplayVideo(video, path)
+        return
+    }
     val ratio = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.6f, 1.9f) else 1.6f
     Box(
         Modifier
@@ -188,6 +195,62 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
         }
         Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
             Text(duration(video.duration), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+    }
+}
+
+private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
+    return runCatching {
+        val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        val dataSaver = connectivity?.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        val batterySaver = power?.isPowerSaveMode == true
+        val metered = connectivity?.isActiveNetworkMetered == true
+        !dataSaver && !batterySaver && !metered
+    }.getOrDefault(false)
+}
+
+@Composable
+private fun InlineAutoplayVideo(video: TdApi.Video, path: String) {
+    val context = LocalContext.current
+    val player = remember(path) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+            repeatMode = Player.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    var muted by remember { mutableStateOf(true) }
+    LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
+    var remaining by remember { mutableStateOf(video.duration) }
+    LaunchedEffect(player) {
+        while (true) {
+            val total = player.duration.takeIf { it > 0 } ?: (video.duration * 1000L).toLong()
+            remaining = (((total - player.currentPosition) / 1000.0).coerceAtLeast(0.0)).toInt()
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    val ratio = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.6f, 1.9f) else 1.6f
+    Box(
+        Modifier
+            .padding(2.dp)
+            .widthIn(max = 300.dp)
+            .fillMaxWidth()
+            .aspectRatio(ratio)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable { muted = !muted },
+    ) {
+        PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
+        Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Icon(if (muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(duration(remaining), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
