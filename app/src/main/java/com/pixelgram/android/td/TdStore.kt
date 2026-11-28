@@ -104,8 +104,18 @@ data class StoreSnapshot(
     val progress: Map<Int, FileProgress> = emptyMap(),
 )
 
-private val OfficialSupergroupIds = setOf(4378271602L)
+private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
 private const val OfficialChannel = "pixelgramclient"
+private val OfficialChatIds = setOf(-1005852511357L, 8792845690L)
+
+object Community {
+    const val CHANNEL_CHAT_ID = -1004378271602L
+    const val CHAT_CHAT_ID = -1005852511357L
+    const val CHANNEL_SUPERGROUP_ID = 4378271602L
+    const val CHAT_SUPERGROUP_ID = 5852511357L
+    const val CHANNEL_TITLE = "pixelGram Client"
+    const val CHAT_TITLE = "pixelGram Chat"
+}
 
 const val LIST_MAIN = "main"
 const val LIST_ARCHIVE = "archive"
@@ -360,6 +370,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     fun chat(chatId: Long): TdApi.Chat? = chats[chatId]
 
     fun isOfficial(chatId: Long): Boolean {
+        if (chatId in OfficialChatIds) return true
         val id = (chats[chatId]?.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return false
         if (id in OfficialSupergroupIds) return true
         return supergroups[id]?.usernames?.activeUsernames?.any { it.equals(OfficialChannel, ignoreCase = true) } == true

@@ -58,6 +58,7 @@ data class AppearanceSettings(
     val zalgoFilter: Boolean = false,
     val relativeLastSeen: Boolean = false,
     val haptics: Boolean = true,
+    val communityOneChat: Boolean = false,
     val hideAllChats: Boolean = false,
     val showDrawer: Boolean = true,
     val typingBubble: Boolean = true,
@@ -122,6 +123,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_zalgoFilter = booleanPreferencesKey("zalgo_filter")
         val K_relativeLastSeen = booleanPreferencesKey("relative_last_seen")
         val K_haptics = booleanPreferencesKey("haptics")
+        val K_communityOneChat = booleanPreferencesKey("community_one_chat")
         val K_hideAllChats = booleanPreferencesKey("hide_all_chats")
         val K_drawer = booleanPreferencesKey("show_drawer")
         val K_typingBubble = booleanPreferencesKey("typing_bubble")
@@ -214,6 +216,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         zalgoFilter = p[Keys.K_zalgoFilter] ?: false,
         relativeLastSeen = p[Keys.K_relativeLastSeen] ?: false,
         haptics = p[Keys.K_haptics] ?: true,
+        communityOneChat = p[Keys.K_communityOneChat] ?: false,
         hideAllChats = p[Keys.K_hideAllChats] ?: false,
         showDrawer = p[Keys.K_drawer] ?: true,
         typingBubble = p[Keys.K_typingBubble] ?: true,
@@ -278,6 +281,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_zalgoFilter] = next.zalgoFilter
                 p[Keys.K_relativeLastSeen] = next.relativeLastSeen
                 p[Keys.K_haptics] = next.haptics
+                p[Keys.K_communityOneChat] = next.communityOneChat
                 p[Keys.K_hideAllChats] = next.hideAllChats
                 p[Keys.K_drawer] = next.showDrawer
                 p[Keys.K_typingBubble] = next.typingBubble

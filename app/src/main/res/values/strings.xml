@@ -1471,4 +1471,20 @@
     <string name="pixel_icons_rounded">Rounded</string>
     <string name="pixel_icons_rounded_sub">Rounded material icons</string>
     <string name="chat_replying_to">Reply to %1$s</string>
+    <string name="community_links_sub">Community with 2 chats</string>
+    <string name="community_source">Source code</string>
+    <string name="community_one_chat">Show as One Chat</string>
+    <string name="community_one_chat_sub">Group all community chats into one item in the chat list.</string>
+    <string name="community_chats_in">Chats you are in</string>
+    <string name="community_chats_view">Chats you can view</string>
+    <string name="community_search_hint">Search</string>
+    <string name="community_no_results">Nothing found</string>
+    <plurals name="community_subscribers">
+        <item quantity="one">%1$d subscriber</item>
+        <item quantity="other">%1$d subscribers</item>
+    </plurals>
+    <plurals name="community_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
 </resources>

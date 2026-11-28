@@ -138,7 +138,11 @@ fun ChatsTab(
     val prefsOrder = com.pixelgram.android.feature.settings.FolderPrefs.order
     val unreadOn = com.pixelgram.android.feature.settings.FolderPrefs.unread
     val mentionsOn = com.pixelgram.android.feature.settings.FolderPrefs.mentions
-    val mainRows = snapshot.lists[LIST_MAIN].orEmpty()
+    val oneChat = appearance.communityOneChat
+    val mainRows = remember(snapshot.lists[LIST_MAIN], oneChat) {
+        val rows = snapshot.lists[LIST_MAIN].orEmpty()
+        if (oneChat) rows.filter { it.id != com.pixelgram.android.td.Community.CHAT_CHAT_ID } else rows
+    }
     val tabs = remember(snapshot.folders, snapshot.unread, allTitle, archive, appearance.hideAllChats, prefsOrder, unreadOn, mentionsOn, mainRows) {
         if (archive) {
             emptyList()
@@ -384,7 +388,10 @@ fun ChatsTab(
                 else -> LIST_MAIN
             }
             val archived = if (key == LIST_MAIN && appearance.archivePull) snapshot.lists[LIST_ARCHIVE].orEmpty() else emptyList()
-            val pageRows = if (id < 0 && !archive) remember(mainRows, id) { virtualRows(mainRows, id) } else snapshot.lists[key].orEmpty()
+            val pageRows = if (id < 0 && !archive) remember(mainRows, id) { virtualRows(mainRows, id) } else remember(snapshot.lists[key], oneChat) {
+                val rows = snapshot.lists[key].orEmpty()
+                if (oneChat && key == LIST_MAIN) rows.filter { it.id != com.pixelgram.android.td.Community.CHAT_CHAT_ID } else rows
+            }
             ChatListPage(graph, navigator, key, pageRows, if (page == pager.currentPage) scrollTop else 0, archived, onOpenArchive, stories.takeIf { page == pager.currentPage })
         }
     }
