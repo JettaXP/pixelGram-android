@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -245,6 +247,7 @@ fun SupporterBadgeTooltip(number: Int, onClick: () -> Unit, onDone: () -> Unit) 
                 onDone()
             }),
     ) {
+        val tailColor = MaterialTheme.colorScheme.primaryContainer
         androidx.compose.foundation.Canvas(Modifier.width(18.dp).height(9.dp)) {
             val path = androidx.compose.ui.graphics.Path().apply {
                 moveTo(size.width / 2f, 0f)
@@ -252,7 +255,7 @@ fun SupporterBadgeTooltip(number: Int, onClick: () -> Unit, onDone: () -> Unit) 
                 lineTo(0f, size.height)
                 close()
             }
-            drawPath(path, MaterialTheme.colorScheme.primaryContainer)
+            drawPath(path, tailColor)
         }
         BadgePill(stringResource(R.string.supporter_other_pill, number))
     }
