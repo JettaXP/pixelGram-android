@@ -168,7 +168,10 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    scope.launch { progress.animateTo(1f, tween(33, easing = LinearEasing)) }
+                    scope.launch {
+                        progress.snapTo(0f)
+                        progress.animateTo(1f, tween(120, easing = Standard))
+                    }
                     var inside = true
                     while (true) {
                         val event = awaitPointerEvent()
@@ -176,17 +179,16 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         val inBounds = change.position.x in 0f..this.size.width.toFloat() && change.position.y in 0f..this.size.height.toFloat()
                         if (inside && !inBounds) {
                             inside = false
-                            scope.launch { progress.snapTo(0f) }
+                            scope.launch { progress.animateTo(0f, tween(150, easing = Standard)) }
                         }
                         if (inside) change.consume()
                         if (!change.pressed) {
-                            scope.launch {
-                                if (progress.value < 1f) progress.animateTo(1f, tween(33, easing = LinearEasing))
-                                progress.animateTo(0f, tween(300, easing = Standard))
-                            }
                             if (inside) {
                                 change.consume()
                                 onPress()
+                                scope.launch { progress.animateTo(0f, tween(300, easing = Standard)) }
+                            } else {
+                                scope.launch { progress.snapTo(0f) }
                             }
                             return@awaitEachGesture
                         }
