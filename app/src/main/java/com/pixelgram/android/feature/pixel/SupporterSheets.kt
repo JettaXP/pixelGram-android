@@ -54,8 +54,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
 import com.pixelgram.android.nav.Navigator
@@ -144,7 +146,7 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainer, scrimColor = Color.Black.copy(alpha = 0.4f), shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(logo, null, tint = logoTint(), modifier = Modifier.size(120.dp))
-            Box(Modifier.padding(top = 24.dp)) { BadgePill(stringResource(R.string.supporter_other_pill, number)) }
+            Box(Modifier.padding(top = 24.dp)) { BadgePill(stringResource(R.string.supporter_other_pill, number), 15.sp, 14.dp, 6.dp) }
             Text(
                 stringResource(R.string.supporter_other_title, name),
                 fontSize = 28.sp,
@@ -180,7 +182,7 @@ private fun PerkRow(icon: ImageVector, title: String, desc: String, onClick: () 
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
         Column(Modifier.padding(start = 42.dp).weight(1f)) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text(desc, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -189,7 +191,7 @@ private fun PerkRow(icon: ImageVector, title: String, desc: String, onClick: () 
 }
 
 @Composable
-internal fun BadgePill(text: String) {
+internal fun BadgePill(text: String, fontSize: androidx.compose.ui.unit.TextUnit = 17.sp, horizontal: Dp = 16.dp, vertical: Dp = 8.dp) {
     val animate = animationsOn()
     val a = MaterialTheme.colorScheme.primaryContainer
     val b = MaterialTheme.colorScheme.tertiaryContainer
@@ -211,9 +213,9 @@ internal fun BadgePill(text: String) {
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                 )
             }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = horizontal, vertical = vertical),
     ) {
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
@@ -257,7 +259,7 @@ fun SupporterBadgeTooltip(number: Int, onClick: () -> Unit, onDone: () -> Unit) 
             }
             drawPath(path, tailColor)
         }
-        BadgePill(stringResource(R.string.supporter_other_pill, number))
+        BadgePill(stringResource(R.string.supporter_other_pill, number), 13.sp, 12.dp, 5.dp)
     }
 }
 

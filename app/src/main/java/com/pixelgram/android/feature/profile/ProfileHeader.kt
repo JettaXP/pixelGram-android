@@ -289,7 +289,7 @@ fun ProfileHeader(
                         )
                     }
                     androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { badgeRect = it.boundsInWindow() }) {
-                        NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
+                        NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = false, official = official)
                     }
                 }
                 if (!subtitle.isNullOrBlank()) {
