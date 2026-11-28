@@ -176,6 +176,7 @@ private fun PixelLogo(size: androidx.compose.ui.unit.Dp) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSettings, open: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -190,6 +191,28 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
         SettingsItem(stringResource(R.string.pixel_chats), SegmentPosition.Middle, stringResource(R.string.pixel_chats_sub), Icons.Rounded.Chat, onClick = { open("chats") }, link = "pg://pixel/chats")
         val otherIcon = if (settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
         SettingsItem(stringResource(R.string.pixel_other), SegmentPosition.Bottom, stringResource(R.string.pixel_other_sub), otherIcon, onClick = { open("about") }, link = "pg://pixel/about")
+    }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    SettingsGroup(stringResource(R.string.pixel_links)) {
+        SettingsItem(
+            stringResource(R.string.app_name),
+            SegmentPosition.Top,
+            stringResource(R.string.community_links_sub),
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram),
+            iconShape = MaterialShapes.Cookie12Sided.toShape(),
+            onClick = { com.pixelgram.android.feature.pixel.CommunityWindows.open = true },
+            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        )
+        SettingsItem(stringResource(R.string.pixel_desktop), SegmentPosition.Middle, "pixelgram.jettax.xyz", Icons.Rounded.Language, onClick = { uri.openUri("https://pixelgram.jettax.xyz/") })
+        SettingsItem(
+            stringResource(R.string.community_source),
+            SegmentPosition.Bottom,
+            "GitHub",
+            androidx.compose.material.icons.Icons.Rounded.Code,
+            iconTint = MaterialTheme.colorScheme.primary,
+            iconBackground = MaterialTheme.colorScheme.primaryContainer,
+            onClick = { uri.openUri("https://github.com/JettaXP/pixelGram-android") },
+        )
     }
 }
 
@@ -563,7 +586,6 @@ private fun AvatarShapePicker(selected: AvatarShape, corner: Int, kind: com.pixe
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AboutPage() {
-    val uri = LocalUriHandler.current
     val graph = com.pixelgram.android.LocalGraph.current
     val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
     SettingsGroup(stringResource(R.string.pixel_updates)) {
@@ -573,27 +595,6 @@ internal fun AboutPage() {
         SettingsGroup(stringResource(R.string.support_title)) {
             SettingsItem(stringResource(R.string.support_entry), SegmentPosition.Single, stringResource(R.string.support_entry_sub), Icons.Rounded.Favorite, onClick = { SupportProject.open = true })
         }
-    }
-    SettingsGroup(stringResource(R.string.pixel_links)) {
-        SettingsItem(
-            stringResource(R.string.app_name),
-            SegmentPosition.Top,
-            stringResource(R.string.community_links_sub),
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram),
-            iconShape = MaterialShapes.Cookie12Sided.toShape(),
-            onClick = { com.pixelgram.android.feature.pixel.CommunityWindows.open = true },
-            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
-        SettingsItem(stringResource(R.string.pixel_desktop), SegmentPosition.Middle, "pixelgram.jettax.xyz", Icons.Rounded.Language, onClick = { uri.openUri("https://pixelgram.jettax.xyz/") })
-        SettingsItem(
-            stringResource(R.string.community_source),
-            SegmentPosition.Bottom,
-            "GitHub",
-            androidx.compose.material.icons.Icons.Rounded.Code,
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primaryContainer,
-            onClick = { uri.openUri("https://github.com/JettaXP/pixelGram-android") },
-        )
     }
     SettingsGroup(stringResource(R.string.pixel_info)) {
         SettingsItem(stringResource(R.string.pixel_version), SegmentPosition.Top, stringResource(R.string.update_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), Icons.Rounded.Info)
