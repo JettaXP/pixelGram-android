@@ -180,7 +180,7 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                     }
                     val contract = {
                         scope.launch {
-                            kotlinx.coroutines.delay(CONTRACT_ANIMATION_DELAY_MS)
+                            kotlinx.coroutines.delay(CONTRACT_ANIMATION_DELAY_MS.toLong())
                             launch { shape.animateTo(0f, tween(CONTRACT_ANIMATION_MS, easing = Standard)) }
                             launch { color.animateTo(0f, tween(CONTRACT_ANIMATION_MS, easing = Standard)) }
                         }
