@@ -76,10 +76,12 @@ jobs:
       - name: Write secrets
         env:
           KEYS: ${{ secrets.KEYS }}
+          LASTFM: ${{ secrets.LASTFM_API_KEY }}
           KEYSTORE: ${{ secrets.KEYSTORE }}
         run: |
           set +x
           if [ -n "$KEYS" ]; then printf '%s\n' "$KEYS" > local.properties; fi
+          if [ -n "$LASTFM" ]; then printf 'LASTFM_API_KEY=%s\n' "$LASTFM" >> local.properties; fi
           if [ -n "$KEYSTORE" ]; then
             printf '%s' "$KEYSTORE" | base64 -d > release.keystore
             grep -q '^RELEASE_STORE_FILE=' local.properties 2>/dev/null || printf 'RELEASE_STORE_FILE=release.keystore\n' >> local.properties

@@ -217,7 +217,9 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
     Spacer(Modifier.height(8.dp))
     SettingsGroup {
         val service = remember { NowPlayingPrefs.service(context) }
-        SettingsItem(
+        val supporters by graph.remote.supporters.collectAsState()
+        val isSupporter = supporters.numbers[snapshot.meId] != null || snapshot.meId in com.pixelgram.android.pixel.PixelRemote.BadgeOwners
+        if (isSupporter) SettingsItem(
             stringResource(R.string.account_scrobbling),
             SegmentPosition.Top,
             onClick = { navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
@@ -226,7 +228,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
         val personalId = full?.personalChatId ?: 0L
         SettingsItem(
             stringResource(R.string.account_personal_channel),
-            SegmentPosition.Middle,
+            if (isSupporter) SegmentPosition.Middle else SegmentPosition.Top,
             onClick = { personal = true },
             trailing = { Text(if (personalId != 0L) graph.store.chat(personalId)?.title.orEmpty() else stringResource(R.string.account_add), color = MaterialTheme.colorScheme.primary) },
         )

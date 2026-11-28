@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -122,12 +123,14 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
                     Icons.Outlined.Verified,
                     stringResource(R.string.supporter_perk_badge_title),
                     stringResource(R.string.supporter_perk_badge_text),
+                    chevron = true,
                     onClick = { close(); navigator.open(ProfileKey(myId)) },
                 )
                 PerkRow(
                     Icons.Rounded.Headphones,
                     stringResource(R.string.supporter_perk_now_title),
                     stringResource(R.string.supporter_perk_now_text),
+                    chevron = true,
                     onClick = { close(); navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
                 )
             }
@@ -159,8 +162,8 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
             )
             Text(stringResource(R.string.supporter_other_sub), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), onClick = {})
-                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), onClick = {})
+                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), chevron = false, onClick = {})
+                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), chevron = false, onClick = {})
             }
             Button(
                 onClick = { close() },
@@ -173,7 +176,7 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
 }
 
 @Composable
-private fun PerkRow(icon: ImageVector, title: String, desc: String, onClick: () -> Unit) {
+private fun PerkRow(icon: ImageVector, title: String, desc: String, chevron: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
@@ -187,6 +190,7 @@ private fun PerkRow(icon: ImageVector, title: String, desc: String, onClick: () 
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text(desc, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
     }
 }
 
@@ -288,12 +292,11 @@ fun ThankYouBanner(number: Int, onClick: () -> Unit) {
                     .clip(CircleShape)
                     .background(fg)
                     .clickable(onClick = onClick)
-                    .padding(horizontal = 24.dp)
-                    .height(36.dp),
+                    .padding(horizontal = 22.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.supporter_banner_button), color = bg, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            ) { Text(stringResource(R.string.supporter_banner_button), color = bg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
-        Icon(logo, null, tint = fg, modifier = Modifier.size(85.dp).padding(end = 15.dp))
+        Icon(logo, null, tint = fg, modifier = Modifier.size(85.dp).padding(end = 24.dp))
     }
 }
 

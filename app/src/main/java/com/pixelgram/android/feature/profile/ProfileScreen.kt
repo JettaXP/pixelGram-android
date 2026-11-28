@@ -418,8 +418,11 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             val npContext = LocalContext.current
             val badgeMap by graph.remote.badges.collectAsState()
             val supporter = self && (snapshot.meId in badgeMap || snapshot.meId in com.pixelgram.android.pixel.PixelRemote.BadgeOwners)
-            val scrobbled by androidx.compose.runtime.produceState<NowPlayingTrack?>(null, self) {
-                if (!self) return@produceState
+            val scrobbled by androidx.compose.runtime.produceState<NowPlayingTrack?>(null, self, userId) {
+                if (!self) {
+                    value = NowPlayingFeed.shared(userId, npContext)
+                    return@produceState
+                }
                 while (true) {
                     value = NowPlayingFeed.current(npContext)
                     kotlinx.coroutines.delay(30_000)

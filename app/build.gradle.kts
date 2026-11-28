@@ -33,6 +33,7 @@ android {
         versionName = appVersionName
         buildConfigField("int", "API_ID", (credential("API_ID")?.toIntOrNull() ?: 0).toString())
         buildConfigField("String", "API_HASH", "\"${credential("API_HASH").orEmpty()}\"")
+        buildConfigField("String", "LASTFM_KEY", "\"${credential("LASTFM_API_KEY").orEmpty()}\"")
         ndk {
             abiFilters += (providers.gradleProperty("targetAbi").orNull?.split(",")
                 ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64"))

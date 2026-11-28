@@ -36,9 +36,51 @@ data class NowPlayingTrack(val title: String, val artist: String, val cover: Str
 
 object NowPlayingFeed {
     private var cached: Pair<Long, NowPlayingTrack?>? = null
+    private var sharedCache: Pair<Long, Map<Long, Pair<String, String>>>? = null
 
     fun reset() {
         cached = null
+        sharedCache = null
+    }
+
+    private fun defaultKey(context: Context): String =
+        NowPlayingPrefs.apiKey(context).ifBlank { com.pixelgram.android.BuildConfig.LASTFM_KEY }
+
+    private suspend fun sharedMap(): Map<Long, Pair<String, String>> {
+        sharedCache?.takeIf { System.currentTimeMillis() - it.first < SharedCacheMs }?.let { return it.second }
+        val fetched = withContext(Dispatchers.IO) {
+            runCatching {
+                val text = get(SharedUrl) ?: return@runCatching null
+                val root = JSONObject(text)
+                val out = HashMap<Long, Pair<String, String>>()
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val entry = root.optJSONObject(id) ?: continue
+                    val service = entry.optString("service")
+                    val user = entry.optString("user").ifBlank { entry.optString("nick") }
+                    val numeric = id.toLongOrNull() ?: continue
+                    if (service.isNotBlank() && user.isNotBlank()) out[numeric] = service to user
+                }
+                out
+            }.getOrNull()
+        }
+        val result = fetched ?: emptyMap()
+        sharedCache = System.currentTimeMillis() to result
+        return result
+    }
+
+    suspend fun shared(userId: Long, context: Context): NowPlayingTrack? {
+        val (service, user) = sharedMap()[userId] ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                when (service) {
+                    NowPlayingPrefs.LastFm -> lastFm(user, defaultKey(context))
+                    NowPlayingPrefs.StatsFm -> statsFm(user)
+                    else -> null
+                }
+            }.getOrNull()
+        }
     }
 
     suspend fun current(context: Context): NowPlayingTrack? {
@@ -49,7 +91,7 @@ object NowPlayingFeed {
         val track = withContext(Dispatchers.IO) {
             runCatching {
                 when (service) {
-                    NowPlayingPrefs.LastFm -> lastFm(user, NowPlayingPrefs.apiKey(context))
+                    NowPlayingPrefs.LastFm -> lastFm(user, defaultKey(context))
                     NowPlayingPrefs.StatsFm -> statsFm(user)
                     else -> null
                 }
@@ -94,6 +136,8 @@ object NowPlayingFeed {
     }
 
     private const val CacheMs = 30_000L
+    private const val SharedCacheMs = 10 * 60_000L
+    private const val SharedUrl = "https://raw.githubusercontent.com/JettaXP/pixelGram/main/docs/api/lastfm.json"
 }
 
 @Composable
