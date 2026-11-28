@@ -182,17 +182,15 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         val inBounds = change.position.x in 0f..this.size.width.toFloat() && change.position.y in 0f..this.size.height.toFloat()
                         if (inside && !inBounds) {
                             inside = false
-                            collapse()
+                            scope.launch { progress.animateTo(0f, tween(300, easing = Standard)) }
                         }
                         if (inside) change.consume()
                         if (!change.pressed) {
                             if (inside) {
                                 change.consume()
                                 onPress()
-                            } else {
-                                scope.launch { progress.snapTo(0f) }
+                                collapse()
                             }
-                            collapse()
                             return@awaitEachGesture
                         }
                     }
