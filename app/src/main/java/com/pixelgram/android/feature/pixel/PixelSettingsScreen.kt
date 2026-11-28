@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RoundedCorner
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Upload
@@ -153,7 +152,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     AboutPage()
                     BackupSection()
                 }
-                "links" -> LinksPage()
+                "links" -> AboutPage()
                 else -> HomePage(appearance) { navigator.open(PixelSettingsKey(it)) }
             }
             Spacer(Modifier.height(24.dp))
@@ -189,7 +188,6 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
         SettingsItem(stringResource(R.string.pixel_general), SegmentPosition.Top, stringResource(R.string.pixel_general_sub), Icons.Rounded.Tune, onClick = { open("general") }, link = "pg://pixel/general")
         SettingsItem(stringResource(R.string.pixel_appearance), SegmentPosition.Middle, stringResource(R.string.pixel_appearance_sub), Icons.Rounded.Palette, onClick = { open("appearance") }, link = "pg://pixel/appearance")
         SettingsItem(stringResource(R.string.pixel_chats), SegmentPosition.Middle, stringResource(R.string.pixel_chats_sub), Icons.Rounded.Chat, onClick = { open("chats") }, link = "pg://pixel/chats")
-        SettingsItem(stringResource(R.string.pixel_links), SegmentPosition.Middle, stringResource(R.string.community_links_sub), Icons.Rounded.Link, onClick = { open("links") }, link = "pg://pixel/links")
         val otherIcon = if (settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
         SettingsItem(stringResource(R.string.pixel_other), SegmentPosition.Bottom, stringResource(R.string.pixel_other_sub), otherIcon, onClick = { open("about") }, link = "pg://pixel/about")
     }
@@ -562,22 +560,31 @@ private fun AvatarShapePicker(selected: AvatarShape, corner: Int, kind: com.pixe
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun LinksPage() {
+internal fun AboutPage() {
     val uri = LocalUriHandler.current
     val graph = com.pixelgram.android.LocalGraph.current
-    val snapshot by graph.store.snapshot.collectAsState()
-    val supporters by graph.remote.supporters.collectAsState()
-    val meNumber = supporters.numbers[snapshot.meId]
+    val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
+    SettingsGroup(stringResource(R.string.pixel_updates)) {
+        UpdateCard()
+    }
+    if (meNumber == null) {
+        SettingsGroup(stringResource(R.string.support_title)) {
+            SettingsItem(stringResource(R.string.support_entry), SegmentPosition.Single, stringResource(R.string.support_entry_sub), Icons.Rounded.Favorite, onClick = { SupportProject.open = true })
+        }
+    }
     SettingsGroup(stringResource(R.string.pixel_links)) {
         SettingsItem(
             stringResource(R.string.app_name),
             SegmentPosition.Top,
             stringResource(R.string.community_links_sub),
             painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram),
+            iconShape = MaterialShapes.Cookie12Sided.toShape(),
             onClick = { com.pixelgram.android.feature.pixel.CommunityWindows.open = true },
             trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
+        SettingsItem(stringResource(R.string.pixel_desktop), SegmentPosition.Middle, "pixelgram.jettax.xyz", Icons.Rounded.Language, onClick = { uri.openUri("https://pixelgram.jettax.xyz/") })
         SettingsItem(
             stringResource(R.string.community_source),
             SegmentPosition.Bottom,
@@ -587,38 +594,6 @@ internal fun LinksPage() {
             iconBackground = MaterialTheme.colorScheme.primaryContainer,
             onClick = { uri.openUri("https://github.com/JettaXP/pixelGram-android") },
         )
-    }
-    if (meNumber == null) {
-        SettingsGroup(stringResource(R.string.support_title)) {
-            SettingsItem(stringResource(R.string.support_entry), SegmentPosition.Single, stringResource(R.string.support_entry_sub), Icons.Rounded.Favorite, onClick = { com.pixelgram.android.feature.pixel.SupportProject.open = true })
-        }
-    } else {
-        SettingsGroup {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true },
-            ) {
-                com.pixelgram.android.feature.pixel.BadgePill(stringResource(R.string.supporter_other_pill, meNumber))
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AboutPage() {
-    val uri = LocalUriHandler.current
-    SettingsGroup(stringResource(R.string.pixel_updates)) {
-        UpdateCard()
-    }
-    SettingsGroup(stringResource(R.string.support_title)) {
-        SettingsItem(stringResource(R.string.support_entry), SegmentPosition.Single, stringResource(R.string.support_entry_sub), Icons.Rounded.Favorite, onClick = { SupportProject.open = true })
-    }
-    SettingsGroup(stringResource(R.string.pixel_links)) {
-        SettingsItem(stringResource(R.string.pixel_desktop), SegmentPosition.Single, "pixelgram.jettax.xyz", Icons.Rounded.Language, onClick = { uri.openUri("https://pixelgram.jettax.xyz/") })
     }
     SettingsGroup(stringResource(R.string.pixel_info)) {
         SettingsItem(stringResource(R.string.pixel_version), SegmentPosition.Top, stringResource(R.string.update_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), Icons.Rounded.Info)

@@ -205,7 +205,7 @@ private suspend fun openPublicChat(graph: AppGraph, navigator: Navigator, userna
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CommunityLogo(size: androidx.compose.ui.unit.Dp) {
+private fun CommunityLogo(size: androidx.compose.ui.unit.Dp, chat: Boolean = false) {
     Box(
         Modifier
             .size(size)
@@ -214,10 +214,10 @@ private fun CommunityLogo(size: androidx.compose.ui.unit.Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painterResource(R.drawable.ic_pixelgram),
+            painterResource(if (chat) R.drawable.ic_pixelchat else R.drawable.ic_pixelgram),
             null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(size * 0.55f),
+            modifier = Modifier.size(size * 0.72f),
         )
     }
 }
@@ -245,7 +245,7 @@ private fun JoinedChatCard(row: ChatRow, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        CommunityLogo(51.dp)
+        CommunityLogo(51.dp, chat = row.id == Community.CHAT_CHAT_ID)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -276,6 +276,7 @@ private fun JoinedChatCard(row: ChatRow, onClick: () -> Unit) {
 
 @Composable
 private fun ViewableChatCard(title: String, count: Int?, isChannel: Boolean, topCorners: Boolean, bottomCorners: Boolean, onClick: () -> Unit) {
+    val chat = !isChannel
     val top = if (topCorners) 15.dp else 4.dp
     val bottom = if (bottomCorners) 15.dp else 4.dp
     Row(
@@ -288,7 +289,7 @@ private fun ViewableChatCard(title: String, count: Int?, isChannel: Boolean, top
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        CommunityLogo(51.dp)
+        CommunityLogo(51.dp, chat = chat)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -418,7 +419,7 @@ private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismi
                         .clickable { onDismiss(); navigator.open(ChatKey(hit.chatId)) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
-                    CommunityLogo(40.dp)
+                    CommunityLogo(40.dp, chat = hit.chatId == Community.CHAT_CHAT_ID)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(hit.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text(hit.text, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -85,7 +85,11 @@ object Accounts {
 
     fun switchTo(context: Context, id: Int) {
         if (id != active(context) && com.pixelgram.android.feature.security.PasscodeLock.enabled(context)) {
-            com.pixelgram.android.feature.security.PasscodeLock.setSkipNext(context, !com.pixelgram.android.feature.security.PasscodeLock.lockOnSwitch(context))
+            if (com.pixelgram.android.feature.security.PasscodeLock.lockOnSwitch(context)) {
+                com.pixelgram.android.feature.security.PasscodeLock.setLockNext(context, true)
+            } else {
+                com.pixelgram.android.feature.security.PasscodeLock.setSkipNext(context, true)
+            }
         }
         prefs(context).edit().putInt("active", id).commit()
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return

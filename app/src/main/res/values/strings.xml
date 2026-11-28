@@ -1091,6 +1091,8 @@
     <string name="passcode_hint">At least 4 digits</string>
     <string name="passcode_delete">Delete</string>
     <string name="passcode_fingerprint">Unlock with fingerprint</string>
+    <string name="passcode_fingerprint_auto">Ask automatically</string>
+    <string name="passcode_fingerprint_auto_sub">Show the fingerprint prompt right away when the passcode screen opens</string>
     <string name="passcode_unlock_title">Unlock pixelGram</string>
     <string name="passcode_use_pin">Use passcode</string>
     <string name="passcode_about">Lock the app with a passcode. Tap the lock next to search to lock it right away.</string>

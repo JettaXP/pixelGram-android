@@ -96,6 +96,10 @@ object PasscodeLock {
 
     fun biometric(context: Context) = prefs(context).getBoolean("biometric", false)
 
+    fun biometricAuto(context: Context) = prefs(context).getBoolean("biometric_auto", true)
+
+    fun setBiometricAuto(context: Context, value: Boolean) = prefs(context).edit().putBoolean("biometric_auto", value).apply()
+
     fun autoLock(context: Context) = prefs(context).getInt("autoLock", 60)
 
     fun setAutoLock(context: Context, seconds: Int) = prefs(context).edit().putInt("autoLock", seconds).apply()
@@ -106,7 +110,9 @@ object PasscodeLock {
 
     fun setLockOnSwitch(context: Context, value: Boolean) = prefs(context).edit().putBoolean("lockOnSwitch", value).apply()
 
-    fun setSkipNext(context: Context, value: Boolean) = prefs(context).edit().putBoolean("skipNext", value).apply()
+    fun setSkipNext(context: Context, value: Boolean) = prefs(context).edit().putBoolean("skipNext", value).commit()
+
+    fun setLockNext(context: Context, value: Boolean) = prefs(context).edit().putBoolean("lockNext", value).commit()
 
     private fun hash(salt: String, pin: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray())
@@ -140,6 +146,11 @@ object PasscodeLock {
         if (prefs(context).getBoolean("skipNext", false)) {
             prefs(context).edit().putBoolean("skipNext", false).apply()
             locked = false
+            return
+        }
+        if (prefs(context).getBoolean("lockNext", false)) {
+            prefs(context).edit().putBoolean("lockNext", false).apply()
+            locked = true
             return
         }
         val auto = autoLock(context)
@@ -387,7 +398,7 @@ fun PasscodeLockHost() {
                 alpha = 1f - leave.value
                 translationY = -lift * leave.value
             }) {
-            LaunchedEffect(Unit) { if (bio) showBiometric(context) { unlock() } }
+            LaunchedEffect(Unit) { if (bio && PasscodeLock.biometricAuto(context)) showBiometric(context) { unlock() } }
             val submit = {
                 if (PasscodeLock.check(context, entered)) unlock() else {
                     error = true
@@ -418,6 +429,7 @@ fun PasscodeSettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(PasscodeLock.enabled(context)) }
     var bio by remember { mutableStateOf(PasscodeLock.biometric(context)) }
+    var bioAuto by remember { mutableStateOf(PasscodeLock.biometricAuto(context)) }
     var setting by remember { mutableStateOf(false) }
     var auto by remember { mutableStateOf(PasscodeLock.autoLock(context)) }
     var pickingAuto by remember { mutableStateOf(false) }
@@ -503,16 +515,24 @@ fun PasscodeSettingsDialog(onDismiss: () -> Unit) {
                             enabled = false
                             bio = false
                         }
-                    }, segmentPosition(0, if (enabled) 4 else 1))
+                    }, segmentPosition(0, if (enabled) 5 else 1))
                     if (enabled) {
-                        SettingsItem(stringResource(R.string.passcode_change), segmentPosition(1, 4), onClick = { setting = true })
-                        SettingsItem(stringResource(R.string.passcode_auto_lock), segmentPosition(2, 4), trailing = {
+                        SettingsItem(stringResource(R.string.passcode_change), segmentPosition(1, 5), onClick = { setting = true })
+                        SettingsItem(stringResource(R.string.passcode_auto_lock), segmentPosition(2, 5), trailing = {
                             Text(autoLockLabel(auto), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }, onClick = { pickingAuto = true })
                         SettingsSwitch(stringResource(R.string.passcode_fingerprint), bio, { v ->
                             bio = v
                             PasscodeLock.setBiometric(context, v)
-                        }, segmentPosition(3, 4), enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                            if (!v) {
+                                bioAuto = true
+                                PasscodeLock.setBiometricAuto(context, true)
+                            }
+                        }, segmentPosition(3, 5), enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                        SettingsSwitch(stringResource(R.string.passcode_fingerprint_auto), bioAuto, { v ->
+                            bioAuto = v
+                            PasscodeLock.setBiometricAuto(context, v)
+                        }, segmentPosition(4, 5), stringResource(R.string.passcode_fingerprint_auto_sub), enabled = bio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     }
                 }
             }

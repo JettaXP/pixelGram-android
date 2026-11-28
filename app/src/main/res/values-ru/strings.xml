@@ -1130,6 +1130,8 @@
     <string name="passcode_hint">Не меньше 4 цифр</string>
     <string name="passcode_delete">Удалить</string>
     <string name="passcode_fingerprint">Разблокировать отпечатком</string>
+    <string name="passcode_fingerprint_auto">Запрашивать автоматически</string>
+    <string name="passcode_fingerprint_auto_sub">Показывать запрос отпечатка сразу при открытии экрана пароля</string>
     <string name="passcode_unlock_title">Разблокировка pixelGram</string>
     <string name="passcode_use_pin">Ввести код</string>
     <string name="passcode_about">Блокировать приложение код-паролем. Нажмите на замок рядом с поиском, чтобы заблокировать сразу.</string>
