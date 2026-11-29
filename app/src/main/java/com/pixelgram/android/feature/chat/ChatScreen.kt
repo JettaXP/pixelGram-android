@@ -821,7 +821,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         MessageShotDialog(list, group = privateUserId == 0L, onSend = {
             shooting = null
             selected = emptyList()
-        }) { shooting = null }
+        }, onDismiss = { shooting = null }, onSent = { target -> if (target != chatId) navigator.open(ChatKey(target)) })
     }
     deleting?.let { list ->
         DeleteDialog(list, controller, privateUserId, snapshot) { done ->

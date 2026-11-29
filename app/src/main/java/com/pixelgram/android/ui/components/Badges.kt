@@ -92,6 +92,7 @@ enum class UserBadge(val userId: Long, val notice: Int) {
 fun NameBadges(userId: Long, verified: Boolean, size: Dp = 18.dp, scam: Boolean = false, fake: Boolean = false, name: String = "", label: Boolean = false, official: Boolean = false) {
     val statusGraph = LocalGraph.current
     val status = statusGraph.store.snapshot.collectAsState().value.users[userId]?.emojiStatus ?: 0L
+    Row(verticalAlignment = Alignment.CenterVertically) {
     if (status != 0L) {
         Box(
             Modifier
@@ -117,6 +118,7 @@ fun NameBadges(userId: Long, verified: Boolean, size: Dp = 18.dp, scam: Boolean 
     }
     val official = UserBadge.of(userId)
     if (official != null) UserBadgeView(official, size) else if (userId > 0) SupporterBadge(userId, name, size, label)
+    }
 }
 
 @Composable

@@ -169,16 +169,6 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     val animatedCorner by androidx.compose.animation.core.animateDpAsState(if (selected) PillHeight / 2 else ChipCorner, tween(SwitchMs, easing = FastOutSlowInEasing), label = "pill-corner")
     val container = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primaryContainer, fraction) else animatedContainer
     val content = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, fraction) else animatedContent
-    val dip = remember { Animatable(1f) }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(selected) {
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
-        dip.animateTo(DipAlpha, tween(SwitchMs / 3, easing = FastOutSlowInEasing))
-        dip.animateTo(1f, tween(SwitchMs * 2 / 3, easing = FastOutSlowInEasing))
-    }
     val showIcon = mode != FolderTitle.Names
     val showName = mode == FolderTitle.NamesAndIcons || mode == FolderTitle.Names || (mode == FolderTitle.ActiveName && selected)
     ToggleButton(
@@ -200,7 +190,6 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     ) {
         Row(
             Modifier
-                .graphicsLayer { alpha = dip.value }
                 .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

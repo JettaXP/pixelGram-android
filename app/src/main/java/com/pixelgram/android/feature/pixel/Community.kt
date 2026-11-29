@@ -167,7 +167,16 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
             )
             if (rows.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.community_chats_in))
-                rows.forEach { row -> JoinedChatCard(row, onClick = { close(); navigator.open(ChatKey(row.id)) }) }
+                rows.forEach { row ->
+                    val supergroupId = if (row.id == Community.CHANNEL_CHAT_ID) Community.CHANNEL_SUPERGROUP_ID else Community.CHAT_SUPERGROUP_ID
+                    val entry = info[supergroupId]
+                    JoinedChatCard(
+                        row,
+                        count = entry?.count,
+                        isChannel = entry?.isChannel ?: (row.id == Community.CHANNEL_CHAT_ID),
+                        onClick = { close(); navigator.open(ChatKey(row.id)) },
+                    )
+                }
             }
             if (channelRow == null || chatRow == null) {
                 SectionTitle(stringResource(R.string.community_chats_view))
@@ -226,7 +235,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun JoinedChatCard(row: ChatRow, onClick: () -> Unit) {
+private fun JoinedChatCard(row: ChatRow, count: Int?, isChannel: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -243,8 +252,9 @@ private fun JoinedChatCard(row: ChatRow, onClick: () -> Unit) {
                 Text(row.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (row.muted) Icon(Icons.Rounded.VolumeOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp).padding(start = 4.dp))
             }
-            Text(
-                row.preview?.text.orEmpty().ifBlank { stringResource(R.string.preview_photo) },
+            if (count != null) Text(
+                if (isChannel) pluralStringResource(R.plurals.community_subscribers, count, count)
+                else pluralStringResource(R.plurals.community_members, count, count),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,

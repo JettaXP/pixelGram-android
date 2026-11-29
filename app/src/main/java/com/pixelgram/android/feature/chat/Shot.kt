@@ -68,7 +68,7 @@ import java.io.File
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MessageShotDialog(messages: List<UiMessage>, group: Boolean, onSend: (String) -> Unit, onDismiss: () -> Unit) {
+fun MessageShotDialog(messages: List<UiMessage>, group: Boolean, onSend: (String) -> Unit, onDismiss: () -> Unit, onSent: (Long) -> Unit = {}) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     val context = LocalContext.current
@@ -244,6 +244,7 @@ fun MessageShotDialog(messages: List<UiMessage>, group: Boolean, onSend: (String
                         })
                     }
                     onSend(file.absolutePath)
+                    onSent(target)
                 }
             },
             onDismiss = { picking = false },
