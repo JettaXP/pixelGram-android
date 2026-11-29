@@ -149,21 +149,29 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                CommunityLogo(28.dp)
-                Text(
-                    stringResource(R.string.app_name),
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp),
-                )
-                IconButton(onClick = {
-                    CommunityWindows.open = false
-                    CommunityWindows.search = true
-                }) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
+                    CommunityLogo(28.dp)
+                    Text(
+                        stringResource(R.string.app_name),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        CommunityWindows.open = false
+                        CommunityWindows.search = true
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
                     Icon(Icons.Rounded.Search, stringResource(R.string.community_search_hint), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
