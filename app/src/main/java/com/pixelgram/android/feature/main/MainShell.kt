@@ -180,7 +180,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                 LaunchedEffect(pager.settledPage, order) { if (!jumping) order.getOrNull(pager.settledPage)?.let { if (it != tab) tab = it } }
                 LaunchedEffect(tab, order) {
                     val index = order.indexOf(tab)
-                    if (index >= 0 && index != pager.targetPage) {
+                    if (index >= 0 && index != pager.currentPage) {
                         jumping = true
                         try {
                             pager.animateScrollToPage(index, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 700f))
