@@ -590,6 +590,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 }
                                 val tag = if (group && !message.outgoing && !guest) adminTags[message.senderId] ?: message.senderTag.takeIf { it.isNotBlank() }?.let { MemberTag(it, TagKind.Member) } else null
                                 val guestCaller = if (guest) snapshot.users[message.guestCallerId]?.name ?: graph.store.chat(message.guestCallerId)?.title.orEmpty() else ""
+                                val forwardHiddenNotice = stringResource(R.string.message_forward_hidden)
                                 MessageBubble(
                                     senderTag = tag,
                                     onSenderClick = if (message.senderId != 0L) ({ navigator.open(if (message.senderId > 0) ProfileKey(message.senderId) else ProfileKey(0, message.senderId)) }) else null,
@@ -691,6 +692,15 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                         val start = all.indexOfFirst { it.audio.id == audio.audio.id }.coerceAtLeast(0)
                                         if (graph.music.state.value.track?.fileId == audio.audio.id) graph.music.toggle()
                                         else graph.music.play(all.ifEmpty { listOf(audio) }, start, ui.title)
+                                    },
+                                    onOpenForward = { fromId, hidden ->
+                                        if (hidden || fromId == 0L) {
+                                            com.pixelgram.android.ui.components.Notice.show(forwardHiddenNotice)
+                                        } else if (fromId > 0) {
+                                            navigator.open(com.pixelgram.android.nav.ProfileKey(fromId))
+                                        } else {
+                                            navigator.open(com.pixelgram.android.nav.ChatKey(fromId))
+                                        }
                                     },
                                 )
                             }
@@ -1046,6 +1056,7 @@ internal fun MessageBubble(
     onOpenUser: (Long) -> Unit = {},
     onVote: (IntArray) -> Unit = {},
     onPay: () -> Unit = {},
+    onOpenForward: (Long, Boolean) -> Unit = { _, _ -> },
 ) {
     val prefs = com.pixelgram.android.ui.theme.LocalAppearance.current
     var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -1220,6 +1231,38 @@ internal fun MessageBubble(
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp).clickable { ComposerRequests.text = "@$bot " },
                         )
                     }
+                    if (message.forwardFromId != 0L || message.forwardFromName.isNotBlank()) {
+                        val forwardSnapshot = com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState().value
+                        val forwardUser = forwardSnapshot.users[message.forwardFromId]
+                        val forwardName = forwardUser?.name ?: message.forwardFromName
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .padding(start = 8.dp, end = 8.dp, top = 4.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onOpenForward(message.forwardFromId, message.forwardHidden) },
+                        ) {
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            if (!message.forwardHidden && (forwardUser != null || message.forwardFromId < 0)) {
+                                com.pixelgram.android.ui.components.Avatar(
+                                    title = forwardName,
+                                    seed = message.forwardFromId,
+                                    path = forwardUser?.localPhoto ?: forwardUser?.photoFileId?.let { forwardSnapshot.files[it] },
+                                    minithumb = forwardUser?.minithumb,
+                                    size = 16.dp,
+                                    onNeedFile = { forwardUser?.photoFileId?.let(com.pixelgram.android.LocalGraph.current.store::requestFileAsync) },
+                                )
+                            }
+                            Text(
+                                stringResource(R.string.message_forwarded_from, forwardName),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     if (reply != null) Box(Modifier.layoutId(FillWidth)) { ReplyQuote(reply, replySender.orEmpty(), files, onReplyClick, Modifier.fillMaxWidth(), quote = message.replyQuote) }
                     val meta: @Composable (Color) -> Unit = { tint ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1257,6 +1300,7 @@ internal fun MessageBubble(
                     (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
                     val metaInside = message.content is TdApi.MessageVoiceNote && message.text.isBlank() && message.reactions.isEmpty()
                     if (isRichContent(message.content)) RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = if (metaInside) ({ meta(onContainer.copy(alpha = 0.7f)) }) else null)
+                    (message.content as? TdApi.MessageText)?.linkPreview?.let { preview -> LinkPreviewCard(preview, files, onNeedFile, onContainer) }
                     (message.content as? TdApi.MessageDocument)?.let { DocumentRow(it.document, onContainer) }
                     (message.content as? TdApi.MessageAudio)?.let { AudioRow(it.audio, message.outgoing) { onPlayAudio(it.audio) } }
                     if (bigEmoji != null && !zalgo) {
@@ -1295,7 +1339,6 @@ internal fun MessageBubble(
                     } else if (message.reactions.isEmpty() && !mediaOnly && !metaInside) {
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
-                    (message.content as? TdApi.MessageText)?.linkPreview?.let { preview -> LinkPreviewCard(preview, files, onNeedFile, onContainer) }
                     if (message.reactions.isNotEmpty()) {
                         ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 6.dp, top = 2.dp)) {
                             message.reactions.forEach { reaction -> androidx.compose.runtime.key(reaction.emoji) {

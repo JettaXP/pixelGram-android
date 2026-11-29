@@ -1529,6 +1529,8 @@
     <string name="pixel_icons_rounded_sub">Закруглённые Material-иконки</string>
     <string name="chat_replying_to">Ответ %1$s</string>
     <string name="community_links_sub">Сообщество с 2 чатами</string>
+    <string name="message_forwarded_from">Переслано от %1$s</string>
+    <string name="message_forward_hidden">Этот пользователь отключил пересылку</string>
     <string name="community_source">Исходный код</string>
     <string name="community_one_chat">Показывать как один чат</string>
     <string name="community_one_chat_sub">Объединяет все чаты сообщества в один пункт в списке чатов.</string>
