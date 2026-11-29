@@ -79,7 +79,7 @@ fun <K> CapsuleBar(
                 val active = item.key == selected
                 Surface(
                     onClick = { onSelect(item.key) },
-                    shape = if (active) shapes.checkedShape else shapes.uncheckedShape,
+                    shape = if (active) shapes.checkedShape else shapes.shape,
                     color = androidx.compose.ui.graphics.Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.height(itemHeight),
@@ -91,7 +91,7 @@ fun <K> CapsuleBar(
                         BadgedBox(badge = {
                             if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
                         }) {
-                            Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp))
+                            Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
                         }
                         AnimatedVisibility(
                             visible = active,
