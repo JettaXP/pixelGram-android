@@ -1580,6 +1580,18 @@ private val ReplyPattern = listOf(
 )
 
 @Composable
+private fun ReplyPreviewText(text: String, entities: List<TdApi.TextEntity>, maxLines: Int = 1) {
+    val inline = remember(text, entities) { com.pixelgram.android.ui.components.customEmojiSlots(entities, text) }
+    com.pixelgram.android.ui.components.OverlayEmojiText(
+        formatted(text, entities, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface),
+        inline,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
 private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>, onClick: () -> Unit = {}, modifier: Modifier = Modifier, quote: String = "") {
     val graph = com.pixelgram.android.LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
@@ -1644,18 +1656,17 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
             Column(Modifier.padding(start = 11.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
                 if (sender.isNotBlank()) Text(sender, style = MaterialTheme.typography.labelLarge, color = main, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (quote.isNotBlank()) Text(quote, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                else if (reply.text.isNotBlank()) ReplyPreviewText(reply.text, reply.entities, maxLines = 1)
                 else Text(
-                    reply.text.ifBlank {
-                        when (val c = reply.content) {
-                            is TdApi.MessageSticker -> stringResource(R.string.preview_sticker) + " " + c.sticker.emoji
-                            is TdApi.MessageVideo -> stringResource(R.string.preview_video)
-                            is TdApi.MessageAnimation -> stringResource(R.string.preview_gif)
-                            is TdApi.MessageVoiceNote -> stringResource(R.string.preview_voice)
-                            is TdApi.MessageVideoNote -> stringResource(R.string.preview_video_note)
-                            is TdApi.MessageDocument -> c.document.fileName
-                            is TdApi.MessageAudio -> stringResource(R.string.preview_audio)
-                            else -> if (thumb != null) stringResource(R.string.preview_photo) else stringResource(R.string.preview_service)
-                        }
+                    when (val c = reply.content) {
+                        is TdApi.MessageSticker -> stringResource(R.string.preview_sticker) + " " + c.sticker.emoji
+                        is TdApi.MessageVideo -> stringResource(R.string.preview_video)
+                        is TdApi.MessageAnimation -> stringResource(R.string.preview_gif)
+                        is TdApi.MessageVoiceNote -> stringResource(R.string.preview_voice)
+                        is TdApi.MessageVideoNote -> stringResource(R.string.preview_video_note)
+                        is TdApi.MessageDocument -> c.document.fileName
+                        is TdApi.MessageAudio -> stringResource(R.string.preview_audio)
+                        else -> if (thumb != null) stringResource(R.string.preview_photo) else stringResource(R.string.preview_service)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2013,7 +2024,11 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                             }
                         )
                     },
-                    headlineContent = { Text(target?.text.orEmpty().ifBlank { stringResource(R.string.preview_photo) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    headlineContent = {
+                        val targetMessage = target
+                        if (targetMessage != null && targetMessage.text.isNotBlank()) ReplyPreviewText(targetMessage.text, targetMessage.entities, maxLines = 1)
+                        else Text(targetMessage?.text.orEmpty().ifBlank { stringResource(R.string.preview_photo) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     trailingContent = {
                         IconButton(onClick = {
                             if (editing != null) {
