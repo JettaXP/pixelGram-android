@@ -15,13 +15,15 @@ class PixelApp : Application() {
         super.onCreate()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching {
-                java.io.File(filesDir, CrashFile).writeText(
-                    "pixelGram ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(error),
-                )
-            }
+            val log = "pixelGram ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(error)
+            runCatching { java.io.File(filesDir, CrashFile).writeText(log) }
+            deliverCrash(log)
             previous?.uncaughtException(thread, error)
         }
+        Thread {
+            val saved = runCatching { java.io.File(filesDir, CrashFile).takeIf { it.isFile }?.readText() }.getOrNull()
+            if (saved != null) deliverCrash(saved)
+        }.start()
         graph = AppGraph(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
@@ -45,6 +47,30 @@ class PixelApp : Application() {
             }
         }
     }
+    private fun deliverCrash(log: String) {
+        if (CrashEndpoint.isBlank()) return
+        val sentFile = java.io.File(filesDir, CrashSentFile)
+        val hash = log.hashCode()
+        if (runCatching { sentFile.readText().toIntOrNull() }.getOrNull() == hash) return
+        runCatching {
+            val connection = java.net.URL(CrashEndpoint).openConnection() as java.net.HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 1500
+            connection.readTimeout = 1500
+            connection.doOutput = true
+            connection.setRequestProperty("X-Pixel-Crash", "pixelgram-crash")
+            connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            connection.outputStream.use { it.write(log.toByteArray()) }
+            val code = connection.responseCode
+            connection.disconnect()
+            if (code in 200..299) {
+                sentFile.writeText(hash.toString())
+                java.io.File(filesDir, CrashFile).delete()
+            }
+        }
+    }
 }
 
 const val CrashFile = "last_crash.txt"
+private const val CrashSentFile = "crash_sent.txt"
+private const val CrashEndpoint = ""
