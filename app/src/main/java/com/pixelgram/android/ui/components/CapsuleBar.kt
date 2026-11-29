@@ -24,9 +24,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import com.pixelgram.android.ui.components.Icon
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
@@ -75,25 +77,29 @@ fun <K> CapsuleBar(
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.width(spacing))
                 val active = item.key == selected
-                ToggleButton(
-                    checked = active,
-                    onCheckedChange = { onSelect(item.key) },
-                    shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                    contentPadding = PaddingValues(horizontal = 18.dp),
+                Surface(
+                    onClick = { onSelect(item.key) },
+                    shape = if (active) shapes.checkedShape else shapes.uncheckedShape,
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.height(itemHeight),
                 ) {
-                    BadgedBox(badge = {
-                        if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
-                    }) {
-                        Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label)
-                    }
-                    AnimatedVisibility(
-                        visible = active,
-                        enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                        exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 18.dp),
                     ) {
-                        Text(item.label, maxLines = 1, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
+                        BadgedBox(badge = {
+                            if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
+                        }) {
+                            Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp))
+                        }
+                        AnimatedVisibility(
+                            visible = active,
+                            enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                            exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        ) {
+                            Text(item.label, maxLines = 1, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
+                        }
                     }
                 }
             }
