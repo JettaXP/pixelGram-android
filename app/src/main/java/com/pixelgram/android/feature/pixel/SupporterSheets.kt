@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -228,45 +229,36 @@ internal fun BadgePill(text: String, fontSize: androidx.compose.ui.unit.TextUnit
 
 
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SupporterBadgeTooltip(number: Int, onClick: () -> Unit, onDone: () -> Unit) {
-    val animate = animationsOn()
-    var shown by remember { mutableStateOf(false) }
+fun SupporterBadgeLabel(number: Int, onClick: () -> Unit, onDone: () -> Unit) {
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(250)
-        shown = true
-        kotlinx.coroutines.delay(4000)
-        shown = false
-        kotlinx.coroutines.delay(320)
-        onDone()
+        kotlinx.coroutines.delay(5000)
+        shown.targetState = false
     }
-    val grow = if (animate) androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0.1f, tween(300), label = "tip-grow").value else 1f
-    val fade = if (animate) androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(300), label = "tip-fade").value else 1f
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = grow
-                scaleY = grow
-                alpha = fade
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-            }
-            .clickable(onClick = {
+    androidx.compose.runtime.LaunchedEffect(shown.currentState, shown.isIdle) {
+        if (shown.isIdle && !shown.currentState) onDone()
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visibleState = shown,
+        enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
+        exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+            androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
+    ) {
+        androidx.compose.material3.Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 4.dp,
+            modifier = Modifier.clickable {
                 onClick()
                 onDone()
-            }),
-    ) {
-        val tailColor = MaterialTheme.colorScheme.primaryContainer
-        androidx.compose.foundation.Canvas(Modifier.width(18.dp).height(9.dp)) {
-            val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(size.width / 2f, 0f)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(path, tailColor)
+            },
+        ) {
+            Text(stringResource(R.string.badge_supporter_label, number), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
-        BadgePill(stringResource(R.string.supporter_other_pill, number), 13.sp, 12.dp, 5.dp)
     }
 }
 

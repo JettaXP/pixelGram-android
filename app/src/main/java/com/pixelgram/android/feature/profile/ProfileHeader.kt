@@ -103,6 +103,7 @@ fun ProfileHeader(
     val badgeNumber = supporters.numbers[userId]
     var showBadgeTip by androidx.compose.runtime.remember(userId) { androidx.compose.runtime.mutableStateOf(badgeNumber != null && userId != snapshot.meId) }
     var tipWidth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    var tipHeight by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     val path = localPhoto ?: snapshot.files[photoFileId]
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val e = expand().coerceIn(0f, 1f)
@@ -307,14 +308,19 @@ fun ProfileHeader(
                 Spacer(Modifier.height(16.dp))
             }
             if (showBadgeTip && badgeNumber != null && badgeRect != null) {
-                val gap = with(density) { 10.dp.roundToPx() }
+                val gap = with(density) { 6.dp.roundToPx() }
                 androidx.compose.foundation.layout.Box(
                     Modifier
                         .align(Alignment.TopStart)
-                        .offset { IntOffset((badgeRect!!.center.x - rootRect.left).toInt() - tipWidth / 2, (badgeRect!!.bottom - rootRect.top).toInt() + gap) }
-                        .onSizeChanged { tipWidth = it.width },
+                        .offset {
+                            IntOffset(
+                                ((badgeRect!!.center.x - rootRect.left).toInt() - tipWidth / 2).coerceAtLeast(0),
+                                (badgeRect!!.top - rootRect.top).toInt() - tipHeight - gap,
+                            )
+                        }
+                        .onSizeChanged { tipWidth = it.width; tipHeight = it.height },
                 ) {
-                    com.pixelgram.android.feature.pixel.SupporterBadgeTooltip(badgeNumber, onClick = { com.pixelgram.android.feature.pixel.SupporterWindows.other = userId }, onDone = { showBadgeTip = false })
+                    com.pixelgram.android.feature.pixel.SupporterBadgeLabel(badgeNumber, onClick = { com.pixelgram.android.feature.pixel.SupporterWindows.other = userId }, onDone = { showBadgeTip = false })
                 }
             }
             val tint = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurface, Color.White, e)
