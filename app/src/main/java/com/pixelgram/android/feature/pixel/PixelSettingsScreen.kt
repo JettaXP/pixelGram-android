@@ -127,7 +127,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val appearance by graph.appearance.state.collectAsState()
     var current by rememberSaveable(page) { mutableStateOf(page) }
     val history = remember { mutableStateListOf<String>() }
-    androidx.activity.compose.BackHandler(enabled = history.isNotEmpty()) { current = history.removeLast() }
+    androidx.activity.compose.BackHandler(enabled = history.isNotEmpty()) { current = history.removeAt(history.lastIndex) }
     val title = when (current) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
@@ -142,7 +142,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             androidx.compose.material3.MediumFlexibleTopAppBar(
                 scrollBehavior = collapse,
                 title = { Text(title) },
-                navigationIcon = { IconButton(onClick = { if (history.isNotEmpty()) current = history.removeLast() else navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+                navigationIcon = { IconButton(onClick = { if (history.isNotEmpty()) current = history.removeAt(history.lastIndex) else navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
