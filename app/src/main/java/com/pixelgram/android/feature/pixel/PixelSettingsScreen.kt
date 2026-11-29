@@ -155,9 +155,9 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                         (androidx.compose.animation.slideOutHorizontally(spatial) { -it / 5 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
                 },
                 label = "pixel-page",
-            ) { current ->
+            ) { shown ->
                 Column {
-                    when (current) {
+                    when (shown) {
                         "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
                         "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                         "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
