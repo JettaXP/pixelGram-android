@@ -125,7 +125,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val appearance by graph.appearance.state.collectAsState()
-    var current by rememberSaveable(page) { mutableStateOf(page) }
+    var current by androidx.compose.runtime.remember(page) { mutableStateOf(page) }
     val history = remember { mutableStateListOf<String>() }
     androidx.activity.compose.BackHandler(enabled = history.isNotEmpty()) { current = history.removeAt(history.lastIndex) }
     val title = when (current) {
