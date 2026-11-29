@@ -167,7 +167,7 @@ object PasscodeLock {
 private val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 @Composable
-private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, content: @Composable (Color, Float) -> Unit) {
+private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, onRepeat: (() -> Unit)? = null, content: @Composable (Color, Float) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val normalBg = if (action) scheme.secondary else scheme.surfaceContainerHigh
     val normalText = if (action) scheme.onSecondary else scheme.onSurface
@@ -199,6 +199,16 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         }
                     }
                     expand()
+                    var repeatJob: kotlinx.coroutines.Job? = null
+                    if (onRepeat != null) {
+                        repeatJob = scope.launch {
+                            kotlinx.coroutines.delay(DeleteHoldMs)
+                            while (true) {
+                                onRepeat()
+                                kotlinx.coroutines.delay(DeleteRepeatMs)
+                            }
+                        }
+                    }
                     var inside = true
                     while (true) {
                         val event = awaitPointerEvent()
@@ -206,10 +216,12 @@ private fun NumPadKey(size: Dp, onPress: () -> Unit, action: Boolean = false, co
                         val inBounds = change.position.x in 0f..this.size.width.toFloat() && change.position.y in 0f..this.size.height.toFloat()
                         if (inside && !inBounds) {
                             inside = false
+                            repeatJob?.cancel()
                             contract()
                         }
                         if (inside) change.consume()
                         if (!change.pressed) {
+                            repeatJob?.cancel()
                             if (inside) {
                                 change.consume()
                                 onPress()
