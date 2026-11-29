@@ -87,7 +87,7 @@ object PixelLinks {
 
 class Navigator(private val stack: MutableList<NavKey>) {
     fun open(key: NavKey) {
-        if (EtgBack.matches(key.toString(), EtgBack.hidden)) EtgBack.hidden = null
+        if (PredictiveBack.matches(key.toString(), PredictiveBack.hidden)) PredictiveBack.hidden = null
         stack.add(key)
     }
 
@@ -110,9 +110,9 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     androidx.compose.runtime.LaunchedEffect(dispatcher) {
         dispatcher?.transitionState?.collect { state ->
             if (state is androidx.navigationevent.NavigationEventTransitionState.InProgress) {
-                EtgBack.progress(state.latestEvent, currentStack.value)
+                PredictiveBack.progress(state.latestEvent, currentStack.value)
             } else {
-                EtgBack.released(backScope)
+                PredictiveBack.released(backScope)
             }
         }
     }
@@ -123,15 +123,15 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     NavDisplay(
         backStack = stack,
         onBack = {
-            if (EtgBack.phase == EtgBack.Drag || EtgBack.phase == EtgBack.Cancel) EtgBack.commit(backScope)
+            if (PredictiveBack.phase == PredictiveBack.Drag || PredictiveBack.phase == PredictiveBack.Cancel) PredictiveBack.commit(backScope)
             navigator.back()
         },
         transitionSpec = {
-            if (EtgBack.phase != EtgBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
             else NavMotion.forward()
         },
         popTransitionSpec = {
-            if (EtgBack.phase != EtgBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
             else NavMotion.backward()
         },
         predictivePopTransitionSpec = {
@@ -139,7 +139,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         },
         entryDecorators = listOf(
             androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator(),
-            remember { EtgBackDecorator() },
+            remember { PredictiveBackDecorator() },
         ),
         entryProvider = entryProvider {
             entry<MainKey> { MainShell(graph, navigator) }
@@ -235,7 +235,7 @@ private fun androidx.compose.ui.Modifier.androidx_swipeBack(
         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (stack.value.size < 2 || EtgBack.phase != EtgBack.Idle) return@awaitEachGesture
+            if (stack.value.size < 2 || PredictiveBack.phase != PredictiveBack.Idle) return@awaitEachGesture
             var dragged = false
             var total = androidx.compose.ui.geometry.Offset.Zero
             velocity.resetTracking()
@@ -254,19 +254,19 @@ private fun androidx.compose.ui.Modifier.androidx_swipeBack(
                 change.consume()
                 velocity.addPosition(change.uptimeMillis, change.position)
                 val dx = (change.position.x - down.position.x).coerceAtLeast(0f)
-                EtgBack.manual(dx / size.width, change.position.y, stack.value)
+                PredictiveBack.manual(dx / size.width, change.position.y, stack.value)
             }
             if (!dragged) return@awaitEachGesture
             val speed = velocity.calculateVelocity().x
-            if (EtgBack.progress > 0.35f || speed > 1200f) {
-                EtgBack.commit(scope)
+            if (PredictiveBack.progress > 0.35f || speed > 1200f) {
+                PredictiveBack.commit(scope)
                 onBack()
-            } else EtgBack.released(scope)
+            } else PredictiveBack.released(scope)
         }
     },
 )
 
-object EtgBack {
+object PredictiveBack {
     const val Idle = 0
     const val Drag = 1
     const val Commit = 2
@@ -391,37 +391,37 @@ object EtgBack {
     private const val HiddenHoldMs = 600L
 }
 
-private class EtgBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
+private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
     decorate = { entry ->
         val key = entry.contentKey.toString()
         val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         androidx.compose.runtime.DisposableEffect(key) {
-            onDispose { if (EtgBack.matches(key, EtgBack.hidden)) EtgBack.hidden = null }
+            onDispose { if (PredictiveBack.matches(key, PredictiveBack.hidden)) PredictiveBack.hidden = null }
         }
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier
                 .graphicsLayer {
-                    if (EtgBack.matches(key, EtgBack.hidden)) {
+                    if (PredictiveBack.matches(key, PredictiveBack.hidden)) {
                         alpha = 0f
                         return@graphicsLayer
                     }
-                    val phase = EtgBack.phase
-                    if (phase == EtgBack.Idle) return@graphicsLayer
-                    val closing = EtgBack.matches(key, EtgBack.closingKey)
-                    val entering = EtgBack.matches(key, EtgBack.enteringKey)
+                    val phase = PredictiveBack.phase
+                    if (phase == PredictiveBack.Idle) return@graphicsLayer
+                    val closing = PredictiveBack.matches(key, PredictiveBack.closingKey)
+                    val entering = PredictiveBack.matches(key, PredictiveBack.enteringKey)
                     if (!closing && !entering) return@graphicsLayer
                     val w = size.width
                     val h = size.height
-                    val p = EtgBack.progress
+                    val p = PredictiveBack.progress
                     val margin = 8.dp.toPx()
                     val shift = 96.dp.toPx()
-                    val dy = EtgBack.touchY - EtgBack.startY
+                    val dy = PredictiveBack.touchY - PredictiveBack.startY
                     fun yOffset(height: Float): Float {
                         val half = h / 2f
-                        return (if (dy < 0) -1f else 1f) * EtgBack.verticalCurve(minOf(half, kotlin.math.abs(dy)) / half) * maxOf(0f, (h - height) / 2f - margin)
+                        return (if (dy < 0) -1f else 1f) * PredictiveBack.verticalCurve(minOf(half, kotlin.math.abs(dy)) / half) * maxOf(0f, (h - height) / 2f - margin)
                     }
                     val closeScale = 1f + (0.85f - 1f) * p
-                    val targetLeft = if (EtgBack.fromLeft) w - margin - w * 0.85f else (w - w * 0.85f) / 2f
+                    val targetLeft = if (PredictiveBack.fromLeft) w - margin - w * 0.85f else (w - w * 0.85f) / 2f
                     val closeLeft = targetLeft * p
                     val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
                     val corner = 40.dp.toPx() * p
@@ -431,9 +431,9 @@ private class EtgBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<
                     val enterCx = w / 2f - enterOffset
                     val enterCy = h / 2f + yOffset(h * closeScale)
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                    if (phase == EtgBack.Commit) {
-                        val raw = EtgBack.commitRaw
-                        val c = EtgBack.commitCurve(raw)
+                    if (phase == PredictiveBack.Commit) {
+                        val raw = PredictiveBack.commitRaw
+                        val c = PredictiveBack.commitCurve(raw)
                         if (closing) {
                             val scale = closeScale + (1f - closeScale) * c
                             scaleX = scale
@@ -470,12 +470,12 @@ private class EtgBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<
                 }
                 .drawWithContent {
                     drawContent()
-                    if (EtgBack.phase != EtgBack.Idle && EtgBack.matches(key, EtgBack.enteringKey)) {
-                        val a = (if (dark) 0.8f else 0.2f) * EtgBack.scrim
+                    if (PredictiveBack.phase != PredictiveBack.Idle && PredictiveBack.matches(key, PredictiveBack.enteringKey)) {
+                        val a = (if (dark) 0.8f else 0.2f) * PredictiveBack.scrim
                         if (a > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = a))
                     }
                 },
-        ) { if (!EtgBack.matches(key, EtgBack.hidden)) entry.Content() }
+        ) { if (!PredictiveBack.matches(key, PredictiveBack.hidden)) entry.Content() }
     },
 )
 
