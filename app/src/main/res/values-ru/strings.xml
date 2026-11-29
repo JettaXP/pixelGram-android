@@ -813,6 +813,7 @@
     <string name="shot_failed">Не удалось сохранить</string>
     <string name="crash_title">pixelGram упал в прошлый раз</string>
     <string name="crash_copy">Скопировать лог</string>
+    <string name="crash_copied">Лог скопирован в буфер обмена</string>
     <string name="media_show_in_chat">Показать в чате</string>
     <plurals name="media_delete_title">
         <item quantity="one">Удалить %d сообщение?</item>

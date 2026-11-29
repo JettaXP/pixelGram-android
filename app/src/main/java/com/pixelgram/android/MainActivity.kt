@@ -43,6 +43,24 @@ class MainActivity : ComponentActivity() {
             registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         enableEdgeToEdge()
+        runCatching {
+            val crashFile = java.io.File(filesDir, CrashFile)
+            val crashText = crashFile.takeIf { it.isFile }?.readText()
+            if (!crashText.isNullOrBlank()) {
+                crashFile.delete()
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                android.app.AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.crash_title))
+                    .setCancelable(false)
+                    .setMessage(crashText)
+                    .setPositiveButton(getString(R.string.crash_copy)) { _, _ ->
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.crash_title), crashText))
+                        android.widget.Toast.makeText(this, getString(R.string.crash_copied), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(getString(R.string.action_close), null)
+                    .show()
+            }
+        }
         setContent {
             val appearance by graph.appearance.state.collectAsState()
             val auth by graph.auth.state.collectAsState()
