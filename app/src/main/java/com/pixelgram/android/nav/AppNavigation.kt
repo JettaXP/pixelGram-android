@@ -426,7 +426,7 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                     val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
                     val corner = 40.dp.toPx() * p
                     val enterBase = 0.95f
-                    val enterOffset = maxOf(w * enterBase * 0.15f, shift)
+                    val enterOffset = 0f
                     val enterScale = enterBase * (1f + (0.85f - 1f) * p)
                     val enterCx = w / 2f - enterOffset
                     val enterCy = h / 2f + yOffset(h * closeScale)
@@ -481,6 +481,7 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
 
 object NavMotion {
     private val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 1400f)
+    private val settle = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 1f, stiffness = 1400f)
     private val effects = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1800f)
     private const val Shift = 0.2f
 
@@ -489,6 +490,6 @@ object NavMotion {
             (androidx.compose.animation.slideOutHorizontally(spatial) { -(it * Shift).toInt() } + fadeOut(effects))
 
     fun backward(): androidx.compose.animation.ContentTransform =
-        (androidx.compose.animation.slideInHorizontally(spatial) { -(it * Shift).toInt() } + fadeIn(effects)) togetherWith
-            (androidx.compose.animation.slideOutHorizontally(spatial) { (it * Shift).toInt() } + fadeOut(effects))
+        (androidx.compose.animation.fadeIn(effects)) togetherWith
+            (androidx.compose.animation.slideOutHorizontally(settle) { (it * Shift).toInt() } + fadeOut(effects))
 }
