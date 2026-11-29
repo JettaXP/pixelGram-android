@@ -1236,7 +1236,10 @@ internal fun MessageBubble(
                         val forwardGraph = com.pixelgram.android.LocalGraph.current
                         val forwardSnapshot = forwardGraph.store.snapshot.collectAsState().value
                         val forwardUser = forwardSnapshot.users[message.forwardFromId]
-                        val forwardName = forwardUser?.name ?: message.forwardFromName
+                        if (forwardUser == null && message.forwardFromId > 0 && !message.forwardHidden) {
+                            LaunchedEffect(message.forwardFromId) { runCatching { forwardGraph.td.send(TdApi.GetUser(message.forwardFromId)) } }
+                        }
+                        val forwardName = forwardUser?.name ?: forwardGraph.store.chat(message.forwardFromId)?.title ?: message.forwardFromName
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1245,7 +1248,7 @@ internal fun MessageBubble(
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { onOpenForward(message.forwardFromId, message.forwardHidden) },
                         ) {
-                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(16.dp).graphicsLayer { scaleX = -1f }, tint = MaterialTheme.colorScheme.primary)
                             if (!message.forwardHidden && (forwardUser != null || message.forwardFromId < 0)) {
                                 com.pixelgram.android.ui.components.Avatar(
                                     title = forwardName,

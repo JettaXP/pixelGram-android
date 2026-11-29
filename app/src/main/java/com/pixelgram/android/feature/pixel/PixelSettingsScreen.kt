@@ -68,6 +68,8 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -123,7 +125,10 @@ import kotlin.math.roundToInt
 @Composable
 fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val appearance by graph.appearance.state.collectAsState()
-    val title = when (page) {
+    var current by rememberSaveable(page) { mutableStateOf(page) }
+    val history = remember { mutableStateListOf<String>() }
+    androidx.activity.compose.BackHandler(enabled = history.isNotEmpty()) { current = history.removeLast() }
+    val title = when (current) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
         "chats" -> stringResource(R.string.pixel_chats)
@@ -137,13 +142,13 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             androidx.compose.material3.MediumFlexibleTopAppBar(
                 scrollBehavior = collapse,
                 title = { Text(title) },
-                navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+                navigationIcon = { IconButton(onClick = { if (history.isNotEmpty()) current = history.removeLast() else navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             androidx.compose.animation.AnimatedContent(
-                page,
+                current,
                 transitionSpec = {
                     val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 900f)
                     (androidx.compose.animation.slideInHorizontally(spatial) { it / 5 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
@@ -163,7 +168,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                             BackupSection()
                         }
                         "links" -> AboutPage()
-                        else -> HomePage(appearance) { navigator.open(PixelSettingsKey(it)) }
+                        else -> HomePage(appearance) { target -> history.add(current); current = target }
                     }
                     Spacer(Modifier.height(24.dp))
                 }
