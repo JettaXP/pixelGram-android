@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -500,45 +502,44 @@ fun PasscodeSettingsDialog(onDismiss: () -> Unit) {
         }
         return
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Lock, null) },
-        title = { Text(stringResource(R.string.privacy_passcode)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.passcode_about), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(12.dp))
-                SettingsGroup {
-                    SettingsSwitch(stringResource(R.string.passcode_enable), enabled, { v ->
-                        if (v) setting = true else {
-                            PasscodeLock.clear(context)
-                            enabled = false
-                            bio = false
-                        }
-                    }, segmentPosition(0, if (enabled) 5 else 1))
-                    if (enabled) {
-                        SettingsItem(stringResource(R.string.passcode_change), segmentPosition(1, 5), onClick = { setting = true })
-                        SettingsItem(stringResource(R.string.passcode_auto_lock), segmentPosition(2, 5), trailing = {
-                            Text(autoLockLabel(auto), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }, onClick = { pickingAuto = true })
-                        SettingsSwitch(stringResource(R.string.passcode_fingerprint), bio, { v ->
-                            bio = v
-                            PasscodeLock.setBiometric(context, v)
-                            if (!v) {
-                                bioAuto = true
-                                PasscodeLock.setBiometricAuto(context, true)
-                            }
-                        }, segmentPosition(3, 5), enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                        SettingsSwitch(stringResource(R.string.passcode_fingerprint_auto), bioAuto, { v ->
-                            bioAuto = v
-                            PasscodeLock.setBiometricAuto(context, v)
-                        }, segmentPosition(4, 5), stringResource(R.string.passcode_fingerprint_auto_sub), enabled = bio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+    FullDialog(stringResource(R.string.privacy_passcode), onDismiss) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Text(stringResource(R.string.passcode_about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 16.dp))
+            SettingsGroup {
+                SettingsSwitch(stringResource(R.string.passcode_enable), enabled, { v ->
+                    if (v) setting = true else {
+                        PasscodeLock.clear(context)
+                        enabled = false
+                        bio = false
                     }
+                }, segmentPosition(0, if (enabled) 5 else 1))
+                if (enabled) {
+                    SettingsItem(stringResource(R.string.passcode_change), segmentPosition(1, 5), onClick = { setting = true })
+                    SettingsItem(stringResource(R.string.passcode_auto_lock), segmentPosition(2, 5), trailing = {
+                        Text(autoLockLabel(auto), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }, onClick = { pickingAuto = true })
+                    SettingsSwitch(stringResource(R.string.passcode_fingerprint), bio, { v ->
+                        bio = v
+                        PasscodeLock.setBiometric(context, v)
+                        if (!v) {
+                            bioAuto = true
+                            PasscodeLock.setBiometricAuto(context, true)
+                        }
+                    }, segmentPosition(3, 5), enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                    SettingsSwitch(stringResource(R.string.passcode_fingerprint_auto), bioAuto, { v ->
+                        bioAuto = v
+                        PasscodeLock.setBiometricAuto(context, v)
+                    }, segmentPosition(4, 5), stringResource(R.string.passcode_fingerprint_auto_sub), enabled = bio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
-    )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 }
 
 @Composable

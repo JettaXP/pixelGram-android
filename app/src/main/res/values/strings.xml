@@ -1475,6 +1475,7 @@
     <string name="chat_replying_to">Reply to %1$s</string>
     <string name="community_links_sub">Community with 2 chats</string>
     <string name="message_forwarded_from">Forwarded from %1$s</string>
+    <string name="composer_link_preview">Link preview</string>
     <string name="message_forward_hidden">This user doesn\'t allow forwarding</string>
     <string name="community_source">Source code</string>
     <string name="community_one_chat">Show as One Chat</string>

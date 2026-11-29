@@ -910,6 +910,7 @@ private const val EffectShift = 1f
 internal fun LinkPreviewCard(preview: TdApi.LinkPreview, files: Map<Int, String>, onNeedFile: (Int) -> Unit, content: Color) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val accent = MaterialTheme.colorScheme.primary
+    val overlay = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f)
     val photo: TdApi.Photo? = when (val type = preview.type) {
         is TdApi.LinkPreviewTypeArticle -> type.photo
         is TdApi.LinkPreviewTypePhoto -> type.photo
@@ -929,28 +930,29 @@ internal fun LinkPreviewCard(preview: TdApi.LinkPreview, files: Map<Int, String>
         Modifier
             .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(accent.copy(alpha = 0.12f))
+            .background(overlay)
             .clickable { runCatching { uri.openUri(preview.url) } }
-            .drawBehind { drawRect(accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), this.size.height)) }
+            .drawBehind { drawRect(androidx.compose.ui.graphics.Color.White, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), this.size.height)) }
             .padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f, fill = false)) {
                 val site = preview.siteName.ifBlank { preview.displayUrl }
-                if (site.isNotBlank()) Text(site, style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (preview.title.isNotBlank()) Text(preview.title, style = MaterialTheme.typography.titleSmall, color = content, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (preview.description.text.isNotBlank()) Text(preview.description.text, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.85f), maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (site.isNotBlank()) Text(site, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = content, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (preview.title.isNotBlank()) Text(preview.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = content, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (preview.description.text.isNotBlank()) Text(preview.description.text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = content.copy(alpha = 0.85f), maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             if (photo != null && !large) {
                 AsyncImage(
                     model = path?.let(::File) ?: photo.minithumbnail?.data,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)),
                 )
             }
         }
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp).background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f)))
         if (large) {
             val ratio = size?.let { if (it.width > 0 && it.height > 0) (it.width.toFloat() / it.height).coerceIn(0.8f, 2f) else null } ?: 1.6f
             AsyncImage(

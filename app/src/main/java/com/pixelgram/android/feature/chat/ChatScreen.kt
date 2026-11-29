@@ -852,6 +852,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     }
 }
 
+private val LinkRegex = Regex("(https?://|www\\.)\\S+|t\\.me/\\S+", RegexOption.IGNORE_CASE)
 private const val PressDelayMs = 90L
 private const val MenuOpenDelayMs = 180L
 private val EatStart = 12.dp
@@ -1084,7 +1085,7 @@ internal fun MessageBubble(
         MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "highlight",
     )
-    val onContainer = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val onContainer = if (message.outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val selectionTint by androidx.compose.animation.animateColorAsState(
         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
         MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -1272,7 +1273,7 @@ internal fun MessageBubble(
                                 Text(compactCount(message.views, prefs.exactNumbers), style = MaterialTheme.typography.labelSmall, color = tint, modifier = Modifier.padding(end = 4.dp))
                             }
                             if (message.edited) Text(stringResource(R.string.message_edited), style = MaterialTheme.typography.labelSmall, color = tint)
-                            Text(messageTime(message.date, prefs.messageSeconds), style = MaterialTheme.typography.labelSmall, color = tint)
+                            Text(messageTime(message.date, prefs.messageSeconds), style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tint)
                             if (message.outgoing) {
                                 Icon(
                                     when {
@@ -1329,7 +1330,7 @@ internal fun MessageBubble(
                                 entities,
                                 MaterialTheme.colorScheme.primary,
                                 onContainer,
-                                MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp),
+                                MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
                                 prefs.messageFontSize.toFloat(),
                                 onLastLine = { lastLine.floatValue = it },
                             )
@@ -2022,6 +2023,16 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                     },
                 )
             }
+            val linkInDraft = remember(draft.text) { LinkRegex.containsMatchIn(draft.text) }
+            var includePreview by remember(controller.chatId) { mutableStateOf(true) }
+            AnimatedVisibility(linkInDraft && editing == null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(androidx.compose.material.icons.Icons.Rounded.Link, null, tint = MaterialTheme.colorScheme.primary) },
+                    headlineContent = { Text(stringResource(R.string.composer_link_preview)) },
+                    trailingContent = { com.pixelgram.android.ui.components.PixelSwitch(includePreview, { includePreview = it }) },
+                )
+            }
             AnimatedVisibility(forward != null && target == null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 val shown = forward ?: return@AnimatedVisibility
                 Box {
@@ -2131,7 +2142,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             }
             val sendDraft: (TdApi.MessageSendOptions?) -> Unit = { options ->
                 val formatted = draft.formatted()
-                if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(formatted, markdown, options)
+                if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(formatted, markdown, options, skipPreview = !includePreview)
                 if (forward != null) {
                     ForwardDrafts.map.remove(controller.chatId)
                     controller.forwardDraft(forward)

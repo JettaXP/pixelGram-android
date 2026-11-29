@@ -550,7 +550,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
 
     fun send(text: String) = send(TdApi.FormattedText(text.trim(), emptyArray()))
 
-    fun send(formatted: TdApi.FormattedText, markdown: Boolean = false, options: TdApi.MessageSendOptions? = null) {
+    fun send(formatted: TdApi.FormattedText, markdown: Boolean = false, options: TdApi.MessageSendOptions? = null, skipPreview: Boolean = false) {
         if (formatted.text.isEmpty()) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
@@ -565,6 +565,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                     inputMessageContent = TdApi.InputMessageText().apply {
                         val premium = graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true
                         this.text = TdApi.FormattedText(formatted.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(formatted.entities, premium))
+                        if (skipPreview) linkPreviewOptions = TdApi.LinkPreviewOptions().apply { isDisabled = true }
                         clearDraft = true
                     }
                 })
