@@ -157,7 +157,7 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                     .padding(horizontal = 16.dp),
             ) {
                 Text(stringResource(R.string.community_one_chat), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                com.pixelgram.android.ui.components.PixelSwitch(appearance.communityOneChat) { v -> graph.appearance.update { it.copy(communityOneChat = v) } }
+                com.pixelgram.android.ui.components.PixelSwitch(appearance.communityOneChat, { v -> graph.appearance.update { it.copy(communityOneChat = v) } })
             }
             Text(
                 stringResource(R.string.community_one_chat_sub),
