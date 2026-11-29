@@ -84,7 +84,8 @@ object Accounts {
     }
 
     fun switchTo(context: Context, id: Int) {
-        if (id != active(context) && com.pixelgram.android.feature.security.PasscodeLock.enabled(context)) {
+        if (id == active(context)) return
+        if (com.pixelgram.android.feature.security.PasscodeLock.enabled(context)) {
             if (com.pixelgram.android.feature.security.PasscodeLock.lockOnSwitch(context)) {
                 com.pixelgram.android.feature.security.PasscodeLock.setLockNext(context, true)
             } else {

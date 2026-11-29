@@ -101,7 +101,7 @@ fun SupporterSheetHost(graph: AppGraph, navigator: Navigator) {
 }
 
 @Composable
-private fun logoTint(): Color {
+internal fun logoTint(): Color {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (dark) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.White, 0.65f) else MaterialTheme.colorScheme.primary
 }
@@ -184,12 +184,14 @@ private fun PerkRow(icon: ImageVector, title: String, desc: String, chevron: Boo
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
-        Column(Modifier.padding(start = 42.dp).weight(1f)) {
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.TopStart) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp).padding(top = 2.dp))
+        }
+        Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text(desc, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(desc, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
         if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
     }

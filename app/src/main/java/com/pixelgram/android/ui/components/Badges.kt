@@ -161,7 +161,7 @@ fun SupporterBadge(userId: Long, name: String, size: Dp = 18.dp, label: Boolean 
         if (custom != null) {
             CustomEmoji(custom, size)
         } else {
-            Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onTertiary, modifier = Modifier.size(size * LogoScale))
+            Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onTertiary, modifier = Modifier.size(size * LogoIconScale))
         }
         if (showLabel && number != null) BadgeLabel(stringResource(R.string.badge_supporter_label, number)) { showLabel = false }
     }
@@ -227,7 +227,7 @@ fun OfficialBadge(size: Dp = 18.dp) {
             .background(scheme.primary)
             .clickable(interactionSource = null, indication = null) { Notice.show(notice) },
     ) {
-        Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onPrimary, modifier = Modifier.size(size * LogoScale))
+        Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onPrimary, modifier = Modifier.size(size * LogoIconScale))
     }
 }
 
@@ -326,6 +326,7 @@ fun CustomEmoji(badge: CustomBadge, size: Dp) {
 }
 
 private const val LogoScale = 0.66f
+private const val LogoIconScale = 0.54f
 
 private val CodeSlash: ImageVector by lazy {
     ImageVector.Builder("CodeSlash", 24.dp, 24.dp, 960f, 960f)

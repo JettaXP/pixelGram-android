@@ -481,8 +481,8 @@ private class EtgBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<
 
 object NavMotion {
     private val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 1400f)
-    private val effects = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 3800f)
-    private const val Shift = 0.12f
+    private val effects = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1800f)
+    private const val Shift = 0.2f
 
     fun forward(): androidx.compose.animation.ContentTransform =
         (androidx.compose.animation.slideInHorizontally(spatial) { (it * Shift).toInt() } + fadeIn(effects)) togetherWith

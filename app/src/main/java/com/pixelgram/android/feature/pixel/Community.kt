@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -35,13 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,8 +67,6 @@ import com.pixelgram.android.nav.ChatKey
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.td.ChatRow
 import com.pixelgram.android.td.Community
-import com.pixelgram.android.td.LIST_ARCHIVE
-import com.pixelgram.android.td.LIST_MAIN
 import com.pixelgram.android.util.chatListTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,8 +94,10 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
     val snapshot by graph.store.snapshot.collectAsState()
     val appearance by graph.appearance.state.collectAsState()
     val rows = remember(snapshot) {
-        (snapshot.lists[LIST_MAIN].orEmpty() + snapshot.lists[LIST_ARCHIVE].orEmpty())
+        snapshot.lists.values.asSequence().flatten()
             .filter { it.id == Community.CHANNEL_CHAT_ID || it.id == Community.CHAT_CHAT_ID }
+            .distinctBy { it.id }
+            .toList()
     }
     val channelRow = rows.firstOrNull { it.id == Community.CHANNEL_CHAT_ID }
     val chatRow = rows.firstOrNull { it.id == Community.CHAT_CHAT_ID }
@@ -133,7 +132,7 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                 .navigationBarsPadding(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                CommunityLogo(27.dp)
+                CommunityLogo(24.dp)
                 Text(
                     stringResource(R.string.app_name),
                     fontSize = 28.sp,
@@ -158,7 +157,7 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                     .padding(horizontal = 16.dp),
             ) {
                 Text(stringResource(R.string.community_one_chat), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                Switch(checked = appearance.communityOneChat, onCheckedChange = { v -> graph.appearance.update { it.copy(communityOneChat = v) } })
+                com.pixelgram.android.ui.components.PixelSwitch(appearance.communityOneChat) { v -> graph.appearance.update { it.copy(communityOneChat = v) } }
             }
             Text(
                 stringResource(R.string.community_one_chat_sub),
@@ -184,7 +183,10 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                         isChannel = entry?.isChannel ?: (chatId == Community.CHANNEL_CHAT_ID),
                         topCorners = index == 0,
                         bottomCorners = index == cards.lastIndex,
-                        onClick = { scope.launch { openPublicChat(graph, navigator, if (chatId == Community.CHANNEL_CHAT_ID) "pixelgramclient" else "pixelgramchat") } },
+                        onClick = {
+                            close()
+                            scope.launch { openPublicChat(graph, navigator, if (chatId == Community.CHANNEL_CHAT_ID) "pixelgramclient" else "pixelgramchat") }
+                        },
                     )
                 }
             }
@@ -203,24 +205,14 @@ private suspend fun openPublicChat(graph: AppGraph, navigator: Navigator, userna
     navigator.open(ChatKey(chat.id))
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CommunityLogo(size: androidx.compose.ui.unit.Dp, chat: Boolean = false) {
-    Box(
-        Modifier
-            .size(size)
-            .clip(MaterialShapes.Cookie12Sided.toShape())
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(if (chat) R.drawable.ic_pixelchat else R.drawable.ic_pixelgram),
-            null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(size * 0.72f),
-        )
-    }
-}
+    Icon(
+        painterResource(if (chat) R.drawable.ic_pixelchat else R.drawable.ic_pixelgram),
+        null,
+        tint = logoTint(),
+        modifier = Modifier.size(size),
+    )}
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -245,7 +237,7 @@ private fun JoinedChatCard(row: ChatRow, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        CommunityLogo(51.dp, chat = row.id == Community.CHAT_CHAT_ID)
+        CommunityLogo(40.dp, chat = row.id == Community.CHAT_CHAT_ID)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -289,7 +281,7 @@ private fun ViewableChatCard(title: String, count: Int?, isChannel: Boolean, top
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        CommunityLogo(51.dp, chat = chat)
+        CommunityLogo(40.dp, chat = chat)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -325,8 +317,10 @@ private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismi
         searching = true
         delay(300)
         val snapshot = graph.store.snapshot.value
-        val joined = (snapshot.lists[LIST_MAIN].orEmpty() + snapshot.lists[LIST_ARCHIVE].orEmpty())
+        val joined = snapshot.lists.values.asSequence().flatten()
             .filter { it.id == Community.CHANNEL_CHAT_ID || it.id == Community.CHAT_CHAT_ID }
+            .distinctBy { it.id }
+            .toList()
         val found = mutableListOf<CommunityHit>()
         joined.forEach { row ->
             val result = runCatching {
@@ -346,10 +340,17 @@ private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismi
         searching = false
         searched = true
     }
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))) }
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .graphicsLayer {
+                alpha = appear.value
+                translationY = (1f - appear.value) * 48.dp.toPx()
+            }
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +420,7 @@ private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismi
                         .clickable { onDismiss(); navigator.open(ChatKey(hit.chatId)) }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
-                    CommunityLogo(40.dp, chat = hit.chatId == Community.CHAT_CHAT_ID)
+                    CommunityLogo(32.dp, chat = hit.chatId == Community.CHAT_CHAT_ID)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(hit.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text(hit.text, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
