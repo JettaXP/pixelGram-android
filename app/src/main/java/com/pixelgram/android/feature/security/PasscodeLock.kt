@@ -272,7 +272,7 @@ fun PinPad(title: String, subtitle: String?, error: Boolean, length: Int, biomet
                     }
                 }
                 Row(rowModifier(3), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    NumPadKey(key, onDelete, action = true) { color, _ -> Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.passcode_delete), tint = color) }
+                    NumPadKey(key, onDelete, action = true, onRepeat = onDelete) { color, _ -> Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.passcode_delete), tint = color) }
                     NumPadKey(key, { onDigit('0') }) { color, scale ->
                         Text("0", color = color, fontSize = DigitSize, fontFamily = DigitFont, modifier = Modifier.graphicsLayer { scaleX = scale })
                     }
@@ -363,6 +363,8 @@ private const val DisappearMs = 160
 private const val ResetStaggerMs = 40L
 private const val ResetMaxDelayMs = 200L
 private const val AppearMs = 650L
+private const val DeleteHoldMs = 350L
+private const val DeleteRepeatMs = 50L
 private val StandardDecelerate = CubicBezierEasing(0f, 0f, 0f, 1f)
 private val LegacyDecelerate = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
