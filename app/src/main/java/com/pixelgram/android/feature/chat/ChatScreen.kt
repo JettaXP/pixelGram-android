@@ -1085,7 +1085,7 @@ internal fun MessageBubble(
         MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "highlight",
     )
-    val onContainer = if (message.outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val onContainer = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val selectionTint by androidx.compose.animation.animateColorAsState(
         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
         MaterialTheme.motionScheme.fastEffectsSpec(),

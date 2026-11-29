@@ -142,20 +142,31 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            when (page) {
-                "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
-                "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
-                "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
-                "about" -> {
-                    val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
-                    if (meNumber != null) com.pixelgram.android.feature.pixel.ThankYouBanner(meNumber) { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true }
-                    AboutPage()
-                    BackupSection()
+            androidx.compose.animation.AnimatedContent(
+                page,
+                transitionSpec = {
+                    (androidx.compose.animation.slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 5 } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec())) togetherWith
+                        (androidx.compose.animation.slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it / 5 } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()))
+                },
+                label = "pixel-page",
+            ) { current ->
+                Column {
+                    when (current) {
+                        "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
+                        "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
+                        "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
+                        "about" -> {
+                            val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
+                            if (meNumber != null) com.pixelgram.android.feature.pixel.ThankYouBanner(meNumber) { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true }
+                            AboutPage()
+                            BackupSection()
+                        }
+                        "links" -> AboutPage()
+                        else -> HomePage(appearance) { navigator.open(PixelSettingsKey(it)) }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                "links" -> AboutPage()
-                else -> HomePage(appearance) { navigator.open(PixelSettingsKey(it)) }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
