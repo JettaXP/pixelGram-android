@@ -322,7 +322,7 @@ private fun PinShapes(length: Int, color: Color, modifier: Modifier) {
         if (length > alive.size) {
             for (position in alive.size until length) items += PinShape(ids[0]++, order[position % order.size])
         } else if (length < alive.size) {
-            val drop = alive.drop(length).reversed()
+            val drop = alive.drop(length)
             val stagger = if (length == 0) minOf(ResetMaxDelayMs / drop.size, ResetStaggerMs) else 0L
             drop.forEachIndexed { i, item ->
                 item.removing = true
