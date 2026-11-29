@@ -1232,7 +1232,8 @@ internal fun MessageBubble(
                         )
                     }
                     if (message.forwardFromId != 0L || message.forwardFromName.isNotBlank()) {
-                        val forwardSnapshot = com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState().value
+                        val forwardGraph = com.pixelgram.android.LocalGraph.current
+                        val forwardSnapshot = forwardGraph.store.snapshot.collectAsState().value
                         val forwardUser = forwardSnapshot.users[message.forwardFromId]
                         val forwardName = forwardUser?.name ?: message.forwardFromName
                         Row(
@@ -1251,7 +1252,7 @@ internal fun MessageBubble(
                                     path = forwardUser?.localPhoto ?: forwardUser?.photoFileId?.let { forwardSnapshot.files[it] },
                                     minithumb = forwardUser?.minithumb,
                                     size = 16.dp,
-                                    onNeedFile = { forwardUser?.photoFileId?.let(com.pixelgram.android.LocalGraph.current.store::requestFileAsync) },
+                                    onNeedFile = { forwardUser?.photoFileId?.let(forwardGraph.store::requestFileAsync) },
                                 )
                             }
                             Text(
