@@ -145,8 +145,9 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             androidx.compose.animation.AnimatedContent(
                 page,
                 transitionSpec = {
-                    (androidx.compose.animation.slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 5 } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec())) togetherWith
-                        (androidx.compose.animation.slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it / 5 } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()))
+                    val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 900f)
+                    (androidx.compose.animation.slideInHorizontally(spatial) { it / 5 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
+                        (androidx.compose.animation.slideOutHorizontally(spatial) { -it / 5 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
                 },
                 label = "pixel-page",
             ) { current ->

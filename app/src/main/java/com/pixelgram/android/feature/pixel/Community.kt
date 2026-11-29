@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -231,6 +232,7 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CommunityLogo(size: androidx.compose.ui.unit.Dp, chat: Boolean = false) {
     Box(
@@ -329,7 +331,7 @@ private fun ViewableChatCard(title: String, count: Int?, isChannel: Boolean, cha
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
