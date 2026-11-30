@@ -311,7 +311,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             type is TdApi.ChatTypePrivate && user?.type is TdApi.UserTypeBot -> ChatKind.Bot
             type is TdApi.ChatTypePrivate -> ChatKind.Private
             type is TdApi.ChatTypeSupergroup && type.isChannel -> ChatKind.Channel
-            type is TdApi.ChatTypeSupergroup && chat.isForum -> ChatKind.Forum
+            type is TdApi.ChatTypeSupergroup && supergroups[type.supergroupId]?.isForum == true -> ChatKind.Forum
             else -> ChatKind.Group
         }
         val photoId = chat.photo?.small?.id ?: 0
