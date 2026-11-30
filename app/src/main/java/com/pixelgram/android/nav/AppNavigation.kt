@@ -86,13 +86,20 @@ object PixelLinks {
 }
 
 class Navigator(private val stack: MutableList<NavKey>) {
+    var lastWasPop = false
+        private set
+
     fun open(key: NavKey) {
         if (PredictiveBack.matches(key.toString(), PredictiveBack.hidden)) PredictiveBack.hidden = null
+        lastWasPop = false
         stack.add(key)
     }
 
     fun back() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (stack.size > 1) {
+            lastWasPop = true
+            stack.removeAt(stack.lastIndex)
+        }
     }
 
     fun toChat(chatId: Long) {
@@ -128,7 +135,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         },
         transitionSpec = {
             if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-            else if (!stack.any { it.toString() == initialState.toString() }) NavMotion.backward()
+            else if (navigator.lastWasPop) NavMotion.backward()
             else NavMotion.forward()
         },
         popTransitionSpec = {
@@ -491,6 +498,6 @@ object NavMotion {
             (androidx.compose.animation.slideOutHorizontally(spatial) { -(it * Shift).toInt() } + fadeOut(effects))
 
     fun backward(): androidx.compose.animation.ContentTransform =
-        (androidx.compose.animation.fadeIn(effects)) togetherWith
+        (androidx.compose.animation.slideInHorizontally(settle) { -(it * Shift).toInt() } + fadeIn(effects)) togetherWith
             (androidx.compose.animation.slideOutHorizontally(settle) { (it * Shift).toInt() } + fadeOut(effects))
 }
