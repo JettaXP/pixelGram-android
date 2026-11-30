@@ -399,7 +399,6 @@ object PredictiveBack {
 private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
     decorate = { entry ->
         val key = entry.contentKey.toString()
-        val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         androidx.compose.runtime.DisposableEffect(key) {
             onDispose { if (PredictiveBack.matches(key, PredictiveBack.hidden)) PredictiveBack.hidden = null }
         }
@@ -415,69 +414,21 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                     val closing = PredictiveBack.matches(key, PredictiveBack.closingKey)
                     val entering = PredictiveBack.matches(key, PredictiveBack.enteringKey)
                     if (!closing && !entering) return@graphicsLayer
-                    val w = size.width
-                    val h = size.height
+                    val slide = size.width * 0.25f
                     val p = PredictiveBack.progress
-                    val margin = 8.dp.toPx()
-                    val shift = 96.dp.toPx()
-                    val dy = PredictiveBack.touchY - PredictiveBack.startY
-                    fun yOffset(height: Float): Float {
-                        val half = h / 2f
-                        return (if (dy < 0) -1f else 1f) * PredictiveBack.verticalCurve(minOf(half, kotlin.math.abs(dy)) / half) * maxOf(0f, (h - height) / 2f - margin)
-                    }
-                    val closeScale = 1f + (0.85f - 1f) * p
-                    val targetLeft = if (PredictiveBack.fromLeft) w - margin - w * 0.85f else (w - w * 0.85f) / 2f
-                    val closeLeft = targetLeft * p
-                    val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
-                    val corner = 40.dp.toPx() * p
-                    val enterBase = 0.95f
-                    val enterOffset = maxOf(w * enterBase * 0.15f, shift)
-                    val enterScale = enterBase * (1f + (0.85f - 1f) * p)
-                    val enterCx = w / 2f - enterOffset
-                    val enterCy = h / 2f + yOffset(h * closeScale)
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                     if (phase == PredictiveBack.Commit) {
                         val raw = PredictiveBack.commitRaw
                         val c = PredictiveBack.commitCurve(raw)
                         if (closing) {
-                            val scale = closeScale + (1f - closeScale) * c
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = closeLeft + shift * c
-                            translationY = closeTop * (1f - c)
-                            alpha = maxOf(1f - 5f * raw, 0f)
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
-                            clip = true
+                            translationX = slide * (p + (1f - p) * c)
+                            alpha = maxOf(1f - raw, 0f)
                         } else {
-                            val scale = enterScale + (1f - enterScale) * c
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = (enterCx - w * enterScale / 2f) * (1f - c)
-                            translationY = (enterCy - h * enterScale / 2f) * (1f - c)
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
-                            clip = c < 1f
+                            translationX = -slide * (1f - p) * (1f - c)
                         }
                     } else if (closing) {
-                        scaleX = closeScale
-                        scaleY = closeScale
-                        translationX = closeLeft
-                        translationY = closeTop
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
-                        clip = true
+                        translationX = slide * p
                     } else {
-                        scaleX = enterScale
-                        scaleY = enterScale
-                        translationX = enterCx - w * enterScale / 2f
-                        translationY = enterCy - h * enterScale / 2f
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
-                        clip = true
-                    }
-                }
-                .drawWithContent {
-                    drawContent()
-                    if (PredictiveBack.phase != PredictiveBack.Idle && PredictiveBack.matches(key, PredictiveBack.enteringKey)) {
-                        val a = (if (dark) 0.8f else 0.2f) * PredictiveBack.scrim
-                        if (a > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = a))
+                        translationX = -slide * (1f - p)
                     }
                 },
         ) { if (!PredictiveBack.matches(key, PredictiveBack.hidden)) entry.Content() }
