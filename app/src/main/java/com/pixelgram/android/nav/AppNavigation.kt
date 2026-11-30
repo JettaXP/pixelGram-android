@@ -434,7 +434,7 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                     val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
                     val corner = 40.dp.toPx() * p
                     val enterBase = 0.95f
-                    val enterOffset = 0f
+                    val enterOffset = maxOf(w * enterBase * 0.15f, shift)
                     val enterScale = enterBase * (1f + (0.85f - 1f) * p)
                     val enterCx = w / 2f - enterOffset
                     val enterCy = h / 2f + yOffset(h * closeScale)
