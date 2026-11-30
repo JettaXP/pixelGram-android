@@ -265,11 +265,8 @@ private fun androidx.compose.ui.Modifier.androidx_swipeBack(
                 PredictiveBack.manual(dx / size.width, change.position.y, stack.value)
             }
             if (!dragged) return@awaitEachGesture
-            val speed = velocity.calculateVelocity().x
-            if (PredictiveBack.progress > 0.35f || speed > 1200f) {
-                PredictiveBack.commit(scope)
-                onBack()
-            } else PredictiveBack.released(scope)
+            PredictiveBack.commit(scope)
+            onBack()
         }
     },
 )
