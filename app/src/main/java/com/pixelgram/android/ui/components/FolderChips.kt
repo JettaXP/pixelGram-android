@@ -170,7 +170,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     val container = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primaryContainer, fraction) else animatedContainer
     val content = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, fraction) else animatedContent
     val showIcon = mode != FolderTitle.Names
-    val showName = mode == FolderTitle.NamesAndIcons || mode == FolderTitle.Names || (mode == FolderTitle.ActiveName && selected)
+    val showName = mode == FolderTitle.NamesAndIcons || mode == FolderTitle.Names || (mode == FolderTitle.ActiveName && (selected || (fraction ?: 0f) > 0.5f))
     ToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
@@ -190,7 +190,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     ) {
         Row(
             Modifier
-                .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 2200f)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
