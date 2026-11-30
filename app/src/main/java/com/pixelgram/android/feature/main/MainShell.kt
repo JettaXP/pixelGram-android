@@ -235,8 +235,13 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     val current = order[page]
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
-                            val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).let { kotlin.math.abs(it) }.coerceIn(0f, 1f)
-                            alpha = 1f - offset * 0.35f
+                            val fraction = (((pager.currentPage - page) + pager.currentPageOffsetFraction)).coerceIn(-1f, 1f)
+                            val offset = kotlin.math.abs(fraction)
+                            translationX = fraction * size.width * 0.12f
+                            alpha = 1f - offset * 0.45f
+                            val scale = 1f - offset * 0.04f
+                            scaleX = scale
+                            scaleY = scale
                         },
                     ) {
                     when (current) {
