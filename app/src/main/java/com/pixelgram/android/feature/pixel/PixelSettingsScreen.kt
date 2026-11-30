@@ -125,10 +125,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val appearance by graph.appearance.state.collectAsState()
-    var current by androidx.compose.runtime.remember(page) { mutableStateOf(page) }
-    val history = remember { mutableStateListOf<String>() }
-    androidx.activity.compose.BackHandler(enabled = history.isNotEmpty()) { current = history.removeAt(history.lastIndex) }
-    val title = when (current) {
+    val title = when (page) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
         "chats" -> stringResource(R.string.pixel_chats)
@@ -142,36 +139,26 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             androidx.compose.material3.MediumFlexibleTopAppBar(
                 scrollBehavior = collapse,
                 title = { Text(title) },
-                navigationIcon = { IconButton(onClick = { if (history.isNotEmpty()) current = history.removeAt(history.lastIndex) else navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+                navigationIcon = { IconButton(onClick = { navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            androidx.compose.animation.AnimatedContent(
-                current,
-                transitionSpec = {
-                    val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 900f)
-                    (androidx.compose.animation.slideInHorizontally(spatial) { it / 5 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
-                        (androidx.compose.animation.slideOutHorizontally(spatial) { -it / 5 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
-                },
-                label = "pixel-page",
-            ) { shown ->
-                Column {
-                    when (shown) {
-                        "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
-                        "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
-                        "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
-                        "about" -> {
-                            val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
-                            if (meNumber != null) com.pixelgram.android.feature.pixel.ThankYouBanner(meNumber) { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true }
-                            AboutPage()
-                            BackupSection()
-                        }
-                        "links" -> AboutPage()
-                        else -> HomePage(appearance) { target -> history.add(current); current = target }
+            Column {
+                when (page) {
+                    "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
+                    "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
+                    "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
+                    "about" -> {
+                        val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
+                        if (meNumber != null) com.pixelgram.android.feature.pixel.ThankYouBanner(meNumber) { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true }
+                        AboutPage()
+                        BackupSection()
                     }
-                    Spacer(Modifier.height(24.dp))
+                    "links" -> AboutPage()
+                    else -> HomePage(appearance) { target -> navigator.open(PixelSettingsKey(target)) }
                 }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }

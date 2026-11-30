@@ -192,7 +192,7 @@ internal fun EmojiTab(onEmoji: (String) -> Unit, onCustomEmoji: (Long, String) -
         } else {
             val stickers = rememberSet(selected)
             LazyVerticalGrid(GridCells.Fixed(8), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 64.dp)) {
-                items(stickers, key = { it.id }) { sticker ->
+                items(stickers, key = { it.sticker.id }) { sticker ->
                     val id = (sticker.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).combinedClickable(onLongClick = { if (id != 0L) EmojiPreview.request = id to sticker.emoji }) { if (id != 0L) onCustomEmoji(id, sticker.emoji) }.padding(4.dp),
@@ -230,9 +230,9 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
     }
     val sections by produceState(emptyList<StickerSection>(), sets) {
         val out = ArrayList<StickerSection>()
-        val faves = runCatching { graph.td.send(TdApi.GetFavoriteStickers()).stickers.toList() }.getOrDefault(emptyList())
+        val faves = runCatching { graph.td.send(TdApi.GetFavoriteStickers()).stickers.toList() }.getOrDefault(emptyList()).distinctBy { it.sticker.id }
         if (faves.isNotEmpty()) out += StickerSection(FavoritesId, favoritesTitle, faves)
-        val recent = runCatching { graph.td.send(TdApi.GetRecentStickers(false)).stickers.toList() }.getOrDefault(emptyList())
+        val recent = runCatching { graph.td.send(TdApi.GetRecentStickers(false)).stickers.toList() }.getOrDefault(emptyList()).distinctBy { it.sticker.id }
         if (recent.isNotEmpty()) out += StickerSection(RecentId, recentTitle, recent)
         value = out.toList()
         sets.forEach { info ->
@@ -270,7 +270,7 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                         modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
                     )
                 }
-                items(section.stickers, key = { "${section.id}:${it.id}" }, contentType = { "sticker" }) { sticker ->
+                items(section.stickers, key = { "${section.id}:${it.sticker.id}" }, contentType = { "sticker" }) { sticker ->
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = { MediaPreview.sticker = sticker }) { onSticker(sticker) }.padding(5.dp),
                         contentAlignment = Alignment.Center,
