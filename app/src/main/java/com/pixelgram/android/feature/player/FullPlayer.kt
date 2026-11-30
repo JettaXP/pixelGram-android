@@ -72,8 +72,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -84,7 +82,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -707,48 +704,44 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            val groups = 4
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
-                MenuRow(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.player_forward), 0, 2) {
-                    open = false
-                    forwarding = true
+            Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlayerMenuGroup(2) { segment ->
+                    MenuRow(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.player_forward), segment(0)) {
+                        open = false
+                        forwarding = true
+                    }
+                    MenuRow(Icons.Rounded.Download, stringResource(R.string.player_save_to), segment(1), trailing = true) {
+                        open = false
+                        saving = true
+                    }
                 }
-                MenuRow(Icons.Rounded.Download, stringResource(R.string.player_save_to), 1, 2, trailing = true) {
-                    open = false
-                    saving = true
+                PlayerMenuGroup(1) { segment ->
+                    MenuRow(
+                        if (saved) Icons.Rounded.Delete else Icons.Rounded.Favorite,
+                        stringResource(if (saved) R.string.player_remove_profile else R.string.player_add_profile),
+                        segment(0),
+                        error = saved,
+                    ) {
+                        open = false
+                        graph.music.toggleProfile(audio)
+                    }
                 }
-            }
-            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, groups)) {
-                MenuRow(
-                    if (saved) Icons.Rounded.Delete else Icons.Rounded.Favorite,
-                    stringResource(if (saved) R.string.player_remove_profile else R.string.player_add_profile),
-                    0,
-                    1,
-                    error = saved,
-                ) {
-                    open = false
-                    graph.music.toggleProfile(audio)
+                PlayerMenuGroup(1) { segment ->
+                    MenuRow(
+                        if (castState.connected != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                        castState.connected?.let { stringResource(R.string.cast_casting_to, it) } ?: stringResource(R.string.cast_title),
+                        segment(0),
+                        trailing = true,
+                    ) {
+                        open = false
+                        graph.music.cast.openDialog(context)
+                    }
                 }
-            }
-            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, groups)) {
-                MenuRow(
-                    if (castState.connected != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
-                    castState.connected?.let { stringResource(R.string.cast_casting_to, it) } ?: stringResource(R.string.cast_title),
-                    0,
-                    1,
-                    trailing = true,
-                ) {
-                    open = false
-                    graph.music.cast.openDialog(context)
-                }
-            }
-            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(3, groups)) {
-                MenuRow(Icons.Rounded.Info, stringResource(R.string.player_details), 0, 1) {
-                    open = false
-                    details = true
+                PlayerMenuGroup(1) { segment ->
+                    MenuRow(Icons.Rounded.Info, stringResource(R.string.player_details), segment(0)) {
+                        open = false
+                        details = true
+                    }
                 }
             }
         }
@@ -815,20 +808,38 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, index: Int, count: Int, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, onClick: () -> Unit) {
-    val tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    DropdownMenuItem(
-        text = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, color = tint, modifier = Modifier.weight(1f))
-                if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) -> androidx.compose.ui.graphics.Shape) -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = Color.Transparent,
+        shadowElevation = 6.dp,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+            content { i ->
+                com.pixelgram.android.ui.components.segmentShape(com.pixelgram.android.ui.components.segmentPosition(i, count))
             }
-        },
-        leadingIcon = { Icon(icon, null, tint = tint) },
-        enabled = enabled,
-        shape = MenuDefaults.itemShape(index, count).shape,
-        onClick = onClick,
-    )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, onClick: () -> Unit) {
+    val tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

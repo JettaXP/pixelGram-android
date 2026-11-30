@@ -76,7 +76,12 @@ fun ChatPickerSheet(onPick: (Long) -> Unit, onDismiss: () -> Unit, title: String
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     val rows = snapshot.lists[LIST_MAIN].orEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun finish(action: () -> Unit) {
+        scope.launch { runCatching { sheetState.hide() } }.invokeOnCompletion { action() }
+    }
+    ModalBottomSheet(onDismissRequest = { finish(onDismiss) }, sheetState = sheetState) {
         Text(
             title,
             style = MaterialTheme.typography.titleLargeEmphasized,
@@ -86,7 +91,7 @@ fun ChatPickerSheet(onPick: (Long) -> Unit, onDismiss: () -> Unit, title: String
             items(rows, key = { it.id }) { row ->
                 val saved = row.userId == snapshot.meId && row.userId != 0L
                 androidx.compose.material3.ListItem(
-                    modifier = Modifier.clickable { onPick(row.id) },
+                    modifier = Modifier.clickable { finish { onPick(row.id) } },
                     leadingContent = {
                         Avatar(
                             title = row.title,
