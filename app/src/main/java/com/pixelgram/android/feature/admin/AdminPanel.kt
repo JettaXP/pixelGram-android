@@ -203,7 +203,7 @@ private fun MainPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
                     target.absolutePath
                 }.getOrNull()
             }
-            if (path != null) runCatching { graph.td.send(TdApi.SetChatPhoto(chatId, TdApi.InputChatPhotoPhoto().apply { photo = TdApi.InputFileLocal(path) })) }
+            if (path != null) runCatching { graph.td.send(TdApi.SetChatPhoto(chatId, TdApi.InputChatPhotoStatic().apply { photo = TdApi.InputFileLocal(path) })) }
             reload++
         }
     }
