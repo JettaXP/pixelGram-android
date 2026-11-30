@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Verified
@@ -139,7 +140,7 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
                     onClick = { close(); navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
                 )
                 PerkRow(
-                    androidx.compose.material.icons.Icons.Rounded.Event,
+                    Icons.Rounded.Event,
                     stringResource(R.string.supporter_perk_regdate_title),
                     stringResource(R.string.supporter_perk_regdate_text),
                     chevron = false,
