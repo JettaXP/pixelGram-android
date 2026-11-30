@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -559,7 +560,18 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
                 var itemBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                 val inPinned = index < pinnedCount
                 if (index == pinnedCount && pinnedCount > 0) Spacer(Modifier.height(10.dp))
-                ChatListItem(
+                if (row.forum) {
+                    ForumRow(
+                        graph = graph,
+                        navigator = navigator,
+                        row = row,
+                        index = if (inPinned) index else index - pinnedCount,
+                        count = if (inPinned) pinnedCount else rows.size - pinnedCount,
+                        selected = row.id in selection,
+                        onNeedPhoto = { graph.store.requestFileAsync(row.photoFileId) },
+                        modifier = Modifier.animateItem().onGloballyPositioned { itemBounds = it.boundsInWindow() },
+                    )
+                } else ChatListItem(
                     row = row,
                     index = if (inPinned) index else index - pinnedCount,
                     count = if (inPinned) pinnedCount else rows.size - pinnedCount,
@@ -678,7 +690,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmDelete = false
-                    run(rows.map { if (it.kind == ChatKind.Group || it.kind == ChatKind.Channel) TdApi.LeaveChat(it.id) else TdApi.DeleteChatHistory(it.id, true, false) })
+                    run(rows.map { if (it.kind == ChatKind.Group || it.kind == ChatKind.Forum || it.kind == ChatKind.Channel) TdApi.LeaveChat(it.id) else TdApi.DeleteChatHistory(it.id, true, false) })
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
@@ -822,17 +834,19 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val hasThumb = thumbs.isNotEmpty()
     val forward = preview?.forwarded == true
     val fileIcon = !hasThumb && preview?.kind == PreviewKind.File
+    val audioIcon = !hasThumb && preview?.kind == PreviewKind.Audio
     val prefix = buildString {
         if (row.outgoing && row.kind != ChatKind.Saved) append(stringResource(R.string.preview_you)).append(": ")
         else if (preview?.sender != null) append(preview.sender).append(": ")
         if (forward) append("\u21AA ")
         if (fileIcon) append("\u25A4 ")
+        if (audioIcon) append("\u266A ")
         if (hasThumb) {
             repeat(thumbs.size) { append("\u2B1B") }
             append(" ")
         }
         val label = albumLabel ?: kindLabel
-        if (label != null && !((hasThumb || fileIcon) && preview?.text.orEmpty().isNotBlank())) {
+        if (label != null && !((hasThumb || fileIcon || audioIcon) && preview?.text.orEmpty().isNotBlank())) {
             append(label)
             if (preview?.text.orEmpty().isNotBlank()) append(", ")
         }
@@ -862,6 +876,12 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
         val at = body.indexOf('\u25A4')
         if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
             Icon(Icons.Rounded.InsertDriveFile, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+    if (audioIcon) {
+        val at = body.indexOf('\u266A')
+        if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
+            Icon(Icons.Rounded.MusicNote, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
         }
     }
     if (hasThumb) {
@@ -895,7 +915,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
 }
 
 @Composable
-private fun previewLabel(kind: PreviewKind): String? = when (kind) {
+internal fun previewLabel(kind: PreviewKind): String? = when (kind) {
     PreviewKind.Text -> null
     PreviewKind.Photo -> stringResource(R.string.preview_photo)
     PreviewKind.Video -> stringResource(R.string.preview_video)
@@ -931,12 +951,12 @@ private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismiss,
             icon = { Icon(Icons.Rounded.Delete, null) },
-            title = { Text(stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Channel) R.string.chat_leave_title else R.string.chat_delete_title)) },
+            title = { Text(stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) R.string.chat_leave_title else R.string.chat_delete_title)) },
             text = { Text(row.title) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     run(
-                        if (row.kind == ChatKind.Group || row.kind == ChatKind.Channel) TdApi.LeaveChat(row.id)
+                        if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) TdApi.LeaveChat(row.id)
                         else TdApi.DeleteChatHistory(row.id, true, false),
                     )
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
@@ -1002,7 +1022,7 @@ private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.
                 }
                 androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
                     androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-                        MenuRow(Icons.Rounded.Delete, stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Channel) R.string.chat_leave else R.string.chat_delete), MaterialTheme.colorScheme.error) { confirmDelete = true }
+                        MenuRow(Icons.Rounded.Delete, stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) R.string.chat_leave else R.string.chat_delete), MaterialTheme.colorScheme.error) { confirmDelete = true }
                     }
                 }
             }

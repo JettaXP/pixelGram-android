@@ -95,6 +95,12 @@ class Navigator(private val stack: MutableList<NavKey>) {
         stack.add(key)
     }
 
+    fun openAll(keys: List<NavKey>) {
+        keys.forEach { if (PredictiveBack.matches(it.toString(), PredictiveBack.hidden)) PredictiveBack.hidden = null }
+        lastWasPop = false
+        stack.addAll(keys)
+    }
+
     fun back() {
         if (stack.size > 1) {
             lastWasPop = true

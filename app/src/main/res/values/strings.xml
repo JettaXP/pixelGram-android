@@ -1383,6 +1383,7 @@
     <string name="pixel_avatar_kind_private">Private chats</string>
     <string name="pixel_avatar_kind_bots">Bots</string>
     <string name="pixel_avatar_kind_groups">Groups</string>
+    <string name="pixel_avatar_kind_forums">Forums</string>
     <string name="pixel_avatar_kind_channels">Channels</string>
     <string name="pixel_avatar_kind_same">Same as all chats</string>
     <string name="pixel_avatar_kind_own">Own shape for this type</string>

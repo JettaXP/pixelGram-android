@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
-enum class ChatKind { Private, Bot, Group, Channel, Secret, Saved }
+enum class ChatKind { Private, Bot, Group, Forum, Channel, Secret, Saved }
 
 @Immutable
 data class ChatRow(
@@ -311,6 +311,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             type is TdApi.ChatTypePrivate && user?.type is TdApi.UserTypeBot -> ChatKind.Bot
             type is TdApi.ChatTypePrivate -> ChatKind.Private
             type is TdApi.ChatTypeSupergroup && type.isChannel -> ChatKind.Channel
+            type is TdApi.ChatTypeSupergroup && chat.isForum -> ChatKind.Forum
             else -> ChatKind.Group
         }
         val photoId = chat.photo?.small?.id ?: 0

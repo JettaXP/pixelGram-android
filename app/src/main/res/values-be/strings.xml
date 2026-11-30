@@ -1428,6 +1428,7 @@
     <string name="pixel_avatar_kind_private">Асабістыя чаты</string>
     <string name="pixel_avatar_kind_bots">Боты</string>
     <string name="pixel_avatar_kind_groups">Групы</string>
+    <string name="pixel_avatar_kind_forums">Форумы</string>
     <string name="pixel_avatar_kind_channels">Каналы</string>
     <string name="pixel_avatar_kind_same">Як для ўсіх чатаў</string>
     <string name="pixel_avatar_kind_own">Уласная форма для гэтага тыпу</string>

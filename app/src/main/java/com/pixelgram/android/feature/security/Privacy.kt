@@ -375,7 +375,7 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
         val users = (contacts + initial.filter { it > 0 }).distinct().mapNotNull { id ->
             snapshot.users[id]?.let { Candidate(id, it.name, it.username?.let { u -> "@$u" }.orEmpty(), it.photoFileId, it.localPhoto, it.minithumb) }
         }
-        val groups = snapshot.lists[com.pixelgram.android.td.LIST_MAIN].orEmpty().filter { if (everything) it.userId == 0L || it.userId !in contacts else it.kind == com.pixelgram.android.td.ChatKind.Group }.map { row ->
+        val groups = snapshot.lists[com.pixelgram.android.td.LIST_MAIN].orEmpty().filter { if (everything) it.userId == 0L || it.userId !in contacts else it.kind == com.pixelgram.android.td.ChatKind.Group || it.kind == com.pixelgram.android.td.ChatKind.Forum }.map { row ->
             Candidate(row.id, row.title, "", row.photoFileId, row.photoPath, row.minithumb)
         }
         if (everything) (groups + users.map { u -> Candidate(snapshot.lists[com.pixelgram.android.td.LIST_MAIN].orEmpty().firstOrNull { it.userId == u.id }?.id ?: u.id, u.title, u.subtitle, u.photo, u.local, u.mini) }).distinctBy { it.id }.sortedBy { it.title.lowercase() }

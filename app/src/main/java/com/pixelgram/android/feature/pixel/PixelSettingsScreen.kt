@@ -531,6 +531,7 @@ private fun kindLabel(kind: com.pixelgram.android.td.ChatKind?): Int = when (kin
     null -> R.string.pixel_avatar_kind_all
     com.pixelgram.android.td.ChatKind.Bot -> R.string.pixel_avatar_kind_bots
     com.pixelgram.android.td.ChatKind.Group -> R.string.pixel_avatar_kind_groups
+    com.pixelgram.android.td.ChatKind.Forum -> R.string.pixel_avatar_kind_forums
     com.pixelgram.android.td.ChatKind.Channel -> R.string.pixel_avatar_kind_channels
     else -> R.string.pixel_avatar_kind_private
 }

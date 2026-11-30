@@ -1,0 +1,228 @@
+package com.pixelgram.android.feature.chats
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.pixelgram.android.AppGraph
+import com.pixelgram.android.R
+import com.pixelgram.android.nav.ChatKey
+import com.pixelgram.android.nav.ForumKey
+import com.pixelgram.android.nav.Navigator
+import com.pixelgram.android.nav.PendingNav
+import com.pixelgram.android.td.ChatRow
+import com.pixelgram.android.ui.components.Avatar
+import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.components.segmentPosition
+import com.pixelgram.android.ui.components.segmentShape
+import com.pixelgram.android.ui.theme.LocalAppearance
+import com.pixelgram.android.ui.theme.countLabel
+import com.pixelgram.android.util.messageTime
+import org.drinkless.tdlib.TdApi
+
+private val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<TdApi.ForumTopic>>()
+
+@Composable
+fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, count: Int, selected: Boolean, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier) {
+    val snapshot by graph.store.snapshot.collectAsState()
+    val topics by produceState<List<TdApi.ForumTopic>?>(forumTopicsCache[row.id], row.id) {
+        forumTopicsCache[row.id]?.let { value = it; return@produceState }
+        value = runCatching { graph.td.send(TdApi.GetForumTopics(row.id, "", 0, 0, 0, 100)).topics.toList() }
+            .getOrDefault(emptyList()).also { forumTopicsCache[row.id] = it }
+    }
+    val general = topics?.firstOrNull { it.info.isGeneral }
+    val second = topics?.filterNot { it.info.isGeneral }?.maxByOrNull { it.lastMessage?.date ?: 0 }
+    val preview = row.preview
+    val senderUser = preview?.senderId?.takeIf { it != 0L && it != snapshot.meId }?.let { snapshot.users[it] }
+    if (preview != null && preview.senderId != 0L && senderUser == null && !row.outgoing) LaunchedEffect(preview.senderId) {
+        runCatching { graph.td.send(TdApi.GetUser(preview.senderId)) }
+    }
+    val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(segmentShape(segmentPosition(index, count)))
+            .background(container)
+            .clickable { navigator.open(ForumKey(row.id)) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(
+                title = row.title,
+                seed = row.id,
+                path = row.photoPath,
+                minithumb = row.minithumb,
+                size = 52.dp,
+                onNeedFile = onNeedPhoto,
+                kind = row.kind,
+                official = row.official,
+            )
+            Spacer(Modifier.width(12.dp))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    row.title,
+                    fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (row.muted) Icon(Icons.Rounded.VolumeOff, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                messageTime(row.date, seconds = true),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Tag, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    general?.info?.name.orEmpty(),
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (second != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                        val tint = Color(0xFF000000.toInt() or (second.info.icon.color and 0xFFFFFF))
+                        Icon(Icons.Rounded.ChatBubble, null, Modifier.size(16.dp), tint = tint)
+                        Text(
+                            second.info.name.trim().take(1).uppercase(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(bottom = 1.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        second.info.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            if (row.unread > 0) TailedBadge(row.unread, row.muted)
+        }
+        if (preview != null) {
+            val you = stringResource(R.string.preview_you)
+            val senderTitle = if (row.outgoing) you else (senderUser?.firstName ?: preview.sender.orEmpty())
+            val body = preview.text.ifBlank { previewLabel(preview.kind).orEmpty() }.replace('\n', ' ')
+            Row(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable {
+                        val topicId = preview.topicId
+                        if (topicId != 0) {
+                            navigator.openAll(listOf(ForumKey(row.id), ChatKey(row.id, topicId)))
+                            PendingNav.jump = row.id to preview.messageId
+                        } else navigator.open(ForumKey(row.id))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!row.outgoing) {
+                    Avatar(
+                        title = senderTitle,
+                        seed = preview.senderId,
+                        path = senderUser?.localPhoto ?: snapshot.files[senderUser?.photoFileId ?: 0],
+                        minithumb = senderUser?.minithumb,
+                        size = 22.dp,
+                        onNeedFile = { senderUser?.photoFileId?.takeIf { it != 0 }?.let(graph.store::requestFileAsync) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("$senderTitle:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TailedBadge(count: Int, muted: Boolean) {
+    val container = if (muted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+    val content = if (muted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary
+    Box(
+        Modifier
+            .drawBehind {
+                val radius = size.height / 2f
+                drawRoundRect(color = container, cornerRadius = CornerRadius(radius, radius))
+                val tail = 3.dp.toPx()
+                val path = Path().apply {
+                    moveTo(2.dp.toPx(), size.height - tail)
+                    lineTo(2.dp.toPx() + tail, size.height)
+                    lineTo(2.dp.toPx(), size.height + tail * 0.6f)
+                    close()
+                }
+                drawPath(path, container)
+            }
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+    ) {
+        Text(
+            countLabel(count, LocalAppearance.current.exactNumbers),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = content,
+        )
+    }
+}

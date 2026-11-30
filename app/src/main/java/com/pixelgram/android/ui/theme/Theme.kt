@@ -54,7 +54,7 @@ fun PixelTheme(settings: AppearanceSettings, content: @Composable () -> Unit) {
     }
 }
 
-val AvatarKinds = listOf(com.pixelgram.android.td.ChatKind.Private, com.pixelgram.android.td.ChatKind.Bot, com.pixelgram.android.td.ChatKind.Group, com.pixelgram.android.td.ChatKind.Channel)
+val AvatarKinds = listOf(com.pixelgram.android.td.ChatKind.Private, com.pixelgram.android.td.ChatKind.Bot, com.pixelgram.android.td.ChatKind.Group, com.pixelgram.android.td.ChatKind.Forum, com.pixelgram.android.td.ChatKind.Channel)
 
 @Composable
 internal fun animatedAvatarShape(shape: AvatarShape, corner: Int): androidx.compose.ui.graphics.Shape {
