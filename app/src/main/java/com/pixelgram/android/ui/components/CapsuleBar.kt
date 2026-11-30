@@ -71,7 +71,7 @@ fun <K> CapsuleBar(
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides NoHaptics) {
         HorizontalFloatingToolbar(
             modifier = Modifier
-                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectHorizontalDragGestures { _, _ -> } }
+                .pointerInput(Unit) { detectHorizontalDragGestures { _, _ -> } }
                 .clickable(interactionSource = null, indication = null) {}
                 .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
             expanded = true,
