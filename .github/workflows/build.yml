@@ -95,6 +95,7 @@ jobs:
         run: |
           mkdir -p dist phone
           cp app/build/outputs/apk/release/pixelgram-*-release.apk dist/
+          cp app/build/outputs/mapping/release/mapping.txt dist/mapping.txt
           ./gradlew --no-daemon -PtargetAbi=arm64-v8a :app:assembleRelease
           for f in app/build/outputs/apk/release/pixelgram-*-release.apk; do cp "$f" "phone/$(basename "${f%-release.apk}")-arm64.apk"; done
           ls -l dist phone
@@ -136,12 +137,12 @@ jobs:
           cp "$universal" pixelGram-android.apk
           cp "$(ls phone/*.apk | head -n1)" pixelGram-android-arm64.apk
           notes="$(printf 'build %s · pixelGram Android %s (%s)\n\n%s' "$GITHUB_RUN_NUMBER" "$version" "$(git rev-parse --short HEAD)" "$(git log -1 --pretty=%s)")"
-          gh release create "v$version" pixelGram-android.apk pixelGram-android-arm64.apk \
+          gh release create "v$version" pixelGram-android.apk pixelGram-android-arm64.apk dist/mapping.txt \
             --latest --target "$GITHUB_SHA" \
             --title "pixelGram Android $version" \
             --notes "$notes"
           gh release delete alpha --yes --cleanup-tag || true
-          gh release create alpha pixelGram-android.apk pixelGram-android-arm64.apk \
+          gh release create alpha pixelGram-android.apk pixelGram-android-arm64.apk dist/mapping.txt \
             --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "pixelGram Android alpha" \
             --notes "$(printf 'build %s · pixelGram Android %s (%s). This release is updated on every push to main.\n\n%s' "$GITHUB_RUN_NUMBER" "$version" "$(git rev-parse --short HEAD)" "$(git log -1 --pretty=%s)")"
