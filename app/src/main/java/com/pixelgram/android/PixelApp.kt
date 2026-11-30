@@ -73,4 +73,4 @@ class PixelApp : Application() {
 
 const val CrashFile = "last_crash.txt"
 private const val CrashSentFile = "crash_sent.txt"
-private const val CrashEndpoint = ""
+private const val CrashEndpoint = "https://pixelgram-banners.j377ax.workers.dev/crash"
