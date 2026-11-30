@@ -77,11 +77,21 @@ fun <K> CapsuleBar(
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.width(spacing))
                 val active = item.key == selected
+                val container by androidx.compose.animation.animateColorAsState(
+                    if (active) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                    MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "capsule-container",
+                )
+                val content by androidx.compose.animation.animateColorAsState(
+                    if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "capsule-content",
+                )
                 Surface(
                     onClick = { onSelect(item.key) },
                     shape = if (active) shapes.checkedShape else shapes.shape,
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = container,
+                    contentColor = content,
                     modifier = Modifier.height(itemHeight),
                 ) {
                     Row(
