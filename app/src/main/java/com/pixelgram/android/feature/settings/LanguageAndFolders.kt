@@ -28,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +41,6 @@ import com.pixelgram.android.ui.components.PixelSwitch
 import com.pixelgram.android.ui.components.SettingsGroup
 import com.pixelgram.android.ui.components.SettingsItem
 import com.pixelgram.android.ui.components.segmentPosition
-import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -105,14 +103,10 @@ fun LanguageSection() {
     val pending = stringResource(R.string.language_unavailable)
     val soon = stringResource(R.string.language_soon)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     fun select(tag: String) {
         if (current == tag) return
         current = tag
-        scope.launch {
-            kotlinx.coroutines.delay(420)
-            AppLanguage.apply(context, tag)
-        }
+        AppLanguage.apply(context, tag)
     }
     SettingsGroup {
         Column(
