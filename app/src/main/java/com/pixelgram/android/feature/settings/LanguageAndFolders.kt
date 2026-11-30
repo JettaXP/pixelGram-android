@@ -3,21 +3,12 @@ package com.pixelgram.android.feature.settings
 import android.app.Activity
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.height
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -81,39 +72,49 @@ object AppLanguage {
 }
 
 private val PlannedLanguages = listOf(
-    "be" to "Беларуская",
     "pl" to "Polski",
     "pt" to "Português",
     "de" to "Deutsch",
     "fr" to "Français",
     "es" to "Español",
     "it" to "Italiano",
+    "tr" to "Türkçe",
+    "kk" to "Қазақша",
+    "uz" to "Oʻzbekcha",
+    "ky" to "Кыргызча",
+    "az" to "Azərbaycanca",
+    "ar" to "العربية",
+    "fa" to "فارسی",
+    "hi" to "हिन्दी",
+    "bn" to "বাংলা",
+    "id" to "Bahasa Indonesia",
+    "nl" to "Nederlands",
+    "sv" to "Svenska",
+    "cs" to "Čeština",
+    "zh" to "中文（简体）",
+    "ja" to "日本語",
+    "ko" to "한국어",
+    "vi" to "Tiếng Việt",
 )
 
 @Composable
 fun LanguageSection() {
     val context = LocalContext.current
     var current by remember { mutableStateOf(AppLanguage.saved(context)) }
-    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська")
+    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська", "be" to "Беларуская")
     val pending = stringResource(R.string.language_unavailable)
     val soon = stringResource(R.string.language_soon)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     fun select(tag: String) {
+        if (current == tag) return
         current = tag
-        AppLanguage.apply(context, tag)
+        scope.launch {
+            kotlinx.coroutines.delay(420)
+            AppLanguage.apply(context, tag)
+        }
     }
     SettingsGroup {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        ) {
-            options.forEach { (tag, _) ->
-                LanguageDot(selected = current == tag) { select(tag) }
-            }
-        }
-        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
         Column(
             Modifier.animateContentSize(
                 androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f),
@@ -153,25 +154,4 @@ fun LanguageSection() {
                 }
         }
     }
-}
-
-@Composable
-private fun LanguageDot(selected: Boolean, onClick: () -> Unit) {
-    val width by androidx.compose.animation.core.animateDpAsState(
-        if (selected) 26.dp else 8.dp,
-        androidx.compose.animation.core.spring(dampingRatio = 0.65f, stiffness = 900f),
-        label = "language-dot-width",
-    )
-    val color by androidx.compose.animation.animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        androidx.compose.animation.core.spring(stiffness = 900f),
-        label = "language-dot-color",
-    )
-    Box(
-        Modifier
-            .size(width = width, height = 8.dp)
-            .clip(CircleShape)
-            .background(color)
-            .clickable(onClick = onClick),
-    )
 }
