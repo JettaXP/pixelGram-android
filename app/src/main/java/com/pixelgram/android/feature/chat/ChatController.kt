@@ -728,6 +728,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         is TdApi.MessageVoiceNote -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageAudio -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageVideoNote, is TdApi.MessageSticker -> "" to emptyList()
+        is TdApi.MessageRichMessage -> richMessageText(c) to emptyList()
         else -> (if (isRichContent(content) || isService(content)) "" else contentPreview(content).second) to emptyList()
     }
     val photo = (content as? TdApi.MessagePhoto)?.photo
@@ -798,7 +799,7 @@ private fun isService(content: TdApi.MessageContent): Boolean = when (content) {
     is TdApi.MessageText, is TdApi.MessagePhoto, is TdApi.MessageVideo, is TdApi.MessageAnimation,
     is TdApi.MessageSticker, is TdApi.MessageVoiceNote, is TdApi.MessageVideoNote, is TdApi.MessageAudio,
     is TdApi.MessageDocument, is TdApi.MessagePoll, is TdApi.MessageLocation, is TdApi.MessageContact,
-    is TdApi.MessageUnsupported -> false
+    is TdApi.MessageRichMessage, is TdApi.MessageUnsupported -> false
     else -> !isRichContent(content)
 }
 

@@ -31,6 +31,7 @@ internal fun previewOf(message: TdApi.Message, chat: TdApi.Chat, users: Map<Long
         is TdApi.MessageVideoNote -> c.videoNote.minithumbnail?.data to c.videoNote.thumbnail?.takeIf { it.format is TdApi.ThumbnailFormatJpeg }?.file?.id
         is TdApi.MessageGift -> null to c.gift.sticker.thumbnail?.takeIf { it.format !is TdApi.ThumbnailFormatTgs }?.file?.id
         is TdApi.MessageUpgradedGift -> null to c.gift.model?.sticker?.thumbnail?.takeIf { it.format !is TdApi.ThumbnailFormatTgs }?.file?.id
+        is TdApi.MessageChatChangePhoto -> c.photo.minithumbnail?.data to c.photo.sizes.firstOrNull()?.photo?.id
         else -> null to null
     }
     val playable = message.content is TdApi.MessageVideo || message.content is TdApi.MessageVideoNote
@@ -55,6 +56,8 @@ internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, St
     is TdApi.MessageGift -> PreviewKind.Gift to content.text.text
     is TdApi.MessageUpgradedGift -> PreviewKind.Gift to content.gift.title + " #" + content.gift.number
     is TdApi.MessageContact -> PreviewKind.Contact to listOf(content.contact.firstName, content.contact.lastName).joinToString(" ").trim()
+    is TdApi.MessageRichMessage -> PreviewKind.Text to com.pixelgram.android.feature.chat.richMessageText(content)
+    is TdApi.MessageChatChangePhoto -> PreviewKind.Photo to ""
     else -> PreviewKind.Service to ""
 }
 

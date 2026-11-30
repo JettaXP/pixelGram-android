@@ -81,6 +81,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.rounded.Android
@@ -941,18 +942,52 @@ private fun DayChip(date: Int, onClick: () -> Unit = {}) {
 private fun ServiceMessage(message: UiMessage, sender: String, name: (Long) -> String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val described = remember(message.content, sender) { serviceText(context, message.content, sender, name) }
+    val changePhoto = message.content as? TdApi.MessageChatChangePhoto
+    val graph = com.pixelgram.android.LocalGraph.current
+    val snapshot by graph.store.snapshot.collectAsState()
+    val photoFile = changePhoto?.photo?.sizes?.firstOrNull()?.photo?.id ?: 0
+    val photoPath = if (photoFile != 0) snapshot.files[photoFile] else null
+    if (photoPath == null && photoFile != 0) LaunchedEffect(photoFile) { graph.store.requestFileAsync(photoFile) }
+    val minithumb = remember(changePhoto) {
+        changePhoto?.photo?.minithumbnail?.data?.let {
+            runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull()
+        }
+    }
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-        WavyRow {
-            SuggestionChip(
-                onClick = {},
-                label = { Text(described ?: message.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
-                shape = androidx.compose.foundation.shape.CircleShape,
-                border = null,
-                colors = SuggestionChipDefaults.suggestionChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            WavyRow {
+                SuggestionChip(
+                    onClick = {},
+                    label = { Text(described ?: message.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    border = null,
+                    colors = SuggestionChipDefaults.suggestionChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+            if (changePhoto != null) {
+                Box(
+                    Modifier.padding(top = 6.dp).size(64.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        photoPath != null -> coil.compose.AsyncImage(
+                            model = java.io.File(photoPath),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        minithumb != null -> androidx.compose.foundation.Image(
+                            minithumb,
+                            null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().blur(2.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
