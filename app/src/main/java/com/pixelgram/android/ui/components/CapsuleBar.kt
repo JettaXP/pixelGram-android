@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -68,7 +69,10 @@ fun <K> CapsuleBar(
         val side = if (barHeight > itemHeight) (barHeight - itemHeight) / 2 else inset
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides NoHaptics) {
         HorizontalFloatingToolbar(
-            modifier = Modifier.clickable(interactionSource = null, indication = null) {}.onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+            modifier = Modifier
+                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectHorizontalDragGestures { _, _ -> } }
+                .clickable(interactionSource = null, indication = null) {}
+                .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
             expanded = true,
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceBright),
             expandedShadowElevation = 6.dp,

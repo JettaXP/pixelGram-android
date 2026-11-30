@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HowToReg
@@ -118,12 +120,13 @@ private fun rememberChatState(graph: AppGraph, chatId: Long, reload: Int): ChatS
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AdminScaffold(title: String, navigator: Navigator, fab: (@Composable () -> Unit)? = null, content: @Composable (Modifier) -> Unit) {
+private fun AdminScaffold(title: String, navigator: Navigator, fab: (@Composable () -> Unit)? = null, actions: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+                actions = { actions() },
             )
         },
         floatingActionButton = { fab?.invoke() },
@@ -173,14 +176,44 @@ private fun MainPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
             reload++
         }
     }
+    var applied by remember { mutableStateOf(false) }
     DisposableEffect(chatId) {
         onDispose {
+            if (applied) return@onDispose
             val c = chat ?: return@onDispose
             if (canInfo && title.isNotBlank() && title.trim() != c.title) graph.scope.launch { runCatching { graph.td.send(TdApi.SetChatTitle(chatId, title.trim())) } }
             if (canInfo && full != null && about.trim() != full.description) graph.scope.launch { runCatching { graph.td.send(TdApi.SetChatDescription(chatId, about.trim())) } }
         }
     }
-    AdminScaffold(stringResource(if (channel) R.string.admin_manage_channel else R.string.admin_manage_group), navigator) { modifier ->
+    fun apply() {
+        applied = true
+        if (canInfo && title.isNotBlank() && title.trim() != chat?.title) run(TdApi.SetChatTitle(chatId, title.trim()))
+        if (canInfo && full != null && about.trim() != full.description) run(TdApi.SetChatDescription(chatId, about.trim()))
+        navigator.back()
+    }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        graph.scope.launch {
+            val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "photo.jpg"
+                    val dir = java.io.File(context.cacheDir, "chat-photo").apply { mkdirs() }
+                    val target = java.io.File(dir, System.currentTimeMillis().toString() + "-" + name)
+                    context.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
+                    target.absolutePath
+                }.getOrNull()
+            }
+            if (path != null) runCatching { graph.td.send(TdApi.SetChatPhoto(chatId, TdApi.InputChatPhotoPhoto().apply { photo = TdApi.InputFileLocal(path) })) }
+            reload++
+        }
+    }
+    AdminScaffold(
+        stringResource(if (channel) R.string.admin_manage_channel else R.string.admin_manage_group),
+        navigator,
+        actions = {
+            if (canInfo) IconButton(onClick = { apply() }) { Icon(Icons.Rounded.Check, stringResource(R.string.action_done)) }
+        },
+    ) { modifier ->
         if (chat == null) {
             Box(modifier, contentAlignment = Alignment.Center) { LoadingIndicator() }
             return@AdminScaffold
@@ -188,7 +221,15 @@ private fun MainPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
         Column(modifier.verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val snapshot by graph.store.snapshot.collectAsState()
-                Avatar(chat.title, chatId, chat.photo?.small?.id?.let { snapshot.files[it] }, chat.photo?.minithumbnail?.data, 64.dp, onNeedFile = { chat.photo?.small?.id?.let(graph.store::requestFileAsync) })
+                androidx.compose.foundation.layout.Box(Modifier.then(if (canInfo) Modifier.clickable { photoPicker.launch("image/*") } else Modifier)) {
+                    Avatar(chat.title, chatId, chat.photo?.small?.id?.let { snapshot.files[it] }, chat.photo?.minithumbnail?.data, 64.dp, onNeedFile = { chat.photo?.small?.id?.let(graph.store::requestFileAsync) })
+                    if (canInfo) androidx.compose.material3.Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.align(Alignment.BottomEnd).size(20.dp),
+                    ) { Icon(Icons.Rounded.Edit, null, Modifier.padding(4.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                }
                 Spacer(Modifier.width(14.dp))
                 OutlinedTextField(title, { title = it.take(128) }, enabled = canInfo, label = { Text(stringResource(R.string.admin_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f))
             }
