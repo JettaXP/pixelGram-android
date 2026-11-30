@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +27,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,14 +138,11 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                     )
                     if (second != null) {
                         Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
-                            val tint = Color(0xFF000000.toInt() or (second.info.icon.color and 0xFFFFFF))
-                            Icon(Icons.Rounded.ChatBubble, null, Modifier.size(14.dp), tint = tint)
+                        Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF000000.toInt() or (second.info.icon.color and 0xFFFFFF))), contentAlignment = Alignment.Center) {
                             Text(
                                 second.info.name.trim().take(1).uppercase(),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(bottom = 1.dp),
                             )
                         }
                         Spacer(Modifier.width(3.dp))
@@ -179,11 +172,13 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                         Text("$senderTitle:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                         Spacer(Modifier.width(4.dp))
                         val body = preview.text.ifBlank { previewLabel(preview.kind).orEmpty() }.replace('\n', ' ')
-                        Text(
-                            body,
+                        com.pixelgram.android.ui.components.OverlayEmojiText(
+                            androidx.compose.ui.text.AnnotatedString(body),
+                            com.pixelgram.android.ui.components.customEmojiSlots(preview.entities, body, clickable = false),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = true),
                         )
@@ -207,18 +202,8 @@ private fun TailedBadge(count: Int, muted: Boolean) {
     val content = if (muted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary
     Box(
         Modifier
-            .drawBehind {
-                val radius = size.height / 2f
-                drawRoundRect(color = container, cornerRadius = CornerRadius(radius, radius))
-                val tail = 3.dp.toPx()
-                val path = Path().apply {
-                    moveTo(2.dp.toPx(), size.height - tail)
-                    lineTo(2.dp.toPx() + tail, size.height)
-                    lineTo(2.dp.toPx(), size.height + tail * 0.6f)
-                    close()
-                }
-                drawPath(path, container)
-            }
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(container)
             .padding(horizontal = 10.dp, vertical = 2.dp),
     ) {
         Text(
