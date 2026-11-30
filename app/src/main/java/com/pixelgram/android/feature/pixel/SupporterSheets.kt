@@ -34,6 +34,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.components.SegmentPosition
+import com.pixelgram.android.ui.components.segmentShape
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -124,11 +127,12 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
             Icon(logo, null, tint = logoTint(), modifier = Modifier.size(120.dp))
             Text(stringResource(R.string.supporter_perks_title), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
             Text(stringResource(R.string.supporter_perks_you, number), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-            Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 PerkRow(
                     Icons.Outlined.Verified,
                     stringResource(R.string.supporter_perk_badge_title),
                     stringResource(R.string.supporter_perk_badge_text),
+                    com.pixelgram.android.ui.components.segmentPosition(0, 3),
                     chevron = true,
                     onClick = { close(); navigator.open(ProfileKey(myId)) },
                 )
@@ -136,6 +140,7 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
                     Icons.Rounded.Headphones,
                     stringResource(R.string.supporter_perk_now_title),
                     stringResource(R.string.supporter_perk_now_text),
+                    com.pixelgram.android.ui.components.segmentPosition(1, 3),
                     chevron = true,
                     onClick = { close(); navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
                 )
@@ -143,6 +148,7 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
                     Icons.Rounded.Event,
                     stringResource(R.string.supporter_perk_regdate_title),
                     stringResource(R.string.supporter_perk_regdate_text),
+                    com.pixelgram.android.ui.components.segmentPosition(2, 3),
                     chevron = false,
                     onClick = {},
                 )
@@ -176,9 +182,9 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
                     .basicMarquee(iterations = Int.MAX_VALUE),
             )
             Text(stringResource(R.string.supporter_other_sub), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-            Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), chevron = false, onClick = {})
-                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), chevron = false, onClick = {})
+            Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), com.pixelgram.android.ui.components.segmentPosition(0, 2), chevron = false, onClick = {})
+                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), com.pixelgram.android.ui.components.segmentPosition(1, 2), chevron = false, onClick = {})
             }
             Button(
                 onClick = { close() },
@@ -191,15 +197,15 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
 }
 
 @Composable
-private fun PerkRow(icon: ImageVector, title: String, desc: String, chevron: Boolean, onClick: () -> Unit) {
+private fun PerkRow(icon: ImageVector, title: String, desc: String, position: SegmentPosition, chevron: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clip(segmentShape(position))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
