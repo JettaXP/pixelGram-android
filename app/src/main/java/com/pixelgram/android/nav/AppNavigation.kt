@@ -433,6 +433,12 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                     val closeLeft = targetLeft * p
                     val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
                     val corner = 40.dp.toPx() * p
+                    val enterBase = 0.95f
+                    val enterOffset = maxOf(w * enterBase * 0.15f, shift)
+                    val enterScale = enterBase * (1f + (0.85f - 1f) * p)
+                    val enterCx = w / 2f - enterOffset
+                    val enterCy = h / 2f + yOffset(h * closeScale)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                     if (phase == PredictiveBack.Commit) {
                         val raw = PredictiveBack.commitRaw
                         val c = PredictiveBack.commitCurve(raw)
@@ -445,12 +451,27 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                             alpha = maxOf(1f - 5f * raw, 0f)
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
                             clip = true
+                        } else {
+                            val scale = enterScale + (1f - enterScale) * c
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = (enterCx - w * enterScale / 2f) * (1f - c)
+                            translationY = (enterCy - h * enterScale / 2f) * (1f - c)
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
+                            clip = c < 1f
                         }
                     } else if (closing) {
                         scaleX = closeScale
                         scaleY = closeScale
                         translationX = closeLeft
                         translationY = closeTop
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        clip = true
+                    } else {
+                        scaleX = enterScale
+                        scaleY = enterScale
+                        translationX = enterCx - w * enterScale / 2f
+                        translationY = enterCy - h * enterScale / 2f
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
                         clip = true
                     }
