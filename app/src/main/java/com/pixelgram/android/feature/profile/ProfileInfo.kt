@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +89,7 @@ object RegDates {
         }
     }.getOrDefault(emptyList()).also { table = it }
 
-    enum class Kind { Earlier, Approximately, Later }
+    enum class Kind { Exact, Earlier, Approximately, Later }
 
     fun estimate(context: Context, userId: Long, earliestPhoto: Int): Pair<Long, Kind>? {
         val rows = load(context)
@@ -408,7 +409,16 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
 @Composable
 private fun RegDateTip(graph: AppGraph, userId: Long, user: UserInfo?, self: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val estimate by produceState<Pair<Long, RegDates.Kind>?>(null, userId) {
+    val meId by graph.store.snapshot.collectAsState()
+    val supporters by graph.remote.supporters.collectAsState()
+    val regDates by graph.remote.regDates.collectAsState()
+    val isSupporter = meId.meId in supporters.numbers || meId.meId in com.pixelgram.android.pixel.PixelRemote.BadgeOwners
+    val exact = if (isSupporter) regDates[userId] else null
+    val estimate by produceState<Pair<Long, RegDates.Kind>?>(null, userId, exact) {
+        if (exact != null) {
+            value = exact to RegDates.Kind.Exact
+            return@produceState
+        }
         val earliest = kotlinx.coroutines.withTimeoutOrNull(1500) {
             runCatching { graph.td.send(TdApi.GetUserProfilePhotos(userId, 0, 100)).photos.minOfOrNull { it.addedDate } ?: 0 }.getOrDefault(0)
         } ?: 0
@@ -434,6 +444,7 @@ private fun RegDateTip(graph: AppGraph, userId: Long, user: UserInfo?, self: Boo
     val text = when {
         self -> stringResource(
             when (result.second) {
+                RegDates.Kind.Exact -> R.string.regdate_self_exact
                 RegDates.Kind.Earlier -> R.string.regdate_self_earlier
                 RegDates.Kind.Later -> R.string.regdate_self_later
                 else -> R.string.regdate_self
@@ -442,6 +453,7 @@ private fun RegDateTip(graph: AppGraph, userId: Long, user: UserInfo?, self: Boo
         )
         else -> stringResource(
             when (result.second) {
+                RegDates.Kind.Exact -> R.string.regdate_user_exact
                 RegDates.Kind.Earlier -> R.string.regdate_user_earlier
                 RegDates.Kind.Later -> R.string.regdate_user_later
                 else -> R.string.regdate_user

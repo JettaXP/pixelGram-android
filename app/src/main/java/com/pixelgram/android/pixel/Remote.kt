@@ -31,6 +31,9 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
     val badges: StateFlow<Map<Long, CustomBadge>> = badgeFlow.asStateFlow()
     private val supporterFlow = MutableStateFlow(Supporters())
     val supporters: StateFlow<Supporters> = supporterFlow.asStateFlow()
+    private val regDateFlow = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val regDates: StateFlow<Map<Long, Long>> = regDateFlow.asStateFlow()
+    private val regDatesFile = File(dir, "regdates.json")
     private val supportersFile = File(dir, "supporters.json")
     private var lastRefresh = 0L
 
@@ -40,6 +43,7 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
             runCatching { if (ownFile.isFile) parseOwn(ownFile.readText()) }
             runCatching { if (badgesFile.isFile) setRemote(parseBadges(badgesFile.readText())) }
             runCatching { if (supportersFile.isFile) supporterFlow.value = parseSupporters(supportersFile.readText()) }
+            runCatching { if (regDatesFile.isFile) regDateFlow.value = parseRegDates(regDatesFile.readText()) }
             refresh()
         }
     }
@@ -64,6 +68,10 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
                 runCatching { fetch("$Base/badges.tsv") }.getOrNull()?.let { text ->
                     badgesFile.writeText(text)
                     setRemote(parseBadges(text))
+                }
+                runCatching { fetch("$Base/regdates.json") }.getOrNull()?.let { text ->
+                    regDatesFile.writeText(text)
+                    regDateFlow.value = parseRegDates(text)
                 }
             }
         }
@@ -106,6 +114,10 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
         val emoji = parts.getOrNull(2)?.takeIf { it.isNotBlank() && it.length <= 32 } ?: return@mapNotNull null
         userId to CustomBadge(emoji, customId, clean(parts.getOrNull(3).orEmpty()))
     }.toMap()
+
+    private fun parseRegDates(text: String): Map<Long, Long> =
+        Regex("\"(-?\\d+)\"\\s*:\\s*(\\d{8,12})").findAll(text)
+            .associate { it.groupValues[1].toLong() to it.groupValues[2].toLong() }
 
     private fun parseSupporters(text: String): Supporters {
         val block = Regex("\"supporters\"\\s*:\\s*\\{([^\\}]*)\\}").find(text)?.groupValues?.get(1).orEmpty()

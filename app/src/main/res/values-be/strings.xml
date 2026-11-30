@@ -1411,9 +1411,11 @@
     <string name="regdate_self">Вы стварылі свой акаўнт прыблізна ў %1$s.</string>
     <string name="regdate_self_earlier">Вы стварылі свой акаўнт раней %1$s.</string>
     <string name="regdate_self_later">Вы стварылі свой акаўнт пазней %1$s.</string>
+    <string name="regdate_self_exact">Вы стварылі акаўнт у %1$s.</string>
     <string name="regdate_user">%1$s стварыў акаўнт прыблізна ў %2$s.</string>
     <string name="regdate_user_earlier">%1$s стварыў акаўнт раней %2$s.</string>
     <string name="regdate_user_later">%1$s стварыў акаўнт пазней %2$s.</string>
+    <string name="regdate_user_exact">%1$s стварыў акаўнт у %2$s.</string>
     <string name="username_collectible_title">%1$s — калекцыйнае імя карыстальніка, што належыць</string>
     <string name="username_plain_title">%1$s належыць</string>
     <string name="username_bought_on">Гэта імя карыстальніка куплена на Fragment %1$s за</string>
@@ -1523,6 +1525,8 @@
     <string name="supporter_perk_badge_text">Ваш асабісты нумар каля вашага імя для кожнага карыстальніка.</string>
     <string name="supporter_perk_now_title">Зараз грае</string>
     <string name="supporter_perk_now_text">Паказвайце, што вы слухаеце, на Last.fm або stats.fm проста ў профілі.</string>
+    <string name="supporter_perk_regdate_text">Дакладная дата стварэння акаўнта іншых карыстальнікаў у іх профілях.</string>
+    <string name="supporter_perk_regdate_title">Дакладная дата рэгістрацыі</string>
     <string name="supporter_other_pill">Pixel-бейдж #%1$d</string>
     <string name="supporter_other_title">%1$s падтрымлівае pixelGram</string>
     <string name="supporter_other_sub">Прыхільнікі атрымліваюць гэтыя перкі:</string>

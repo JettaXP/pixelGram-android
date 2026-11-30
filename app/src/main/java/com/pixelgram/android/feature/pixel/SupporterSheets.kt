@@ -138,6 +138,13 @@ private fun PerksSheet(number: Int, navigator: Navigator, onDismiss: () -> Unit)
                     chevron = true,
                     onClick = { close(); navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
                 )
+                PerkRow(
+                    androidx.compose.material.icons.Icons.Rounded.Event,
+                    stringResource(R.string.supporter_perk_regdate_title),
+                    stringResource(R.string.supporter_perk_regdate_text),
+                    chevron = false,
+                    onClick = {},
+                )
             }
         }
     }

@@ -1411,9 +1411,11 @@
     <string name="regdate_self">Вы создали аккаунт примерно в %1$s.</string>
     <string name="regdate_self_earlier">Вы создали аккаунт раньше, чем в %1$s.</string>
     <string name="regdate_self_later">Вы создали аккаунт позже, чем в %1$s.</string>
+    <string name="regdate_self_exact">Вы создали аккаунт в %1$s.</string>
     <string name="regdate_user">%1$s создал(а) аккаунт примерно в %2$s.</string>
     <string name="regdate_user_earlier">%1$s создал(а) аккаунт раньше, чем в %2$s.</string>
     <string name="regdate_user_later">%1$s создал(а) аккаунт позже, чем в %2$s.</string>
+    <string name="regdate_user_exact">%1$s создал(а) аккаунт в %2$s.</string>
     <string name="username_collectible_title">%1$s — коллекционный юзернейм, который принадлежит</string>
     <string name="username_plain_title">%1$s принадлежит</string>
     <string name="username_bought_on">Этот юзернейм был куплен на Fragment %1$s за</string>
@@ -1523,6 +1525,8 @@
     <string name="supporter_perk_badge_text">Ваш личный номер виден рядом с вашим именем для каждого пользователя.</string>
     <string name="supporter_perk_now_title">Now Playing</string>
     <string name="supporter_perk_now_text">Показывайте, что вы слушаете на Last.fm или stats.fm, прямо в профиле.</string>
+    <string name="supporter_perk_regdate_text">Точная дата создания аккаунта других пользователей в их профилях.</string>
+    <string name="supporter_perk_regdate_title">Точная дата регистрации</string>
     <string name="supporter_other_pill">Pixel Badge #%1$d</string>
     <string name="supporter_other_title">%1$s поддерживает pixelGram</string>
     <string name="supporter_other_sub">У саппортеров есть эти возможности:</string>

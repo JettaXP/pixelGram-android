@@ -1366,9 +1366,11 @@
     <string name="regdate_self">You created your account approximately in %1$s.</string>
     <string name="regdate_self_earlier">You created your account earlier than %1$s.</string>
     <string name="regdate_self_later">You created your account later than %1$s.</string>
+    <string name="regdate_self_exact">You created your account in %1$s.</string>
     <string name="regdate_user">%1$s created their account approximately in %2$s.</string>
     <string name="regdate_user_earlier">%1$s created their account earlier than %2$s.</string>
     <string name="regdate_user_later">%1$s created their account later than %2$s.</string>
+    <string name="regdate_user_exact">%1$s created their account in %2$s.</string>
     <string name="username_collectible_title">%1$s is a collectible username that belongs to</string>
     <string name="username_plain_title">%1$s belongs to</string>
     <string name="username_bought_on">This username was bought on Fragment on %1$s for</string>
@@ -1468,6 +1470,8 @@
     <string name="supporter_perk_badge_text">Your personal number appears next to your name for every user.</string>
     <string name="supporter_perk_now_title">Now Playing</string>
     <string name="supporter_perk_now_text">Show what you are listening to on Last.fm or stats.fm right in your profile.</string>
+    <string name="supporter_perk_regdate_text">See the exact account creation date of other users in their profiles.</string>
+    <string name="supporter_perk_regdate_title">Exact registration date</string>
     <string name="supporter_other_pill">Pixel Badge #%1$d</string>
     <string name="supporter_other_title">%1$s supports pixelGram</string>
     <string name="supporter_other_sub">Supporters get these perks:</string>
