@@ -82,39 +82,25 @@ fun <K> CapsuleBar(
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.width(spacing))
                 val active = item.key == selected
-                val container by androidx.compose.animation.animateColorAsState(
-                    if (active) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                    MaterialTheme.motionScheme.fastEffectsSpec(),
-                    label = "capsule-container",
-                )
-                val content by androidx.compose.animation.animateColorAsState(
-                    if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    MaterialTheme.motionScheme.fastEffectsSpec(),
-                    label = "capsule-content",
-                )
-                Surface(
-                    onClick = { onSelect(item.key) },
-                    shape = if (active) shapes.checkedShape else shapes.shape,
-                    color = container,
-                    contentColor = content,
+                ToggleButton(
+                    checked = active,
+                    onCheckedChange = { onSelect(item.key) },
+                    shapes = shapes,
+                    colors = ToggleButtonDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
                     modifier = Modifier.height(itemHeight),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                    BadgedBox(badge = {
+                        if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
+                    }) {
+                        Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
+                    }
+                    AnimatedVisibility(
+                        visible = active,
+                        enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
-                        BadgedBox(badge = {
-                            if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
-                        }) {
-                            Icon(if (active) item.selectedIcon else item.icon, contentDescription = item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
-                        }
-                        AnimatedVisibility(
-                            visible = active,
-                            enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                            exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                        ) {
-                            Text(item.label, maxLines = 1, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
-                        }
+                        Text(item.label, maxLines = 1, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
                     }
                 }
             }
