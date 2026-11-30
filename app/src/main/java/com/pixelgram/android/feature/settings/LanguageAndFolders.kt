@@ -73,7 +73,7 @@ object AppLanguage {
 fun LanguageSection() {
     val context = LocalContext.current
     var current by remember { mutableStateOf(AppLanguage.saved(context)) }
-    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский")
+    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська")
     SettingsGroup {
         options.forEachIndexed { index, (tag, label) ->
             SettingsItem(
