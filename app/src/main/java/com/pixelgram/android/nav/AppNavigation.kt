@@ -128,7 +128,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         },
         transitionSpec = {
             if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-            else if (!stack.contains(initialState as NavKey)) NavMotion.backward()
+            else if (!stack.any { it.toString() == initialState.toString() }) NavMotion.backward()
             else NavMotion.forward()
         },
         popTransitionSpec = {

@@ -1211,6 +1211,8 @@
     <string name="debug_webview_off">Выключить отладку WebView</string>
     <string name="debug_reload_config">Перезагрузить конфиг</string>
     <string name="debug_optimize_storage">Оптимизировать хранилище</string>
+    <string name="debug_crash_on">Включить автоотправку крашлогов боту</string>
+    <string name="debug_crash_off">Отключить автоотправку крашлогов боту</string>
     <string name="account_your_name">Ваше имя</string>
     <string name="account_bio_note">Описание видят все.</string>
     <string name="account_your_info">Ваши данные</string>

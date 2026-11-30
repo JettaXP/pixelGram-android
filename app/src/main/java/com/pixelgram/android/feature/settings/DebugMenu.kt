@@ -50,6 +50,7 @@ fun DebugMenu(onDismiss: () -> Unit) {
     }
     val logs = DebugFlags.get(context, "logs")
     val webDebug = DebugFlags.get(context, "webview_debug")
+    val crashSend = DebugFlags.get(context, "auto_send_crash")
     val items: List<Pair<String, () -> Unit>> = listOf(
         stringResource(R.string.debug_reload_contacts) to { run { graph.td.send(TdApi.GetContacts()) } },
         stringResource(R.string.debug_reset_imported) to { run { graph.td.send(TdApi.ClearImportedContacts()) } },
@@ -77,6 +78,9 @@ fun DebugMenu(onDismiss: () -> Unit) {
         },
         stringResource(R.string.debug_reload_config) to { run { graph.td.send(TdApi.GetApplicationConfig()) } },
         stringResource(R.string.debug_optimize_storage) to { run { graph.td.send(TdApi.OptimizeStorage(0, -1, -1, 0, emptyArray(), longArrayOf(), longArrayOf(), false, 0)) } },
+        stringResource(if (crashSend) R.string.debug_crash_off else R.string.debug_crash_on) to {
+            run { DebugFlags.toggle(context, "auto_send_crash"); Unit }
+        },
     )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {

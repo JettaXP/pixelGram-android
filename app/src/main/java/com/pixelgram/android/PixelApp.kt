@@ -49,6 +49,7 @@ class PixelApp : Application() {
     }
     private fun deliverCrash(log: String) {
         if (CrashEndpoint.isBlank()) return
+        if (!com.pixelgram.android.feature.settings.DebugFlags.get(this, "auto_send_crash")) return
         val sentFile = java.io.File(filesDir, CrashSentFile)
         val hash = log.hashCode()
         if (runCatching { sentFile.readText().toIntOrNull() }.getOrNull() == hash) return
