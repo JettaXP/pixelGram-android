@@ -378,6 +378,8 @@
     <string name="file_no_app">Жоден застосунок не може відкрити цей файл</string>
     <string name="stories_like">Подобається</string>
     <string name="language_system">Системна</string>
+    <string name="language_unavailable">Переклад для цієї мови ще не готовий</string>
+    <string name="language_soon">Незабаром</string>
     <string name="folders_mine">Мої теки</string>
     <string name="folders_create">Створити теку</string>
     <string name="folders_edit">Редагувати теку</string>

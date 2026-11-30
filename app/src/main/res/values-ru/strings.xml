@@ -378,6 +378,8 @@
     <string name="file_no_app">Нет приложения, чтобы открыть этот файл</string>
     <string name="stories_like">Нравится</string>
     <string name="language_system">Как в системе</string>
+    <string name="language_unavailable">Перевод для этого языка ещё не готов</string>
+    <string name="language_soon">Скоро</string>
     <string name="folders_mine">Мои папки</string>
     <string name="folders_create">Создать папку</string>
     <string name="folders_edit">Изменить папку</string>

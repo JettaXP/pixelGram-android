@@ -379,6 +379,8 @@
     <string name="file_no_app">No app can open this file</string>
     <string name="stories_like">Like</string>
     <string name="language_system">System</string>
+    <string name="language_unavailable">Translation for this language is not ready yet</string>
+    <string name="language_soon">Coming soon</string>
     <string name="folders_mine">My folders</string>
     <string name="folders_create">Create folder</string>
     <string name="folders_edit">Edit folder</string>
