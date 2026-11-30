@@ -116,6 +116,7 @@ object NowPlayingFeed {
         val body = get("https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=$name&api_key=${URLEncoder.encode(key, "UTF-8")}&format=json&limit=1") ?: return null
         val track = JSONObject(body).getJSONObject("recenttracks").getJSONArray("track").optJSONObject(0) ?: return null
         val playing = track.optJSONObject("@attr")?.optString("nowplaying") == "true"
+        if (!playing) return null
         val images = track.optJSONArray("image")
         val cover = images?.let { arr -> (arr.length() - 1 downTo 0).asSequence().map { arr.getJSONObject(it).optString("#text") }.firstOrNull { it.isNotBlank() } }
         val artist = track.optJSONObject("artist")?.optString("#text").orEmpty()
@@ -132,7 +133,8 @@ object NowPlayingFeed {
         val artist = artists?.let { arr -> (0 until arr.length()).joinToString(", ") { arr.getJSONObject(it).optString("name") } }.orEmpty()
         val cover = track.optJSONArray("albums")?.optJSONObject(0)?.optString("image")
         val trackId = track.optString("id").takeIf { it.isNotBlank() }
-        return NowPlayingTrack(track.optString("name"), artist, cover, item.optBoolean("isPlaying", true), "Stats.fm", "https://stats.fm/$name", trackId?.let { "https://stats.fm/track/$it" })
+        if (!item.optBoolean("isPlaying", true)) return null
+        return NowPlayingTrack(track.optString("name"), artist, cover, true, "Stats.fm", "https://stats.fm/$name", trackId?.let { "https://stats.fm/track/$it" })
     }
 
     private const val CacheMs = 30_000L
