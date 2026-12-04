@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -499,13 +500,20 @@ private val BlobSpots = listOf(
 private fun SmallCover(path: String?, mini: ByteArray?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val image: Any? = path?.let(::File) ?: mini
     Box(
-        modifier.size(size).clip(if (image != null) RoundedCornerShape(16.dp) else MaterialShapes.Cookie12Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer),
+        modifier.size(size).clip(if (image != null) RoundedCornerShape(16.dp) else MaterialShapes.Cookie12Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer).then(if (image != null) Modifier else Modifier.androidBorder()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size / 2.4f))
         if (image != null) AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
+
+@androidx.compose.runtime.Composable
+private fun Modifier.androidBorder(): Modifier = this.border(
+    1.dp,
+    MaterialTheme.colorScheme.primaryContainer,
+    androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape(),
+)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -549,7 +557,8 @@ private fun BigCover(path: String?, mini: ByteArray?, playing: Boolean) {
                         rotationZ = spin.value
                     }
                     .clip(MaterialShapes.Cookie12Sided.toShape())
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .androidBorder(),
             )
             Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(96.dp))
         }
@@ -589,7 +598,8 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { if (state.index > 0) list.scrollToItem((state.index - 2).coerceAtLeast(0)) }
     var dragging by remember { mutableStateOf<Int?>(null) }
-    var offset by remember { mutableFloatStateOf(0f) }
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val settleScope = rememberCoroutineScope()
     val latest by rememberUpdatedState(state.queue)
     val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { QueueRow.toPx() }
     val covers by graph.covers.found.collectAsState()
@@ -618,7 +628,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                     .then(if (lifted) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                     .zIndex(if (lifted) 1f else 0f)
                     .graphicsLayer {
-                        translationY = if (lifted) offset else 0f
+                        translationY = if (lifted) offset.value else 0f
                         scaleX = 1f + elevation * 0.03f
                         scaleY = 1f + elevation * 0.03f
                         shadowElevation = elevation * 12f
@@ -658,21 +668,21 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                             detectDragGestures(
                                 onDragStart = {
                                     dragging = audio.audio.id
-                                    offset = 0f
+                                    offset.snapTo(0f)
                                 },
-                                onDragEnd = { dragging = null; offset = 0f },
-                                onDragCancel = { dragging = null; offset = 0f },
+                                onDragEnd = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
+                                onDragCancel = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
                             ) { change, amount ->
                                 change.consume()
-                                offset += amount.y
+                                offset.snapTo(offset.value + amount.y)
                                 val from = latest.indexOfFirst { it.audio.id == audio.audio.id }
                                 if (from < 0) return@detectDragGestures
-                                val steps = (offset / rowPx).roundToInt()
+                                val steps = (offset.value / rowPx).roundToInt()
                                 if (steps != 0) {
                                     val target = (from + steps).coerceIn(0, latest.lastIndex)
                                     if (target != from) {
                                         graph.music.reorder(from, target)
-                                        offset -= (target - from) * rowPx
+                                        offset.snapTo(offset.value - (target - from) * rowPx)
                                     }
                                 }
                             }

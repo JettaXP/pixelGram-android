@@ -1472,7 +1472,6 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
                     modifier = Modifier.size(48.dp),
                     color = if (outgoing) scheme.onPrimaryContainer else scheme.primary,
                     amplitude = { wave },
-                    waveSpeed = if (playing) androidx.compose.material3.WavyProgressIndicatorDefaults.CircularDeterminateWavelength else 0.dp,
                 )
             }
             androidx.compose.material3.FilledIconButton(
@@ -2846,6 +2845,7 @@ private fun MessageMenu(
     androidx.activity.compose.BackHandler { close {} }
     Box(Modifier.fillMaxSize().zIndex(50f)) {
         val scrim by androidx.compose.animation.core.animateFloatAsState(if (shown.targetState) 0.4f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "scrim")
+        val frozen = remember { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
         androidx.compose.ui.layout.Layout(
             content = {
                 Box(Modifier.background(Color.Black.copy(alpha = scrim)).clickable(indication = null, interactionSource = null) {
@@ -2946,20 +2946,18 @@ private fun MessageMenu(
                 val raw = if (message.outgoing) anchor.right.toInt() - width else anchor.left.toInt()
                 return raw.coerceIn(margin, (constraints.maxWidth - width - margin).coerceAtLeast(margin))
             }
-            val menuBelow = anchor.bottom.toInt() + gap
-            val menuY: Int
-            val barY: Int
-            if (menuBelow + menu.height <= bottomLimit) {
-                menuY = menuBelow
-                barY = (anchor.top.toInt() - gap - bar.height).coerceAtLeast(top)
-            } else {
-                menuY = (minOf(anchor.top.toInt(), bottomLimit) - gap - menu.height).coerceAtLeast(top + bar.height + gap)
-                barY = menuY - gap - bar.height
+            val belowFits = anchor.bottom.toInt() + gap + menu.height <= bottomLimit
+            val target = frozen.value ?: run {
+                val menuBelow = anchor.bottom.toInt() + gap
+                val menuY = if (belowFits) menuBelow
+                    else (minOf(anchor.top.toInt(), bottomLimit) - gap - menu.height).coerceAtLeast(top + bar.height + gap)
+                val barY = if (belowFits) (anchor.top.toInt() - gap - bar.height).coerceAtLeast(top) else menuY - gap - bar.height
+                androidx.compose.ui.unit.IntOffset(x(menu.width), menuY).also { frozen.value = it }
             }
             layout(constraints.maxWidth, constraints.maxHeight) {
                 full?.place(0, 0)
-                bar.place(x(bar.width), barY)
-                menu.place(x(menu.width), menuY)
+                bar.place(x(bar.width), if (belowFits) (anchor.top.toInt() - gap - bar.height).coerceAtLeast(top) else target.y - gap - bar.height)
+                menu.place(target.x, target.y)
             }
         }
     }

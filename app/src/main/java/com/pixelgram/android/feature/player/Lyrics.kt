@@ -9,6 +9,9 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -150,7 +153,7 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
         }
         val plain = lines.joinToString("\n") { it.text }
         val result = runCatching {
-            graph.td.send(org.drinkless.tdlib.TdApi.TranslateText(org.drinkless.tdlib.TdApi.FormattedText(plain, emptyArray()), language))
+            graph.td.send(org.drinkless.tdlib.TdApi.TranslateText(org.drinkless.tdlib.TdApi.FormattedText(plain, emptyArray()), language, ""))
         }.getOrNull() as? org.drinkless.tdlib.TdApi.FormattedText
         result?.text?.split('\n')?.forEachIndexed { i, translated ->
             if (i < lines.size && translated.isNotBlank() && translated.trim() != lines[i].text) translations[i] = translated.trim()
@@ -338,7 +341,7 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
                     ) {
                         if (translating) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Icon(
-                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp,
+                            androidx.compose.material.icons.Icons.Rounded.Translate,
                             stringResource(R.string.action_translate),
                             Modifier.size(20.dp),
                             tint = if (wantTranslate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
