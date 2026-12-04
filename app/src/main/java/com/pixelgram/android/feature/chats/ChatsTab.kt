@@ -192,18 +192,9 @@ fun ChatsTab(
     var fabMenu by remember { mutableStateOf(false) }
     var scrollTop by remember { mutableStateOf(0) }
     var newChat by remember { mutableStateOf<Boolean?>(null) }
-    var unlockChat by remember { mutableStateOf<Long?>(null) }
-    val unlockContext = androidx.compose.ui.platform.LocalContext.current
     BackHandler(enabled = fabMenu) { fabMenu = false }
     LaunchedEffect(tracker.hidden) { if (tracker.hidden) fabMenu = false }
     if (newMessage) NewMessageSheet(graph, navigator) { newMessage = false }
-    unlockChat?.let { lockedId ->
-        com.pixelgram.android.feature.security.ChatUnlockSheet(
-            lockedId,
-            onUnlocked = { unlockChat = null; navigator.open(ChatKey(lockedId)) },
-            onDismiss = { unlockChat = null },
-        )
-    }
     newChat?.let { channel -> NewChatDialog(graph, navigator, channel) { newChat = null } }
     Scaffold(
         floatingActionButton = {
@@ -428,6 +419,8 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
     LaunchedEffect(scrollTop) { if (scrollTop > 0) listState.animateScrollToItem(0) }
     LaunchedEffect(listKey) { if (listKey == LIST_MAIN) runCatching { graph.td.send(TdApi.LoadChats(TdApi.ChatListArchive(), 20)) } }
     var archiveShown by remember { mutableStateOf(false) }
+    var unlockChat by remember { mutableStateOf<Long?>(null) }
+    val unlockContext = androidx.compose.ui.platform.LocalContext.current
     var pull by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val hintPx = with(androidx.compose.ui.platform.LocalDensity.current) { ArchiveHintHeight.toPx() }
     LaunchedEffect(hasArchive) {
@@ -612,6 +605,13 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
         }
         }
         ChatSelectionBars(graph, rows.filter { it.id in selection }, onClear = { selection.clear() })
+        unlockChat?.let { lockedId ->
+            com.pixelgram.android.feature.security.ChatUnlockSheet(
+                lockedId,
+                onUnlocked = { unlockChat = null; navigator.open(ChatKey(lockedId)) },
+                onDismiss = { unlockChat = null },
+            )
+        }
     }
 }
 
