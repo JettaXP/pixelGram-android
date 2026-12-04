@@ -304,13 +304,20 @@ class KeepAliveService : android.app.Service() {
 
     override fun onBind(intent: Intent?) = null
 
+    override fun onCreate() {
+        super.onCreate()
+        Thread {
+            if (!goForeground()) stopSelf()
+        }.start()
+    }
+
     override fun onDestroy() {
         runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         super.onDestroy()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    private fun goForeground(): Boolean {
         Notifier.createChannels(this)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, Notifier.ChannelService)
@@ -330,7 +337,11 @@ class KeepAliveService : android.app.Service() {
             if (Build.VERSION.SDK_INT >= 34) startForeground(ServiceId, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(ServiceId, notification)
         }.isSuccess
-        if (!shown) {
+        return shown
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!goForeground()) {
             stopSelf()
             return START_NOT_STICKY
         }

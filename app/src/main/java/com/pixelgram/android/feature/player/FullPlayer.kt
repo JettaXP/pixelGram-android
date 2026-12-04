@@ -288,7 +288,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     ) { view ->
                         when (view) {
                             PlayerView.Cover -> AnimatedContent(
-                                modifier = with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedContent, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                modifier = with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedContent, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 targetState = audio,
                                 contentKey = { it?.audio?.id },
                                 transitionSpec = {
@@ -315,7 +315,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                                     coverPath,
                                     state.track?.minithumb,
                                     56.dp,
-                                    with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                    with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 )
                             }
                         }
@@ -461,7 +461,7 @@ private fun AmbientBackdrop(cover: List<Color>?, playing: Boolean, boost: Float 
     val palette = cover ?: listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val dim by animateFloatAsState(if (playing) 0f else 0.7f, tween(StopMs), label = "blob-dim")
     val shaded = palette.map { lerp(it, scheme.surface, dim) }
-    val blobs = shaded.map { animateColorAsState(it, tween(1200), label = "blob").value }
+    val blobs = shaded.map { animateColorAsState(it, tween(StopMs), label = "blob").value }
     var phase by remember { mutableFloatStateOf(0f) }
     val speed = remember { Animatable(if (playing) 1f else 0f) }
     LaunchedEffect(playing) { speed.animateTo(if (playing) 1f else 0f, tween(StopMs)) }
@@ -767,6 +767,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
                 PlayerMenuGroup(1) { segment ->
                     MenuRow(Icons.Rounded.Tune, stringResource(R.string.player_settings), segment(0)) {
                         open = false
+                        FullPlayer.open = false
                         com.pixelgram.android.nav.PendingNav.playerSettings = true
                     }
                 }
@@ -835,7 +836,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) -> androidx.compose.ui.graphics.Shape) -> Unit) {
+internal fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) -> androidx.compose.ui.graphics.Shape) -> Unit) {
     androidx.compose.material3.Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
         color = Color.Transparent,
@@ -851,7 +852,7 @@ private fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) -> 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, onClick: () -> Unit) {
+internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, onClick: () -> Unit) {
     val tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1061,7 +1062,7 @@ private val QueueRow = 64.dp
 private const val GroupIdleAlpha = 0.55f
 private const val DismissShare = 0.2f
 private const val DriftMs = 42_000
-private const val StopMs = 1_200
+private const val StopMs = 400
 private const val SpinMs = 24_000
 private const val CookieStep = 30f
 private const val SchemeFadeMs = 900

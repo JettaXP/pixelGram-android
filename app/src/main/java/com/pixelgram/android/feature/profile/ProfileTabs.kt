@@ -427,20 +427,35 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                         Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 },
-                supportingContent = subtitle.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                supportingContent = {
+                    var line = subtitle
+                    when (val c = message.content) {
+                        is TdApi.MessageAudio -> if (musicState.track?.fileId == c.audio.audio.id && musicState.duration > 0) {
+                            val time = com.pixelgram.android.feature.player.formatTime(musicState.position) + " / " + com.pixelgram.android.feature.player.formatTime(musicState.duration)
+                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
+                        }
+                        is TdApi.MessageVoiceNote -> if (voiceState.first == c.voiceNote.voice.id) {
+                            val active = voiceState.second
+                            var progress by remember { mutableStateOf(0f) }
+                            LaunchedEffect(active) {
+                                while (active) {
+                                    progress = com.pixelgram.android.feature.chat.VoicePlayer.progress(c.voiceNote.voice.id)
+                                    kotlinx.coroutines.delay(50)
+                                }
+                            }
+                            val time = com.pixelgram.android.feature.player.formatTime((progress * c.voiceNote.duration * 1000).toLong()) + " / " + com.pixelgram.android.feature.player.formatTime(c.voiceNote.duration * 1000L)
+                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
+                        }
+                        else -> {}
+                    }
+                    if (line.isNotBlank()) Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 trailingContent = when (val c = message.content) {
                     is TdApi.MessageAudio -> {
                         {
                             val current = musicState.track?.fileId == c.audio.audio.id
                             val playing = current && musicState.playing
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (current && musicState.duration > 0) {
-                                    Text(
-                                        com.pixelgram.android.feature.player.formatTime(musicState.position) + " / " + com.pixelgram.android.feature.player.formatTime(musicState.duration),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                                 androidx.compose.material3.FilledIconButton(
                                     onClick = {
                                         val index = playlist.indexOfFirst { it.audio.id == c.audio.audio.id }
@@ -456,21 +471,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                         {
                             val active = voiceState.first == c.voiceNote.voice.id
                             val playing = active && voiceState.second
-                            var progress by remember { mutableStateOf(0f) }
-                            LaunchedEffect(playing) {
-                                while (playing) {
-                                    progress = com.pixelgram.android.feature.chat.VoicePlayer.progress(c.voiceNote.voice.id)
-                                    kotlinx.coroutines.delay(50)
-                                }
-                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (active) {
-                                    Text(
-                                        com.pixelgram.android.feature.player.formatTime((progress * c.voiceNote.duration * 1000).toLong()) + " / " + com.pixelgram.android.feature.player.formatTime(c.voiceNote.duration * 1000L),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                                 androidx.compose.material3.FilledIconButton(
                                     onClick = {
                                         val path = graph.store.snapshot.value.files[c.voiceNote.voice.id]

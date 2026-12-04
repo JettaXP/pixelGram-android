@@ -89,6 +89,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
@@ -689,46 +690,16 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
-                    MusicWaveBar(shownFraction.floatValue, playing, content, Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                    androidx.compose.material3.LinearWavyProgressIndicator(
+                        progress = { shownFraction.floatValue },
+                        color = content,
+                        trackColor = content.copy(alpha = 0.2f),
+                        amplitude = { if (playing) 1f else 0f },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    )
                 }
             }
         }
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun MusicWaveBar(progress: Float, playing: Boolean, color: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier) {
-    val wave = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (playing) 1f else 0f) }
-    androidx.compose.runtime.LaunchedEffect(playing) { wave.animateTo(if (playing) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 160f)) }
-    var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    androidx.compose.runtime.LaunchedEffect(playing) {
-        var last = 0L
-        while (playing) {
-            androidx.compose.runtime.withFrameNanos { now ->
-                if (last != 0L) phase = (phase + (now - last) / 1_000_000_000f * 7f) % 1000f
-                last = now
-            }
-        }
-    }
-    val shown by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(300), label = "pbar")
-    androidx.compose.foundation.Canvas(modifier.height(14.dp)) {
-        val mid = size.height / 2f
-        val stroke = 2.5.dp.toPx()
-        if (shown < 1f) {
-            drawLine(color.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(size.width * shown, mid), androidx.compose.ui.geometry.Offset(size.width, mid), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-        }
-        if (shown <= 0f) return@Canvas
-        val amp = 2.dp.toPx() * wave.value
-        val length = size.width * shown
-        val wavelength = 11.dp.toPx()
-        val steps = maxOf(2, (length / 1.dp.toPx()).toInt())
-        val path = androidx.compose.ui.graphics.Path()
-        for (i in 0..steps) {
-            val x = i * length / steps
-            val y = mid + kotlin.math.sin(x / wavelength * 2f * Math.PI.toFloat() + phase) * amp
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
 
@@ -762,55 +733,45 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
     var adding by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf(false) }
     androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.profile_auto_delete)) },
-            leadingIcon = { Icon(Icons.Rounded.Timer, null) },
-            trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-            onClick = { onDismiss(); autoDelete = true },
-        )
-        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.profile_edit)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { onDismiss(); editing = true })
-        if (user?.contact == true) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(stringResource(R.string.profile_delete_contact)) },
-                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                onClick = {
-                    onDismiss()
-                    scope.launch { runCatching { graph.td.send(TdApi.RemoveContacts(longArrayOf(userId))) } }
-                },
-            )
-        } else if (user != null && !user.bot) {
-            androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.profile_add_contact)) }, leadingIcon = { Icon(Icons.Rounded.PersonAdd, null) }, onClick = { onDismiss(); adding = true })
-        }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.profile_secret_chat)) },
-            leadingIcon = { Icon(Icons.Rounded.Lock, null) },
-            onClick = {
-                onDismiss()
-                scope.launch {
-                    runCatching { graph.td.send(TdApi.CreateNewSecretChat(userId)) }.getOrNull()?.let { navigator.open(ChatKey(it.id)) }
+        androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+            com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Timer, stringResource(R.string.profile_auto_delete), segment(0), trailing = true) { onDismiss(); autoDelete = true }
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Edit, stringResource(R.string.profile_edit), segment(1)) { onDismiss(); editing = true }
+                if (user?.contact == true) {
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.profile_delete_contact), segment(2)) {
+                        onDismiss()
+                        scope.launch { runCatching { graph.td.send(TdApi.RemoveContacts(longArrayOf(userId))) } }
+                    }
+                } else if (user != null && !user.bot) {
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.PersonAdd, stringResource(R.string.profile_add_contact), segment(2)) { onDismiss(); adding = true }
                 }
-            },
-        )
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.profile_add_folder)) },
-            leadingIcon = { Icon(Icons.Rounded.Folder, null) },
-            trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-            onClick = { onDismiss(); folders = true },
-        )
-        if (chatId != 0L) androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.chat_lock)) },
-            leadingIcon = { Icon(Icons.Rounded.Lock, null) },
-            onClick = { onDismiss(); navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) },
-        )
-        if (username != null) androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.profile_share)) }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null) }, onClick = { onDismiss(); onQr() })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(if (blocked) R.string.profile_unblock else R.string.profile_block), color = MaterialTheme.colorScheme.error) },
-            leadingIcon = { Icon(Icons.Rounded.Block, null, tint = MaterialTheme.colorScheme.error) },
-            onClick = {
-                onDismiss()
-                scope.launch { runCatching { graph.td.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), if (blocked) null else TdApi.BlockListMain())) } }
-            },
-        )
+            }
+            com.pixelgram.android.feature.player.PlayerMenuGroup(2) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Lock, stringResource(R.string.profile_secret_chat), segment(0)) {
+                    onDismiss()
+                    scope.launch {
+                        runCatching { graph.td.send(TdApi.CreateNewSecretChat(userId)) }.getOrNull()?.let { navigator.open(ChatKey(it.id)) }
+                    }
+                }
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Folder, stringResource(R.string.profile_add_folder), segment(1), trailing = true) { onDismiss(); folders = true }
+            }
+            if (chatId != 0L || username != null) com.pixelgram.android.feature.player.PlayerMenuGroup(if (chatId != 0L && username != null) 2 else 1) { segment ->
+                var at = 0
+                if (chatId != 0L) {
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Lock, stringResource(R.string.chat_lock), segment(at)) { onDismiss(); navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) }
+                    at++
+                }
+                if (username != null) {
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.QrCode2, stringResource(R.string.profile_share), segment(at)) { onDismiss(); onQr() }
+                }
+            }
+            com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Block, stringResource(if (blocked) R.string.profile_unblock else R.string.profile_block), segment(0), error = true) {
+                    onDismiss()
+                    scope.launch { runCatching { graph.td.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(userId), if (blocked) null else TdApi.BlockListMain())) } }
+                }
+            }
+        }
     }
     if (autoDelete) {
         val options = listOf(0 to R.string.auto_delete_off, 86_400 to R.string.auto_delete_day, 604_800 to R.string.auto_delete_week, 2_592_000 to R.string.auto_delete_month)

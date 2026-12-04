@@ -203,8 +203,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
         var speed by remember { mutableFloatStateOf(1f) }
         var loop by remember { mutableStateOf(false) }
         var chrome by remember { mutableStateOf(true) }
-        var scrubbing by remember { mutableStateOf<Float?>(null) }
-        var menu by remember { mutableStateOf(false) }
+            var menu by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
         DisposableEffect(player) {
             val listener = object : Player.Listener {
@@ -222,7 +221,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
         }
         LaunchedEffect(player) {
             while (true) {
-                if (scrubbing == null) position = player.currentPosition
+                position = player.currentPosition
                 delay(ProgressTickMs)
             }
         }
@@ -277,6 +276,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
                             DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween), modifier = Modifier.padding(horizontal = 12.dp)) {
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 1f,
                                     onCheckedChange = { speed = 1f; player.playbackParameters = PlaybackParameters(1f) },
@@ -310,6 +310,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier.size(width = 44.dp, height = 36.dp),
                                 ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
+                                }
                                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(stringResource(R.string.viewer_loop)) },
@@ -372,29 +373,19 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                     ) {
                         if (message.text.isNotBlank()) Text(message.text, color = Color.White, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val fraction = (scrubbing ?: if (length > 0) position.toFloat() / length else 0f).coerceIn(0f, 1f)
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                LinearWavyProgressIndicator(
-                                    progress = { fraction },
-                                    color = Color.White,
-                                    trackColor = Color.White.copy(alpha = 0.3f),
-                                    amplitude = { if (playing && scrubbing == null) 1f else 0f },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Slider(
-                                    value = fraction,
-                                    onValueChange = { scrubbing = it },
-                                    onValueChangeFinished = {
-                                        scrubbing?.let { player.seekTo((it * length).toLong()) }
-                                        scrubbing = null
-                                    },
-                                    colors = SliderDefaults.colors(thumbColor = Color.Transparent, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            val shown = scrubbing?.let { (it * length).toLong() } ?: position
+                            com.pixelgram.android.feature.player.WavySeekBar(
+                                fraction = if (length > 0) (position.toFloat() / length).coerceIn(0f, 1f) else 0f,
+                                onSeek = {
+                                    val target = (it * length).toLong()
+                                    player.seekTo(target)
+                                    position = target
+                                },
+                                modifier = Modifier.weight(1f),
+                                playing = playing,
+                                durationMs = length,
+                            )
                             Text(
-                                clock(shown) + " / " + clock(length),
+                                clock(position) + " / " + clock(length),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(start = 12.dp),
