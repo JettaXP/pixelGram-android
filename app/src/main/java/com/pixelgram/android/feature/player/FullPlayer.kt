@@ -852,7 +852,7 @@ internal fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) ->
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, onClick: () -> Unit) {
+internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, checked: Boolean = false, onClick: () -> Unit) {
     val tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -866,7 +866,8 @@ internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
         Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (checked) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+        else if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

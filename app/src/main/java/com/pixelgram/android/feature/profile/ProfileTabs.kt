@@ -430,21 +430,25 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                 supportingContent = {
                     var line = subtitle
                     when (val c = message.content) {
-                        is TdApi.MessageAudio -> if (musicState.track?.fileId == c.audio.audio.id && musicState.duration > 0) {
-                            val time = com.pixelgram.android.feature.player.formatTime(musicState.position) + " / " + com.pixelgram.android.feature.player.formatTime(musicState.duration)
-                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
+                        is TdApi.MessageAudio -> {
+                            val current = musicState.track?.fileId == c.audio.audio.id
+                            val pos = if (current) musicState.position else 0L
+                            val dur = if (current && musicState.duration > 0) musicState.duration else c.audio.duration * 1000L
+                            val time = com.pixelgram.android.feature.player.formatTime(pos) + " / " + com.pixelgram.android.feature.player.formatTime(dur)
+                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" · ")
                         }
-                        is TdApi.MessageVoiceNote -> if (voiceState.first == c.voiceNote.voice.id) {
-                            val active = voiceState.second
+                        is TdApi.MessageVoiceNote -> {
+                            val active = voiceState.first == c.voiceNote.voice.id
                             var progress by remember { mutableStateOf(0f) }
-                            LaunchedEffect(active) {
-                                while (active) {
+                            val playing = active && voiceState.second
+                            LaunchedEffect(playing) {
+                                while (playing) {
                                     progress = com.pixelgram.android.feature.chat.VoicePlayer.progress(c.voiceNote.voice.id)
                                     kotlinx.coroutines.delay(50)
                                 }
                             }
                             val time = com.pixelgram.android.feature.player.formatTime((progress * c.voiceNote.duration * 1000).toLong()) + " / " + com.pixelgram.android.feature.player.formatTime(c.voiceNote.duration * 1000L)
-                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
+                            line = listOf(subtitle, time).filter { it.isNotBlank() }.joinToString(" · ")
                         }
                         else -> {}
                     }

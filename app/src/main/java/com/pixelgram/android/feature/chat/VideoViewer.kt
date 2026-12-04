@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -286,7 +287,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                    modifier = Modifier.height(36.dp),
                                 ) { Text("1x", style = MaterialTheme.typography.labelLarge) }
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 1.5f,
@@ -297,7 +298,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                    modifier = Modifier.height(36.dp),
                                 ) { Text("1.5x", style = MaterialTheme.typography.labelLarge) }
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 2f,
@@ -308,19 +309,17 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                    modifier = Modifier.height(36.dp),
                                 ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
                                 }
-                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.viewer_loop)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Repeat, null, tint = if (loop) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    trailingIcon = { com.pixelgram.android.ui.components.PixelSwitch(checked = loop, onCheckedChange = { value -> loop = value; player.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) },
-                                    onClick = {
-                                        loop = !loop
-                                        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                                    },
-                                )
+                                androidx.compose.foundation.layout.Column(Modifier.padding(top = 8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                                    com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Repeat, stringResource(R.string.viewer_loop), segment(0), checked = loop) {
+                                            loop = !loop
+                                            player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                        }
+                                    }
+                                }
                             }
                         }
                         Box {
