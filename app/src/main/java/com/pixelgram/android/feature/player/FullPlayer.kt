@@ -111,6 +111,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -239,7 +240,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
         val profile by music.profile.collectAsState()
         Surface(color = colors.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
-                AmbientBackdrop(palette?.take(3), state.playing, Modifier.fillMaxSize())
+                AmbientBackdrop(palette?.take(3), state.playing, 1f + (state.scrubSpeed - 1f) * 1.6f, Modifier.fillMaxSize())
                 androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) {
                 val shared = this
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -276,7 +277,9 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     AnimatedContent(
                         targetState = FullPlayer.view,
                         transitionSpec = {
-                            (fadeIn(enterFade) + scaleIn(enterScale, initialScale = 0.94f)) togetherWith fadeOut(exitFade)
+                            if (targetState == PlayerView.Cover) (fadeIn(enterFade) + scaleIn(enterScale, initialScale = 0.94f)) togetherWith fadeOut(exitFade)
+                            else (fadeIn(enterFade) + androidx.compose.animation.slideInVertically(trackSpatial) { it / 10 }) togetherWith
+                                (fadeOut(exitFade) + androidx.compose.animation.slideOutVertically(trackSpatial) { it / 10 })
                         },
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
@@ -452,10 +455,12 @@ private fun BottomRow(state: PlayerState, onSpeed: (Float) -> Unit) {
 }
 
 @Composable
-private fun AmbientBackdrop(cover: List<Color>?, playing: Boolean, modifier: Modifier) {
+private fun AmbientBackdrop(cover: List<Color>?, playing: Boolean, boost: Float = 1f, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val palette = cover ?: listOf(scheme.primary, scheme.tertiary, scheme.secondary)
-    val blobs = palette.map { animateColorAsState(it, tween(1200), label = "blob").value }
+    val dim by animateFloatAsState(if (playing) 0f else 0.7f, tween(StopMs), label = "blob-dim")
+    val shaded = palette.map { lerp(it, scheme.surface, dim) }
+    val blobs = shaded.map { animateColorAsState(it, tween(1200), label = "blob").value }
     var phase by remember { mutableFloatStateOf(0f) }
     val speed = remember { Animatable(if (playing) 1f else 0f) }
     LaunchedEffect(playing) { speed.animateTo(if (playing) 1f else 0f, tween(StopMs)) }
@@ -464,7 +469,7 @@ private fun AmbientBackdrop(cover: List<Color>?, playing: Boolean, modifier: Mod
         while (true) {
             withFrameNanos { now ->
                 if (last != 0L && speed.value > 0f) {
-                    phase = (phase + (now - last) / 1_000_000_000f / (DriftMs / 1000f) * 2f * Math.PI.toFloat() * speed.value) % (2f * Math.PI.toFloat())
+                    phase = (phase + (now - last) / 1_000_000_000f / (DriftMs / 1000f) * 2f * Math.PI.toFloat() * speed.value * boost) % (2f * Math.PI.toFloat())
                 }
                 last = now
             }
@@ -599,7 +604,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { if (state.index > 0) list.scrollToItem((state.index - 2).coerceAtLeast(0)) }
     var dragging by remember { mutableStateOf<Int?>(null) }
-    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    var offset by remember { mutableFloatStateOf(0f) }
     val settleScope = rememberCoroutineScope()
     val latest by rememberUpdatedState(state.queue)
     val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { QueueRow.toPx() }
@@ -629,7 +634,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                     .then(if (lifted) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                     .zIndex(if (lifted) 1f else 0f)
                     .graphicsLayer {
-                        translationY = if (lifted) offset.value else 0f
+                        translationY = if (lifted) offset else 0f
                         scaleX = 1f + elevation * 0.03f
                         scaleY = 1f + elevation * 0.03f
                         shadowElevation = elevation * 12f
@@ -669,21 +674,21 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                             detectDragGestures(
                                 onDragStart = {
                                     dragging = audio.audio.id
-                                    offset.value = 0f
+                                    offset = 0f
                                 },
-                                onDragEnd = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
-                                onDragCancel = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
+                                onDragEnd = { settleScope.launch { val settle = androidx.compose.animation.core.Animatable(offset); settle.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)) { offset = value }; dragging = null } },
+                                onDragCancel = { settleScope.launch { val settle = androidx.compose.animation.core.Animatable(offset); settle.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)) { offset = value }; dragging = null } },
                             ) { change, amount ->
                                 change.consume()
-                                offset.value += amount.y
+                                offset += amount.y
                                 val from = latest.indexOfFirst { it.audio.id == audio.audio.id }
                                 if (from < 0) return@detectDragGestures
-                                val steps = (offset.value / rowPx).roundToInt()
+                                val steps = (offset / rowPx).roundToInt()
                                 if (steps != 0) {
                                     val target = (from + steps).coerceIn(0, latest.lastIndex)
                                     if (target != from) {
                                         graph.music.reorder(from, target)
-                                        offset.value -= (target - from) * rowPx
+                                        offset -= (target - from) * rowPx
                                     }
                                 }
                             }

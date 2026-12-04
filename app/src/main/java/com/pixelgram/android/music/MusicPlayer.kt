@@ -52,6 +52,7 @@ data class PlayerState(
     val source: String? = null,
     val sampleRate: Int = 0,
     val scrubbing: Int = 0,
+    val scrubSpeed: Float = 1f,
 )
 
 class MusicPlayer(private val context: Context, private val td: TdClient) {
@@ -202,6 +203,10 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                         stateFlow.update { it.copy(playing = false, position = it.duration) }
                     }
                 }
+            }
+            if (playbackState == Player.STATE_IDLE) {
+                ticker?.cancel()
+                stateFlow.update { it.copy(playing = false) }
             }
             if (playbackState == Player.STATE_READY && exo.playWhenReady) {
                 stateFlow.update { it.copy(playing = true) }
@@ -369,15 +374,27 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
 
     fun scrub(direction: Int) {
         scrubJob?.cancel()
-        stateFlow.update { it.copy(scrubbing = direction) }
+        stateFlow.update { it.copy(scrubbing = direction, scrubSpeed = 1f) }
         if (direction == 0) return
         scrubJob = main.launch {
+            var elapsed = 0L
+            var speed = 1f
             while (isActive) {
                 val duration = (if (cast.active) cast.duration else exo.duration).takeIf { it > 0 } ?: stateFlow.value.duration
-                val step = if (direction > 0) ScrubForwardStepMs else -ScrubBackStepMs
+                val next = when {
+                    elapsed >= 9000 -> 3.2f
+                    elapsed >= 4500 -> 1.8f
+                    else -> 1f
+                }
+                if (next != speed) {
+                    speed = next
+                    stateFlow.update { it.copy(scrubSpeed = speed) }
+                }
+                val step = ((if (direction > 0) ScrubForwardStepMs else -ScrubBackStepMs) * speed).toInt()
                 val target = (stateFlow.value.position + step).coerceIn(0, duration.coerceAtLeast(0))
                 if (cast.active) cast.seek(target) else exo.seekTo(target)
                 stateFlow.update { it.copy(position = target) }
+                elapsed += ScrubTickMs
                 delay(ScrubTickMs)
             }
         }
