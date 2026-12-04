@@ -108,7 +108,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                             ) { Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
-                    supportingContent = {
+                    supportingContent = if (topic.lastMessage == null) null else @Composable {
                         val last = topic.lastMessage
                         val senderUser = (last?.senderId as? TdApi.MessageSenderUser)?.userId
                         val senderChat = (last?.senderId as? TdApi.MessageSenderChat)?.chatId
