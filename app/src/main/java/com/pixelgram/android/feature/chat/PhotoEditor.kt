@@ -901,7 +901,7 @@ private fun AdjustPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, o
         EditorPanel(Modifier.padding(bottom = 8.dp)) {
             AnimatedContent(tab, transitionSpec = { (fadeIn() + androidx.compose.animation.slideInVertically { it / 6 }) togetherWith fadeOut() }, label = "adjust-tab") { tab ->
             when (tab) {
-                AdjustTab.Adjust -> Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                AdjustTab.Adjust -> Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val a = edit.adjust
                     AdjustSlider(stringResource(R.string.adjust_enhance), a.enhance, 0f..1f) { edit = edit.copy(adjust = a.copy(enhance = it)) }
                     AdjustSlider(stringResource(R.string.adjust_exposure), a.exposure, -1f..1f) { edit = edit.copy(adjust = a.copy(exposure = it)) }
@@ -996,9 +996,43 @@ private fun ConnectedChoice(options: List<Pair<Int, Color?>>, selected: Int, onS
 
 @Composable
 private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.width(104.dp))
-        Slider(value, onChange, valueRange = range, modifier = Modifier.weight(1f))
+    var dragging by remember { mutableStateOf(false) }
+    val shown = if (range.start < -1f || range.endInclusive > 1f) "${value.roundToInt()}\u00B0" else (value * 100).roundToInt().toString()
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(
+                !dragging,
+                enter = fadeIn(androidx.compose.animation.core.tween(120)),
+                exit = fadeOut(androidx.compose.animation.core.tween(120)),
+            ) {
+                Text(shown, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.width(104.dp))
+            var trackWidth by remember { mutableStateOf(0) }
+            Box(Modifier.weight(1f)) {
+                Slider(
+                    value,
+                    { onChange(it); dragging = true },
+                    valueRange = range,
+                    onValueChangeFinished = { dragging = false },
+                    modifier = Modifier.fillMaxWidth().onSizeChanged { trackWidth = it.width },
+                )
+                if (dragging) {
+                    val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .graphicsLayer { translationX = fraction * trackWidth - size.width / 2f; translationY = -(size.height + 8f) },
+                    ) {
+                        Text(shown, color = Color.Black, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

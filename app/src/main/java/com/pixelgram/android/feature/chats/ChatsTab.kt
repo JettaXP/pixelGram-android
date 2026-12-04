@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.layout
@@ -216,15 +217,16 @@ fun ChatsTab(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier.padding(top = CameraSize + CameraGap).animateFloatingActionButton(visible, Alignment.BottomEnd),
                     button = {
+                        val fabContainer = MaterialTheme.colorScheme.primaryContainer
+                        val pencilTint = if (androidx.compose.ui.graphics.luminance(fabContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
                         androidx.compose.material3.ToggleFloatingActionButton(
                             checked = fabMenu,
                             onCheckedChange = { fabMenu = it },
                             containerSize = androidx.compose.material3.ToggleFloatingActionButtonDefaults.containerSize(PencilSize, PencilOpenSize),
-                            containerColor = { MaterialTheme.colorScheme.primaryContainer },
+                            containerColor = { fabContainer },
                             modifier = Modifier.onGloballyPositioned { if (!fabMenu) pencil = it.boundsInRoot() },
                         ) {
                             val progress = checkedProgress
-                            val pencilTint = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.primaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
                             Icon(
                                 if (progress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Edit,
                                 stringResource(R.string.new_message),
