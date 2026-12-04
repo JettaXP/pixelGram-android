@@ -1486,8 +1486,13 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
         }
         Column(Modifier.weight(1f, fill = false)) {
             Text(audio.title.ifBlank { audio.fileName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val time = if (current && state.duration > 0) {
+                com.pixelgram.android.feature.player.formatTime(state.position) + " / " + com.pixelgram.android.feature.player.formatTime(state.duration)
+            } else {
+                com.pixelgram.android.feature.player.formatTime(audio.duration * 1000L)
+            }
             Text(
-                listOf(audio.performer, com.pixelgram.android.feature.player.formatTime(audio.duration * 1000L)).filter { it.isNotBlank() }.joinToString(" · "),
+                listOf(audio.performer, time).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalContentColor.current.copy(alpha = 0.7f),
                 maxLines = 1,

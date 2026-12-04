@@ -48,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -672,14 +673,7 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     }
                     Column(Modifier.weight(1f)) {
                         Text(audio.title.ifBlank { audio.fileName }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            if (audio.performer.isNotBlank()) Text(audio.performer + "  ", style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(
-                                com.pixelgram.android.feature.player.formatTime(if (current) music.position else 0L) + " / " + com.pixelgram.android.feature.player.formatTime(audio.duration * 1000L),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = content.copy(alpha = 0.8f),
-                            )
-                        }
+                        if (audio.performer.isNotBlank()) Text(audio.performer, style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     androidx.compose.material3.FilledIconButton(
                         onClick = {
@@ -739,7 +733,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
     var editing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf(false) }
-    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+    androidx.compose.material3.DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
             com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
                 com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Timer, stringResource(R.string.profile_auto_delete), segment(0), trailing = true) { onDismiss(); autoDelete = true }

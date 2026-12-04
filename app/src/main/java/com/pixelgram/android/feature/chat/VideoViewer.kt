@@ -44,7 +44,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -276,7 +276,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                         }
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
-                            DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
+                            DropdownMenuPopup(expanded = settings, onDismissRequest = { settings = false }) {
                                 androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -327,7 +327,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_menu), tint = Color.White) }
                             val saved = stringResource(R.string.viewer_saved)
                             val waiting = stringResource(R.string.viewer_wait)
-                            androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                            androidx.compose.material3.DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
                                 androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
                                         com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Download, stringResource(R.string.viewer_save), segment(0)) {
