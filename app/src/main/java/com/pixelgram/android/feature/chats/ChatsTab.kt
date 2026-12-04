@@ -218,7 +218,7 @@ fun ChatsTab(
                     modifier = Modifier.padding(top = CameraSize + CameraGap).animateFloatingActionButton(visible, Alignment.BottomEnd),
                     button = {
                         val fabContainer = MaterialTheme.colorScheme.primaryContainer
-                        val pencilTint = if (androidx.compose.ui.graphics.luminance(fabContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
+                        val pencilTint = if (fabContainer.luminance() > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
                         androidx.compose.material3.ToggleFloatingActionButton(
                             checked = fabMenu,
                             onCheckedChange = { fabMenu = it },
@@ -256,7 +256,7 @@ fun ChatsTab(
                 androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { com.pixelgram.android.feature.stories.StoryComposer.open = true },
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.secondaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onSecondaryContainer,
+                    contentColor = if (MaterialTheme.colorScheme.secondaryContainer.luminance() > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .layout { measurable, constraints ->
