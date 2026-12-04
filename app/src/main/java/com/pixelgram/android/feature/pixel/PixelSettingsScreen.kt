@@ -431,11 +431,6 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
                     checked = settings.iconPack == pack,
                     onCheckedChange = { update { it.copy(iconPack = pack) } },
                     colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        packs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(pack.name, maxLines = 1)
@@ -443,7 +438,11 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             }
         }
     }
-    androidx.compose.animation.AnimatedVisibility(settings.iconPack == com.pixelgram.android.settings.IconPack.Material) {
+    androidx.compose.animation.AnimatedVisibility(
+        settings.iconPack == com.pixelgram.android.settings.IconPack.Material,
+        enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+    ) {
         SettingsGroup {
             SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
         }

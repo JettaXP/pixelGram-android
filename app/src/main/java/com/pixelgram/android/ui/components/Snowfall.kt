@@ -44,7 +44,8 @@ fun Snowfall(enabled: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(enabled) {
         if (enabled) {
             snowing = true
-            flakes.forEach { it.spawn(1.1f) }
+            // keep flakes that are still falling; only (re)spawn the dead ones from the top
+            flakes.forEach { if (!it.alive) it.spawn(1.1f) }
         } else {
             snowing = false
         }
