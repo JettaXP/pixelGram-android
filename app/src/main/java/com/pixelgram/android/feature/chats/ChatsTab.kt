@@ -220,15 +220,16 @@ fun ChatsTab(
                             checked = fabMenu,
                             onCheckedChange = { fabMenu = it },
                             containerSize = androidx.compose.material3.ToggleFloatingActionButtonDefaults.containerSize(PencilSize, PencilOpenSize),
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.primaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = { MaterialTheme.colorScheme.primaryContainer },
                             modifier = Modifier.onGloballyPositioned { if (!fabMenu) pencil = it.boundsInRoot() },
                         ) {
                             val progress = checkedProgress
+                            val pencilTint = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.primaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
                             Icon(
                                 if (progress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Edit,
                                 stringResource(R.string.new_message),
                                 Modifier.graphicsLayer { rotationZ = progress * 90f },
+                                tint = pencilTint,
                             )
                         }
                     },
