@@ -277,23 +277,39 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
                             DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Speeds.forEach { value ->
-                                        val chosen = value == speed
-                                        Box(
-                                            Modifier
-                                                .clip(RoundedCornerShape(if (chosen) 14.dp else 8.dp))
-                                                .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                .clickable {
-                                                    speed = value
-                                                    player.playbackParameters = PlaybackParameters(value)
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        ) {
-                                            Text(speedLabel(value), style = MaterialTheme.typography.labelLarge, color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                                        }
-                                    }
-                                }
+                                androidx.compose.material3.ToggleButton(
+                                    checked = speed == 1f,
+                                    onCheckedChange = { speed = 1f; player.playbackParameters = PlaybackParameters(1f) },
+                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                ) { Text("1x", style = MaterialTheme.typography.labelLarge) }
+                                androidx.compose.material3.ToggleButton(
+                                    checked = speed == 1.5f,
+                                    onCheckedChange = { speed = 1.5f; player.playbackParameters = PlaybackParameters(1.5f) },
+                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                ) { Text("1.5x", style = MaterialTheme.typography.labelLarge) }
+                                androidx.compose.material3.ToggleButton(
+                                    checked = speed == 2f,
+                                    onCheckedChange = { speed = 2f; player.playbackParameters = PlaybackParameters(2f) },
+                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.size(width = 44.dp, height = 36.dp),
+                                ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
                                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(stringResource(R.string.viewer_loop)) },
@@ -445,9 +461,7 @@ private fun clock(ms: Long): String {
     return "%02d:%02d".format(total / 60, total % 60)
 }
 
-private fun speedLabel(value: Float): String = if (value == value.toInt().toFloat()) "${value.toInt()}x" else "${value}x"
 
-private val Speeds = listOf(0.5f, 1f, 1.5f, 2f)
 private const val StreamPriority = 32
 private const val ProgressTickMs = 100L
 private const val ChromeHideMs = 3000L

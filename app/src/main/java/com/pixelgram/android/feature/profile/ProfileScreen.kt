@@ -684,17 +684,18 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 160f),
                     label = "profile-wave",
                 )
+                val shownFraction = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                if (current && music.duration > 0) shownFraction.floatValue = (music.position.toFloat() / music.duration).coerceIn(0f, 1f)
                 androidx.compose.animation.AnimatedVisibility(
                     current && music.duration > 0,
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
                     androidx.compose.material3.LinearWavyProgressIndicator(
-                        progress = { (music.position.toFloat() / music.duration).coerceIn(0f, 1f) },
+                        progress = { shownFraction.floatValue },
                         color = content,
                         trackColor = content.copy(alpha = 0.2f),
                         amplitude = { wave },
-                        waveSpeed = androidx.compose.material3.WavyProgressIndicatorDefaults.LinearDeterminateWavelength,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

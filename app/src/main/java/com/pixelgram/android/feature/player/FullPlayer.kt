@@ -287,7 +287,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     ) { view ->
                         when (view) {
                             PlayerView.Cover -> AnimatedContent(
-                                modifier = with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedContent, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                modifier = with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedContent, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 targetState = audio,
                                 contentKey = { it?.audio?.id },
                                 transitionSpec = {
@@ -314,7 +314,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                                     coverPath,
                                     state.track?.minithumb,
                                     56.dp,
-                                    with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                    with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 )
                             }
                         }

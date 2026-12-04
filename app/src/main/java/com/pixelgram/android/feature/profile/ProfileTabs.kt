@@ -448,7 +448,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                                     },
                                     shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(36.dp),
-                                ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
+                                ) { com.pixelgram.android.feature.player.PlayPauseMorph(playing, 20.dp) }
                             }
                         }
                     }
@@ -479,7 +479,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                                     },
                                     shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
                                     modifier = Modifier.size(36.dp),
-                                ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
+                                ) { com.pixelgram.android.feature.player.PlayPauseMorph(playing, 20.dp) }
                             }
                         }
                     }
