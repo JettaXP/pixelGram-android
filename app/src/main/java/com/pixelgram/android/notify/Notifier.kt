@@ -358,7 +358,14 @@ class KeepAliveService : android.app.Service() {
 
         fun apply(context: Context, enabled: Boolean) {
             val intent = Intent(context, KeepAliveService::class.java)
-            runCatching { if (enabled) ContextCompat.startForegroundService(context, intent) else context.stopService(intent) }
+            if (enabled) {
+                // plain startService: no 10s system window for startForeground (app is
+                // in the foreground when this runs, so background start limits don't apply)
+                runCatching { context.startService(intent) }
+                    .onFailure { runCatching { ContextCompat.startForegroundService(context, intent) } }
+            } else {
+                runCatching { context.stopService(intent) }
+            }
         }
     }
 }
