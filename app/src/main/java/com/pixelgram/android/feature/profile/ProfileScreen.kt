@@ -1011,7 +1011,7 @@ internal fun birthdayText(context: android.content.Context, birthday: TdApi.Birt
 }
 
 @Composable
-private fun PersonalChannelCard(graph: AppGraph, chatId: Long, onClick: () -> Unit) {
+private fun PersonalChannelCard(graph: AppGraph, chatId: Long, onOpen: () -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
     val chat by produceState<TdApi.Chat?>(null, chatId) { value = runCatching { graph.td.send(TdApi.GetChat(chatId)) }.getOrNull() }
     val info by produceState<TdApi.Supergroup?>(null, chat) {
