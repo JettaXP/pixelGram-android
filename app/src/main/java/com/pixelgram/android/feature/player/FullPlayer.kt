@@ -400,7 +400,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     }
                     BottomRow(state, music::setSpeed)
                 }
-                ScrubPill(state.scrubbing, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 64.dp))
+                ScrubPill(state.scrubbing, state.scrubSpeed, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 64.dp))
                 }
             }
         }
@@ -711,7 +711,6 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
     var details by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var playerSettings by remember { mutableStateOf(false) }
     val castState by graph.music.cast.state.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -767,7 +766,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
                 PlayerMenuGroup(1) { segment ->
                     MenuRow(Icons.Rounded.Tune, stringResource(R.string.player_settings), segment(0)) {
                         open = false
-                        playerSettings = true
+                        com.pixelgram.android.nav.PendingNav.playerSettings = true
                     }
                 }
             }
@@ -795,7 +794,6 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
         )
     }
     if (details) TrackDetails(audio, path, name, state.sampleRate) { details = false }
-    if (playerSettings) PlayerSettingsSheet { playerSettings = false }
     if (saving) {
         SaveToSheet(
             canMusic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
@@ -872,17 +870,22 @@ private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerSettingsSheet(onDismiss: () -> Unit) {
+fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
     val graph = com.pixelgram.android.LocalGraph.current
     val appearance by graph.appearance.state.collectAsState()
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Text(
-            stringResource(R.string.player_settings),
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+    val collapse = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    androidx.compose.material3.Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            androidx.compose.material3.MediumFlexibleTopAppBar(
+                scrollBehavior = collapse,
+                title = { Text(stringResource(R.string.player_settings)) },
+                navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
@@ -899,6 +902,7 @@ private fun PlayerSettingsSheet(onDismiss: () -> Unit) {
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
             )
+            }
         }
     }
 }
@@ -993,7 +997,7 @@ private fun animatedScheme(target: ColorScheme): ColorScheme {
 }
 
 @Composable
-private fun ScrubPill(direction: Int, modifier: Modifier) {
+private fun ScrubPill(direction: Int, speed: Float, modifier: Modifier) {
     var shown by remember { mutableStateOf(1) }
     if (direction != 0) shown = direction
     AnimatedVisibility(
@@ -1010,8 +1014,10 @@ private fun ScrubPill(direction: Int, modifier: Modifier) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 val backward = shown < 0
+                val rate = ((if (backward) 3f else 4f) * speed)
+                val label = if (rate >= 10f) "${rate.toInt()}x" else if (rate == rate.toInt().toFloat()) "${rate.toInt()}x" else "%.1fx".format(rate)
                 if (backward) Chevrons(true, colors.onPrimary)
-                Text(if (backward) "3x" else "4x", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 if (!backward) Chevrons(false, colors.onPrimary)
             }
         }

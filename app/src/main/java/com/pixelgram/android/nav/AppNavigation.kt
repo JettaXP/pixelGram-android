@@ -60,6 +60,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object QuickReactionKey : NavKey
 @Serializable data class SavedTopicKey(val topicId: Long) : NavKey
 @Serializable data class ChatLockKey(val chatId: Long) : NavKey
+@Serializable data object PlayerSettingsKey : NavKey
 
 object PendingNav {
     var chat by androidx.compose.runtime.mutableStateOf<Long?>(null)
@@ -67,6 +68,7 @@ object PendingNav {
     var jump by androidx.compose.runtime.mutableStateOf<Pair<Long, Long>?>(null)
     var profile by androidx.compose.runtime.mutableStateOf<Long?>(null)
     var external by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var playerSettings by androidx.compose.runtime.mutableStateOf(false)
 }
 
 object PixelLinks {
@@ -168,6 +170,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
             entry<SavedKey> { com.pixelgram.android.feature.profile.SavedScreen(graph, navigator) }
             entry<SavedTopicKey> { key -> com.pixelgram.android.feature.profile.SavedTopicScreen(graph, navigator, key.topicId) }
             entry<ChatLockKey> { key -> com.pixelgram.android.feature.security.ChatLockScreen(navigator, key.chatId) }
+            entry<PlayerSettingsKey> { com.pixelgram.android.feature.player.PlayerSettingsScreen(navigator) }
             entry<PixelSettingsKey> { key -> PixelSettingsScreen(graph, key.page, navigator) }
             entry<SessionsKey> { SessionsScreen(graph, navigator) }
             entry<UsernameKey> { com.pixelgram.android.feature.settings.UsernameScreen(graph, navigator) }
@@ -198,6 +201,12 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     com.pixelgram.android.feature.chat.DocumentViewerHost()
     com.pixelgram.android.feature.premium.PaymentHost()
     com.pixelgram.android.feature.premium.EmojiStatusHost { navigator.open(PremiumKey) }
+    androidx.compose.runtime.LaunchedEffect(PendingNav.playerSettings) {
+        if (PendingNav.playerSettings) {
+            PendingNav.playerSettings = false
+            navigator.open(PlayerSettingsKey)
+        }
+    }
     val linkContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(PendingNav.link) {
         PendingNav.link?.let { link ->

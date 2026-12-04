@@ -242,7 +242,7 @@ private fun Slot(color: Color, onClick: () -> Unit, content: @Composable () -> U
 }
 
 @Composable
-private fun ProgressRing(progress: Float, playing: Boolean, color: Color) {
+internal fun ProgressRing(progress: Float, playing: Boolean, color: Color, box: androidx.compose.ui.unit.Dp = RingBox) {
     val wave = remember { Animatable(if (playing) 1f else 0f) }
     LaunchedEffect(playing) { wave.animateTo(if (playing) 1f else 0f, spring(dampingRatio = 1f, stiffness = 200f)) }
     var phase by remember { mutableFloatStateOf(0f) }
@@ -256,8 +256,8 @@ private fun ProgressRing(progress: Float, playing: Boolean, color: Color) {
         }
     }
     val shown by animateFloatAsState(progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(300), label = "ring")
-    Canvas(Modifier.size(RingBox)) {
-        val radius = RingRadius.toPx()
+    Canvas(Modifier.size(box)) {
+        val radius = (box / 2f - 2.dp).toPx()
         val stroke = RingStroke.toPx()
         val center = Offset(size.width / 2f, size.height / 2f)
         val circumference = radius * 2f * PI.toFloat()

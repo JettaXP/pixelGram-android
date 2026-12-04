@@ -196,6 +196,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1122,7 +1123,9 @@ internal fun MessageBubble(
         MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "highlight",
     )
-    val onContainer = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val onContainer = if (message.outgoing) {
+        if (baseContainer.luminance() > 0.5f) Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
+    } else MaterialTheme.colorScheme.onSurface
     val selectionTint by androidx.compose.animation.animateColorAsState(
         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
         MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -1462,16 +1465,11 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
             if (current && state.duration > 0) {
-                val wave by androidx.compose.animation.core.animateFloatAsState(
-                    if (playing) 1f else 0f,
-                    androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 200f),
-                    label = "audio-wave",
-                )
-                androidx.compose.material3.CircularWavyProgressIndicator(
-                    progress = { (state.position.toFloat() / state.duration).coerceIn(0f, 1f) },
-                    modifier = Modifier.size(48.dp),
-                    color = if (outgoing) scheme.onPrimaryContainer else scheme.primary,
-                    amplitude = { wave },
+                com.pixelgram.android.ui.components.ProgressRing(
+                    (state.position.toFloat() / state.duration).coerceIn(0f, 1f),
+                    playing,
+                    if (outgoing) scheme.onPrimaryContainer else scheme.primary,
+                    48.dp,
                 )
             }
             androidx.compose.material3.FilledIconButton(
