@@ -1151,6 +1151,7 @@
     <string name="chat_lock_configure">Налаштувати пароль</string>
     <string name="chat_lock_biometric">Розблокування лише за відбитком</string>
     <string name="chat_lock_biometric_sub">Системний сканер відкривається поверх чату, не перекриваючи екран</string>
+    <string name="chat_unlock_title">Розблокувати %1$s</string>
     <string name="chat_lock_preview">Показувати прев’ю останнього повідомлення</string>
     <string name="chat_lock_locked">Чат заблоковано</string>
     <string name="chat_lock_unlock">Розблокувати чат</string>

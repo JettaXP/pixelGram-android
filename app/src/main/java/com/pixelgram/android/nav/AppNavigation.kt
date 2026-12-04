@@ -59,6 +59,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object ContactsKey : NavKey
 @Serializable data object QuickReactionKey : NavKey
 @Serializable data class SavedTopicKey(val topicId: Long) : NavKey
+@Serializable data class ChatLockKey(val chatId: Long) : NavKey
 
 object PendingNav {
     var chat by androidx.compose.runtime.mutableStateOf<Long?>(null)
@@ -166,6 +167,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
             entry<QuickReactionKey> { com.pixelgram.android.feature.settings.QuickReactionScreen(graph, navigator) }
             entry<SavedKey> { com.pixelgram.android.feature.profile.SavedScreen(graph, navigator) }
             entry<SavedTopicKey> { key -> com.pixelgram.android.feature.profile.SavedTopicScreen(graph, navigator, key.topicId) }
+            entry<ChatLockKey> { key -> com.pixelgram.android.feature.security.ChatLockScreen(navigator, key.chatId) }
             entry<PixelSettingsKey> { key -> PixelSettingsScreen(graph, key.page, navigator) }
             entry<SessionsKey> { SessionsScreen(graph, navigator) }
             entry<UsernameKey> { com.pixelgram.android.feature.settings.UsernameScreen(graph, navigator) }

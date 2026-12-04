@@ -130,7 +130,6 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val chat = remember(chatId, snapshot) { if (chatId != 0L) graph.store.chat(chatId) else null }
     var full by remember { mutableStateOf<TdApi.UserFullInfo?>(null) }
     var showQr by remember { mutableStateOf(false) }
-    var lockSheet by remember { mutableStateOf<Long?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var ratingOpen by remember { mutableStateOf(false) }
     var groupQr by remember { mutableStateOf<String?>(null) }
@@ -292,7 +291,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         Box {
                             var more by remember { mutableStateOf(false) }
                             IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) }
-                            ProfileMoreMenu(graph, navigator, userId, username, full, more, onDismiss = { more = false }, onQr = { showQr = true })
+                            ProfileMoreMenu(graph, navigator, userId, username, full, more, onDismiss = { more = false }, onQr = { showQr = true }, chatId = chatId)
                         }
                     }
                 },
@@ -315,9 +314,6 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     ProfileAction(Icons.Rounded.Videocam, stringResource(R.string.profile_video)) { android.widget.Toast.makeText(context, soon, android.widget.Toast.LENGTH_SHORT).show() }
                     val privateChat = graph.store.chat(userId)
                     MuteAction(graph, userId, (privateChat?.notificationSettings?.muteFor ?: 0) > 0)
-                    privateChat?.id?.let { chatIdValue ->
-                        ProfileAction(Icons.Rounded.Lock, stringResource(R.string.chat_lock)) { lockSheet = chatIdValue }
-                    }
                 }
             }
             if (group != null && chat != null) {
@@ -346,9 +342,19 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareLink)
                         shareContext.startActivity(android.content.Intent.createChooser(send, null))
                     }
-                    ProfileAction(Icons.Rounded.Lock, stringResource(R.string.chat_lock)) { lockSheet = chatId }
                     if (com.pixelgram.android.feature.admin.canManage(supergroup?.status)) ProfileAction(Icons.Rounded.Settings, stringResource(R.string.admin_manage)) { navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId)) }
                     else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) { confirmLeave = true }
+                    var groupMore by remember { mutableStateOf(false) }
+                    Box {
+                        ProfileAction(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) { groupMore = true }
+                        androidx.compose.material3.DropdownMenu(expanded = groupMore, onDismissRequest = { groupMore = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_lock)) },
+                                leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                                onClick = { groupMore = false; navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) },
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 val context = LocalContext.current
@@ -514,9 +520,6 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     MediaSelectionBar(graph, navigator)
     collectible?.let { name -> UsernameSheet(graph, name, if (userId != 0L) userId else chatId) { collectible = null } }
     if (showQr && username != null) ProfileQrSheet(username) { showQr = false }
-    lockSheet?.let { lockedChat ->
-        com.pixelgram.android.feature.security.ChatLockSheet(lockedChat) { lockSheet = null }
-    }
     if (confirmLeave) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmLeave = false },
@@ -712,7 +715,7 @@ internal fun playlistName(user: com.pixelgram.android.td.UserInfo?): String {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long, username: String?, full: TdApi.UserFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onQr: () -> Unit) {
+private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long, username: String?, full: TdApi.UserFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onQr: () -> Unit, chatId: Long = 0L) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val photo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -768,6 +771,11 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
             leadingIcon = { Icon(Icons.Rounded.Folder, null) },
             trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
             onClick = { onDismiss(); folders = true },
+        )
+        if (chatId != 0L) androidx.compose.material3.DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_lock)) },
+            leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+            onClick = { onDismiss(); navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) },
         )
         if (username != null) androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.profile_share)) }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null) }, onClick = { onDismiss(); onQr() })
         androidx.compose.material3.DropdownMenuItem(

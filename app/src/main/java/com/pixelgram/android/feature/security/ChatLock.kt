@@ -15,11 +15,18 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -114,22 +121,34 @@ object ChatLock {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatLockSheet(chatId: Long, onDismiss: () -> Unit) {
+fun ChatLockScreen(navigator: com.pixelgram.android.nav.Navigator, chatId: Long) {
+    val collapse = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            androidx.compose.material3.MediumFlexibleTopAppBar(
+                scrollBehavior = collapse,
+                title = { Text(stringResource(R.string.chat_lock)) },
+                navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            ChatLockContent(chatId)
+        }
+    }
+}
+
+@Composable
+private fun ChatLockContent(chatId: Long) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var enabled by remember { mutableStateOf(ChatLock.enabled(context, chatId)) }
     var sameAsApp by remember { mutableStateOf(ChatLock.sameAsApp(context, chatId)) }
     var preview by remember { mutableStateOf(ChatLock.preview(context, chatId)) }
     var biometricOnly by remember { mutableStateOf(ChatLock.biometricOnly(context, chatId)) }
     var settingPin by remember { mutableStateOf(false) }
     val appHasPasscode = remember { PasscodeLock.enabled(context) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Text(
-            stringResource(R.string.chat_lock),
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             val rows = ArrayList<@Composable () -> Unit>()
             rows += {
                 SettingsSwitch(stringResource(R.string.chat_lock), enabled, { value ->
@@ -192,7 +211,6 @@ fun ChatLockSheet(chatId: Long, onDismiss: () -> Unit) {
         if (settingPin) {
             ChatPinSetup(chatId, onDone = { settingPin = false })
         }
-    }
 }
 
 @Composable
@@ -249,10 +267,12 @@ fun ChatUnlockSheet(chatId: Long, onUnlocked: () -> Unit, onDismiss: () -> Unit)
     var error by remember { mutableStateOf(false) }
     val useApp = PasscodeLock.enabled(context) && ChatLock.sameAsApp(context, chatId)
     val configured = useApp || ChatLock.hasOwnPin(context, chatId)
+    val chatName = com.pixelgram.android.LocalGraph.current.store.chat(chatId)?.title
+    val unlockTitle = chatName?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_unlock_title, it) } ?: stringResource(R.string.passcode_unlock_title)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         if (configured) {
             PinPad(
-                stringResource(R.string.passcode_unlock_title),
+                unlockTitle,
                 if (error) stringResource(R.string.passcode_wrong) else null,
                 error,
                 entered.length,
