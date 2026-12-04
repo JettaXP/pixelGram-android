@@ -108,8 +108,9 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                             ) { Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     },
-                    supportingContent = if (topic.lastMessage == null) null else @Composable {
-                        val last = topic.lastMessage
+                    supportingContent = topic.lastMessage?.let { msg ->
+                        @Composable {
+                            val last = msg
                         val senderUser = (last?.senderId as? TdApi.MessageSenderUser)?.userId
                         val senderChat = (last?.senderId as? TdApi.MessageSenderChat)?.chatId
                         val user = senderUser?.let { snapshot.users[it] }
@@ -137,6 +138,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                                 Text(":", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(label.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         }
                     },
                     trailingContent = {

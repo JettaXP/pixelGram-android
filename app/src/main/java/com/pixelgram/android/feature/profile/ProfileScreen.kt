@@ -131,6 +131,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     var full by remember { mutableStateOf<TdApi.UserFullInfo?>(null) }
     var showQr by remember { mutableStateOf(false) }
     var lockSheet by remember { mutableStateOf<Long?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
     var ratingOpen by remember { mutableStateOf(false) }
     var groupQr by remember { mutableStateOf<String?>(null) }
     var collectible by remember { mutableStateOf<String?>(null) }
@@ -347,12 +348,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     }
                     ProfileAction(Icons.Rounded.Lock, stringResource(R.string.chat_lock)) { lockSheet = chatId }
                     if (com.pixelgram.android.feature.admin.canManage(supergroup?.status)) ProfileAction(Icons.Rounded.Settings, stringResource(R.string.admin_manage)) { navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId)) }
-                    else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) {
-                        scope.launch {
-                            runCatching { graph.td.send(TdApi.LeaveChat(chatId)) }
-                            navigator.back()
-                        }
-                    }
+                    else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) { confirmLeave = true }
                 }
                 Spacer(Modifier.height(8.dp))
                 val context = LocalContext.current
@@ -515,6 +511,24 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     if (showQr && username != null) ProfileQrSheet(username) { showQr = false }
     lockSheet?.let { lockedChat ->
         com.pixelgram.android.feature.security.ChatLockSheet(lockedChat) { lockSheet = null }
+    }
+    if (confirmLeave) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, null) },
+            title = { Text(stringResource(R.string.chat_leave_title)) },
+            text = { Text(chat?.title.orEmpty()) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmLeave = false
+                    scope.launch {
+                        runCatching { graph.td.send(TdApi.LeaveChat(chatId)) }
+                        navigator.back()
+                    }
+                }) { Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
     groupQr?.let { name -> ProfileQrSheet(name) { groupQr = null } }
 }

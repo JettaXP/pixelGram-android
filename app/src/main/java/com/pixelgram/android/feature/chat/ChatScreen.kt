@@ -1850,9 +1850,22 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(page) {
-                            detectTransformGestures { _, move, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 5f)
-                                pan = if (scale > 1f) pan + move else androidx.compose.ui.geometry.Offset.Zero
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.none { it.pressed }) break
+                                    val multi = event.changes.size > 1
+                                    if (multi || scale > 1f) {
+                                        val zoomChange = androidx.compose.foundation.gestures.calculateZoom(event)
+                                        val panChange = androidx.compose.foundation.gestures.calculatePan(event)
+                                        if (zoomChange != 1f || panChange != androidx.compose.ui.geometry.Offset.Zero) {
+                                            scale = (scale * zoomChange).coerceIn(1f, 5f)
+                                            pan = if (scale > 1f) pan + panChange else androidx.compose.ui.geometry.Offset.Zero
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
                             }
                         }
                         .graphicsLayer {
@@ -1867,12 +1880,17 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                 Icon(Icons.Rounded.Close, stringResource(R.string.action_close), tint = Color.White)
             }
             if (photos.size > 1) {
-                Text(
-                    "${pager.currentPage + 1} / ${photos.size}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 20.dp),
-                )
+                ) {
+                    com.pixelgram.android.ui.components.AnimatedCounter(pager.currentPage + 1, MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text(
+                        " / ${photos.size}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
             }
         }
     }
