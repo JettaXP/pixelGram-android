@@ -192,9 +192,18 @@ fun ChatsTab(
     var fabMenu by remember { mutableStateOf(false) }
     var scrollTop by remember { mutableStateOf(0) }
     var newChat by remember { mutableStateOf<Boolean?>(null) }
+    var unlockChat by remember { mutableStateOf<Long?>(null) }
+    val unlockContext = androidx.compose.ui.platform.LocalContext.current
     BackHandler(enabled = fabMenu) { fabMenu = false }
     LaunchedEffect(tracker.hidden) { if (tracker.hidden) fabMenu = false }
     if (newMessage) NewMessageSheet(graph, navigator) { newMessage = false }
+    unlockChat?.let { lockedId ->
+        com.pixelgram.android.feature.security.ChatUnlockSheet(
+            lockedId,
+            onUnlocked = { unlockChat = null; navigator.open(ChatKey(lockedId)) },
+            onDismiss = { unlockChat = null },
+        )
+    }
     newChat?.let { channel -> NewChatDialog(graph, navigator, channel) { newChat = null } }
     Scaffold(
         floatingActionButton = {
@@ -579,7 +588,18 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
                     onClick = {
                         if (selecting) {
                             if (row.id in selection) selection.remove(row.id) else selection.add(row.id)
-                        } else navigator.open(if (row.forum) com.pixelgram.android.nav.ForumKey(row.id) else ChatKey(row.id))
+                        } else {
+                            val locked = com.pixelgram.android.feature.security.ChatLock.isLocked(unlockContext, row.id)
+                            when {
+                                !locked -> navigator.open(if (row.forum) com.pixelgram.android.nav.ForumKey(row.id) else ChatKey(row.id))
+                                com.pixelgram.android.feature.security.ChatLock.biometricOnly(unlockContext, row.id) ->
+                                    com.pixelgram.android.feature.security.showBiometric(unlockContext) {
+                                        com.pixelgram.android.feature.security.ChatLock.unlock(row.id)
+                                        navigator.open(ChatKey(row.id))
+                                    }
+                                else -> unlockChat = row.id
+                            }
+                        }
                     },
                     onNeedPhoto = { graph.store.requestFileAsync(row.photoFileId) },
                     onLongClick = {
@@ -772,7 +792,12 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
             }
         },
         supportingContent = {
-            androidx.compose.animation.Crossfade(row.typing, label = "typing") { typing ->
+            val rowContext = androidx.compose.ui.platform.LocalContext.current
+            val hidden = com.pixelgram.android.feature.security.ChatLock.isLocked(rowContext, row.id) &&
+                !com.pixelgram.android.feature.security.ChatLock.preview(rowContext, row.id)
+            if (hidden) {
+                Text(stringResource(R.string.chat_lock_locked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else androidx.compose.animation.Crossfade(row.typing, label = "typing") { typing ->
                 if (typing) TypingLine() else PreviewText(row, Modifier.fillMaxWidth().then(with(com.pixelgram.android.feature.chat.FadeEnd) { Modifier.fade() }))
             }
         },

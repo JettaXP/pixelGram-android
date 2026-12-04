@@ -1101,6 +1101,14 @@
     <string name="passcode_enable">Passcode lock</string>
     <string name="passcode_change">Change passcode</string>
     <string name="passcode_lock_now">Lock now</string>
+    <string name="chat_lock">Lock chat</string>
+    <string name="chat_lock_same">Use the app password</string>
+    <string name="chat_lock_configure">Configure password</string>
+    <string name="chat_lock_biometric">Unlock with fingerprint only</string>
+    <string name="chat_lock_biometric_sub">The system scanner opens over the chat, without covering the screen</string>
+    <string name="chat_lock_preview">Show last message preview</string>
+    <string name="chat_lock_locked">Chat is locked</string>
+    <string name="chat_lock_unlock">Unlock chat</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_on">On</string>
     <string name="privacy_off">Off</string>

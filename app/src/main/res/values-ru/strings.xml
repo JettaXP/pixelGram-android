@@ -1140,6 +1140,14 @@
     <string name="passcode_enable">Код-пароль</string>
     <string name="passcode_change">Сменить код-пароль</string>
     <string name="passcode_lock_now">Заблокировать</string>
+    <string name="chat_lock">Заблокировать чат</string>
+    <string name="chat_lock_same">Как пароль приложения</string>
+    <string name="chat_lock_configure">Настроить пароль</string>
+    <string name="chat_lock_biometric">Разблокировка только по отпечатку</string>
+    <string name="chat_lock_biometric_sub">Системный сканер открывается поверх чата, не перекрывая экран</string>
+    <string name="chat_lock_preview">Показывать превью последнего сообщения</string>
+    <string name="chat_lock_locked">Чат заблокирован</string>
+    <string name="chat_lock_unlock">Разблокировать чат</string>
     <string name="privacy_title">Конфиденциальность</string>
     <string name="privacy_on">Вкл.</string>
     <string name="privacy_off">Выкл.</string>

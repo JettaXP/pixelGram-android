@@ -26,6 +26,10 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -49,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,7 +91,7 @@ object NowPlayingPrefs {
 }
 
 @Composable
-private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, position: SegmentPosition, max: Int, counter: Boolean = false) {
+private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, position: SegmentPosition, max: Int, icon: ImageVector? = null, tone: Color = Color(0xFF2F95F2), counter: Boolean = false) {
     val (index, count) = when (position) {
         SegmentPosition.Single -> 0 to 1
         SegmentPosition.Top -> 0 to 2
@@ -97,6 +102,13 @@ private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, po
         onClick = {},
         shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count),
         colors = com.pixelgram.android.ui.components.segmentedColors(),
+        leadingContent = icon?.let { ic ->
+            {
+                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tone.copy(alpha = 0.15f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Icon(ic, null, Modifier.size(20.dp), tint = tone)
+                }
+            }
+        },
         trailingContent = if (counter) ({ Text((max - value.length).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant) }) else null,
     ) {
         Box {
@@ -194,12 +206,12 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
 
     Header(stringResource(R.string.account_your_name))
     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-        FieldRow(first, { first = it }, stringResource(R.string.account_first_name), SegmentPosition.Top, 64)
-        FieldRow(last, { last = it }, stringResource(R.string.account_last_name), SegmentPosition.Bottom, 64)
+        FieldRow(first, { first = it }, stringResource(R.string.account_first_name), SegmentPosition.Top, 64, icon = Icons.Rounded.Person, tone = Color(0xFF2F95F2))
+        FieldRow(last, { last = it }, stringResource(R.string.account_last_name), SegmentPosition.Bottom, 64, icon = Icons.Rounded.Badge, tone = Color(0xFFAF52DE))
     }
     Spacer(Modifier.height(12.dp))
     Column(Modifier.padding(horizontal = 12.dp)) {
-        FieldRow(bio, { bio = it }, stringResource(R.string.profile_bio), SegmentPosition.Single, maxBio, counter = true)
+        FieldRow(bio, { bio = it }, stringResource(R.string.profile_bio), SegmentPosition.Single, maxBio, icon = Icons.Rounded.Notes, tone = Color(0xFFFF9F0A), counter = true)
     }
     Note(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.account_bio_note)))
 

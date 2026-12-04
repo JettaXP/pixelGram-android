@@ -404,7 +404,11 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
             val current = me ?: return@LaunchedEffect
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.pixelgram.android.account.Accounts.remember(context, current.name, current.phone, current.id, myPhoto) }
         }
-        androidx.compose.animation.AnimatedVisibility(accountsOpen) {
+        androidx.compose.animation.AnimatedVisibility(
+            accountsOpen,
+            enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
             val active = com.pixelgram.android.account.Accounts.active(context)
             val others = remember(accountsOpen) { com.pixelgram.android.account.Accounts.all(context).filter { it.id != active && it.userId != 0L } }
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {

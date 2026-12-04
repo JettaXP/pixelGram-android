@@ -130,6 +130,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val chat = remember(chatId, snapshot) { if (chatId != 0L) graph.store.chat(chatId) else null }
     var full by remember { mutableStateOf<TdApi.UserFullInfo?>(null) }
     var showQr by remember { mutableStateOf(false) }
+    var lockSheet by remember { mutableStateOf<Long?>(null) }
     var ratingOpen by remember { mutableStateOf(false) }
     var groupQr by remember { mutableStateOf<String?>(null) }
     var collectible by remember { mutableStateOf<String?>(null) }
@@ -313,6 +314,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     ProfileAction(Icons.Rounded.Videocam, stringResource(R.string.profile_video)) { android.widget.Toast.makeText(context, soon, android.widget.Toast.LENGTH_SHORT).show() }
                     val privateChat = graph.store.chat(userId)
                     MuteAction(graph, userId, (privateChat?.notificationSettings?.muteFor ?: 0) > 0)
+                    privateChat?.id?.let { chatIdValue ->
+                        ProfileAction(Icons.Rounded.Lock, stringResource(R.string.chat_lock)) { lockSheet = chatIdValue }
+                    }
                 }
             }
             if (group != null && chat != null) {
@@ -342,6 +346,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         shareContext.startActivity(android.content.Intent.createChooser(send, null))
                     }
                     if (com.pixelgram.android.feature.admin.canManage(supergroup?.status)) ProfileAction(Icons.Rounded.Settings, stringResource(R.string.admin_manage)) { navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId)) }
+                    ProfileAction(Icons.Rounded.Lock, stringResource(R.string.chat_lock)) { lockSheet = chatId }
                     else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) {
                         scope.launch {
                             runCatching { graph.td.send(TdApi.LeaveChat(chatId)) }
@@ -508,6 +513,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     MediaSelectionBar(graph, navigator)
     collectible?.let { name -> UsernameSheet(graph, name, if (userId != 0L) userId else chatId) { collectible = null } }
     if (showQr && username != null) ProfileQrSheet(username) { showQr = false }
+    lockSheet?.let { lockedChat ->
+        com.pixelgram.android.feature.security.ChatLockSheet(lockedChat) { lockSheet = null }
+    }
     groupQr?.let { name -> ProfileQrSheet(name) { groupQr = null } }
 }
 
