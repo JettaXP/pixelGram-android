@@ -346,7 +346,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) { confirmLeave = true }
                     var groupMore by remember { mutableStateOf(false) }
                     Box {
-                        ProfileAction(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) { groupMore = true }
+                        with(this@Row) { ProfileAction(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) { groupMore = true } }
                         androidx.compose.material3.DropdownMenu(expanded = groupMore, onDismissRequest = { groupMore = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_lock)) },
