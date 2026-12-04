@@ -134,6 +134,8 @@
     <string name="tab_profile">Профиль</string>
     <string name="pixel_dynamic_icon">Динамическая иконка</string>
     <string name="pixel_dynamic_icon_sub">Иконка приложения в цветах обоев</string>
+    <string name="pixel_snow">Снег</string>
+    <string name="pixel_snow_sub">Падающий снег поверх всего приложения</string>
     <string name="auth_password_enter">Введите пароль</string>
     <string name="auth_phone_number">Номер телефона</string>
     <string name="auth_country_hint">Введите код страны</string>

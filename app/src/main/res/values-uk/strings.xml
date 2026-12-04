@@ -134,6 +134,8 @@
     <string name="tab_profile">Профіль</string>
     <string name="pixel_dynamic_icon">Динамічна іконка застосунку</string>
     <string name="pixel_dynamic_icon_sub">Іконка в лаунчері підлаштовується під кольори шпалер</string>
+    <string name="pixel_snow">Сніг</string>
+    <string name="pixel_snow_sub">Падаючий сніг поверх усього застосунку</string>
     <string name="auth_password_enter">Введіть пароль</string>
     <string name="auth_phone_number">Номер телефону</string>
     <string name="auth_country_hint">Введіть код країни</string>

@@ -185,6 +185,8 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         },
     )
     }
+    val snowSettings by graph.appearance.state.collectAsState()
+    com.pixelgram.android.ui.components.Snowfall(snowSettings.snow, androidx.compose.ui.Modifier.fillMaxSize())
     com.pixelgram.android.feature.player.FullPlayerOverlay(graph)
     com.pixelgram.android.feature.stories.StoryOverlays(graph)
     com.pixelgram.android.feature.chat.GiftSheetHost()

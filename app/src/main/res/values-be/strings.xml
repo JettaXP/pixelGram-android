@@ -134,6 +134,8 @@
     <string name="tab_profile">Профіль</string>
     <string name="pixel_dynamic_icon">Дынамічная іконка дадатку</string>
     <string name="pixel_dynamic_icon_sub">Іконка ў лаўнчары падладжваецца пад колеры шпалер</string>
+    <string name="pixel_snow">Снег</string>
+    <string name="pixel_snow_sub">Падаючы снег па-над усім дадаткам</string>
     <string name="auth_password_enter">Увядзіце пароль</string>
     <string name="auth_phone_number">Нумар тэлефона</string>
     <string name="auth_country_hint">Увядзіце код краіны</string>

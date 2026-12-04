@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Refresh
@@ -376,10 +377,18 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             stringResource(R.string.pixel_dynamic_icon),
             settings.dynamicIcon,
             { value -> update { it.copy(dynamicIcon = value) } },
-            SegmentPosition.Bottom,
+            SegmentPosition.Middle,
             stringResource(R.string.pixel_dynamic_icon_sub),
             Icons.Rounded.Palette,
             enabled = android.os.Build.VERSION.SDK_INT >= 31,
+        )
+        SettingsSwitch(
+            stringResource(R.string.pixel_snow),
+            settings.snow,
+            { value -> update { it.copy(snow = value) } },
+            SegmentPosition.Bottom,
+            stringResource(R.string.pixel_snow_sub),
+            Icons.Rounded.AcUnit,
         )
     }
     SettingsGroup(stringResource(R.string.pixel_nav_bar)) {

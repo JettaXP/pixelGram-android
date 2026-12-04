@@ -135,6 +135,8 @@
     <string name="tab_profile">Profile</string>
     <string name="pixel_dynamic_icon">Dynamic app icon</string>
     <string name="pixel_dynamic_icon_sub">Launcher icon follows your wallpaper colors</string>
+    <string name="pixel_snow">Snow</string>
+    <string name="pixel_snow_sub">Falling snow over the whole app</string>
     <string name="auth_password_enter">Enter password</string>
     <string name="auth_phone_number">Phone number</string>
     <string name="auth_country_hint">Enter your country code</string>
