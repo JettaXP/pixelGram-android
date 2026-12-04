@@ -223,6 +223,17 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         load(queue.indexOf(first).coerceAtLeast(0), 1)
     }
 
+    fun queue(audios: List<TdApi.Audio>, source: String? = null) {
+        if (audios.isEmpty()) return
+        val current = stateFlow.value.track
+        if (current == null || audios.none { it.audio.id == current.fileId }) return play(audios, 0, source)
+        original = audios
+        queue = audios
+        index = audios.indexOfFirst { it.audio.id == current.fileId }.coerceAtLeast(0)
+        stateFlow.update { it.copy(source = source) }
+        publishQueue()
+    }
+
     fun playAt(position: Int) {
         if (position in queue.indices && position != index) load(position, if (position > index) 1 else -1)
     }

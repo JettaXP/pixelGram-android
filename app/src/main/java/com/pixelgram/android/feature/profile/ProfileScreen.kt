@@ -436,19 +436,24 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             if (scrobbled == null) full?.firstProfileAudio?.let { audio ->
                 Spacer(Modifier.height(16.dp))
                 val playlist = stringResource(R.string.player_playlist_of, playlistName(user))
-                ProfileMusicCard(audio) {
+                ProfileMusicCard(audio, onOpen = {
                     com.pixelgram.android.feature.player.FullPlayer.view = com.pixelgram.android.feature.player.PlayerView.Queue
-                    val current = graph.music.state.value
-                    if (current.source == playlist && current.track != null) {
-                        com.pixelgram.android.feature.player.FullPlayer.open = true
-                    } else {
-                        scope.launch {
+                    scope.launch {
+                        val st = graph.music.state.value
+                        if (st.source == playlist && st.track != null) {
+                            com.pixelgram.android.feature.player.FullPlayer.open = true
+                        } else {
                             val all = runCatching { graph.td.send(TdApi.GetUserProfileAudios(userId, 0, 100)).audios.toList() }.getOrNull()
-                            graph.music.play(all?.takeIf { it.isNotEmpty() } ?: listOf(audio), 0, playlist)
+                            graph.music.queue(all?.takeIf { it.isNotEmpty() } ?: listOf(audio), playlist)
                             com.pixelgram.android.feature.player.FullPlayer.open = true
                         }
                     }
-                }
+                }, onPlay = {
+                    scope.launch {
+                        val all = runCatching { graph.td.send(TdApi.GetUserProfileAudios(userId, 0, 100)).audios.toList() }.getOrNull()
+                        graph.music.play(all?.takeIf { it.isNotEmpty() } ?: listOf(audio), 0, playlist)
+                    }
+                })
             }
             val phone = user?.phone.orEmpty()
             val showDetails = appearance.phoneDetails && !self && phone.isNotBlank()
@@ -614,7 +619,7 @@ private fun RowScope.MuteAction(graph: AppGraph, chatId: Long, initiallyMuted: B
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProfileMusicCard(audio: TdApi.Audio, onClick: () -> Unit) {
+private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () -> Unit) {
     val graph = com.pixelgram.android.LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     val covers by graph.covers.found.collectAsState()
@@ -637,7 +642,7 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onClick: () -> Unit) {
     val current = music.track?.fileId == audio.audio.id
     val playing = current && music.playing
     androidx.compose.material3.Surface(
-        onClick = onClick,
+        onClick = onOpen,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = container,
         contentColor = content,
@@ -667,20 +672,29 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onClick: () -> Unit) {
                     }
                     androidx.compose.material3.FilledIconButton(
                         onClick = {
-                            if (current) graph.music.toggle() else onClick()
+                            if (current) graph.music.toggle() else onPlay()
                         },
                         shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
                         colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = content, contentColor = container),
                         modifier = Modifier.size(52.dp),
                     ) { com.pixelgram.android.feature.player.PlayPauseMorph(playing, 26.dp) }
                 }
-                if (current && music.duration > 0) {
+                val wave by androidx.compose.animation.core.animateFloatAsState(
+                    if (playing) 1f else 0f,
+                    androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 160f),
+                    label = "profile-wave",
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    current && music.duration > 0,
+                    enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
+                ) {
                     androidx.compose.material3.LinearWavyProgressIndicator(
                         progress = { (music.position.toFloat() / music.duration).coerceIn(0f, 1f) },
                         color = content,
                         trackColor = content.copy(alpha = 0.2f),
-                        amplitude = { if (playing) 1f else 0f },
-                        waveSpeed = if (playing) androidx.compose.material3.WavyProgressIndicatorDefaults.LinearDeterminateWavelength else 0.dp,
+                        amplitude = { wave },
+                        waveSpeed = androidx.compose.material3.WavyProgressIndicatorDefaults.LinearDeterminateWavelength,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1007,7 +1021,7 @@ private fun PersonalChannelCard(graph: AppGraph, chatId: Long, onClick: () -> Un
     val last = c.lastMessage
     val preview = last?.let { com.pixelgram.android.td.contentPreview(it.content).second }.orEmpty()
     androidx.compose.material3.Surface(
-        onClick = onClick,
+        onClick = onOpen,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

@@ -282,6 +282,12 @@
     <string name="player_save_music">Save to Music</string>
     <string name="player_saved_music">Saved to Music/pixelGram</string>
     <string name="player_details">Details</string>
+    <string name="player_settings">Player settings</string>
+    <string name="player_lyrics_api">Alternative lyrics API</string>
+    <string name="player_lyrics_api_sub">Fetch lyrics from another source — coming soon</string>
+    <string name="player_lyrics_api_soon">Coming soon</string>
+    <string name="player_cover_colors">Colors from the cover</string>
+    <string name="player_cover_colors_sub">Tint the player with the track artwork palette</string>
     <string name="player_format">Format</string>
     <string name="player_bitrate">Bitrate</string>
     <string name="player_sample_rate">Sample rate</string>

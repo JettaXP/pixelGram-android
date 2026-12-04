@@ -281,6 +281,12 @@
     <string name="player_save_music">Захаваць у Музыку</string>
     <string name="player_saved_music">Захавана ў Музыка/pixelGram</string>
     <string name="player_details">Падрабязнасці</string>
+    <string name="player_settings">Наладкі плэера</string>
+    <string name="player_lyrics_api">Альтэрнатыўны API тэкстаў</string>
+    <string name="player_lyrics_api_sub">Браць тэксты песень з іншай крыніцы — хутка</string>
+    <string name="player_lyrics_api_soon">Хутка</string>
+    <string name="player_cover_colors">Колеры з вокладкі</string>
+    <string name="player_cover_colors_sub">Фарбаваць плэер палітрай вокладкі трэка</string>
     <string name="player_format">Фармат</string>
     <string name="player_bitrate">Бітрэйт</string>
     <string name="player_sample_rate">Частата дыскрэтызацыі</string>

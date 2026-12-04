@@ -60,6 +60,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Check
@@ -226,7 +229,8 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
         value = coverPath?.let { withContext(Dispatchers.IO) { runCatching { coverPalette(it) }.getOrNull() } }
     }
     val dark = base.surface.luminance() < 0.5f
-    val seed = palette?.getOrNull(3) ?: palette?.getOrNull(1)
+    val appearance by graph.appearance.state.collectAsState()
+    val seed = if (appearance.playerCoverColors) (palette?.getOrNull(3) ?: palette?.getOrNull(1)) else null
     val themed = remember(seed, dark) { seed?.let { schemeFromSeed(it.toArgb(), dark) } } ?: base
     MaterialTheme(colorScheme = animatedScheme(themed)) {
         val colors = MaterialTheme.colorScheme
@@ -691,6 +695,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
     var details by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var playerSettings by remember { mutableStateOf(false) }
     val castState by graph.music.cast.state.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -743,6 +748,12 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
                         details = true
                     }
                 }
+                PlayerMenuGroup(1) { segment ->
+                    MenuRow(Icons.Rounded.Tune, stringResource(R.string.player_settings), segment(0)) {
+                        open = false
+                        playerSettings = true
+                    }
+                }
             }
         }
     }
@@ -768,6 +779,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
         )
     }
     if (details) TrackDetails(audio, path, name, state.sampleRate) { details = false }
+    if (playerSettings) PlayerSettingsSheet { playerSettings = false }
     if (saving) {
         SaveToSheet(
             canMusic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
@@ -839,6 +851,39 @@ private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label
         Spacer(Modifier.width(14.dp))
         Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerSettingsSheet(onDismiss: () -> Unit) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    val appearance by graph.appearance.state.collectAsState()
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Text(
+            stringResource(R.string.player_settings),
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+            com.pixelgram.android.ui.components.SettingsItem(
+                title = stringResource(R.string.player_lyrics_api),
+                subtitle = stringResource(R.string.player_lyrics_api_sub),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, 2),
+                icon = Icons.Rounded.Lyrics,
+                enabled = false,
+                pill = true,
+            )
+            com.pixelgram.android.ui.components.SettingsSwitch(
+                stringResource(R.string.player_cover_colors),
+                appearance.playerCoverColors,
+                { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
+                com.pixelgram.android.ui.components.segmentPosition(1, 2),
+                stringResource(R.string.player_cover_colors_sub),
+                icon = Icons.Rounded.Palette,
+            )
+        }
     }
 }
 

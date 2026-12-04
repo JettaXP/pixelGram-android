@@ -300,9 +300,22 @@ class NotificationActions : BroadcastReceiver() {
 }
 
 class KeepAliveService : android.app.Service() {
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?) = null
 
+    override fun onDestroy() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        wakeLock = null
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (wakeLock == null) {
+            wakeLock = runCatching {
+                (getSystemService(POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "pixelgram:keepalive").apply { setReferenceCounted(false); acquire(12 * 60 * 60 * 1000L) }
+            }.getOrNull()
+        }
         Notifier.createChannels(this)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, Notifier.ChannelService)

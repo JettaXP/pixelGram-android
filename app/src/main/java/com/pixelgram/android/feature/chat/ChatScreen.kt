@@ -1225,7 +1225,7 @@ internal fun MessageBubble(
                 }
             }
             if (selecting && message.outgoing) Spacer(Modifier.weight(1f))
-            if (senderAvatar != null) {
+            if (senderAvatar != null && !message.outgoing) {
                 Box(Modifier.size(34.dp)) { senderAvatar() }
                 Spacer(Modifier.width(6.dp))
             }
@@ -1437,6 +1437,10 @@ internal fun MessageBubble(
                     }
                 }
             }
+            }
+            if (senderAvatar != null && message.outgoing) {
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(34.dp)) { senderAvatar() }
             }
         }
         if (selecting) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { latestTap(rowBounds) })
@@ -1749,7 +1753,7 @@ private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFi
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(inset)
+                                .padding(inset.coerceAtLeast(0.dp))
                                 .clip(
                                     RoundedCornerShape(
                                         topStart = if (top && left) big else small,

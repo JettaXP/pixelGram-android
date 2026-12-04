@@ -134,11 +134,11 @@ fun MessageShotDialog(messages: List<UiMessage>, group: Boolean, onSend: (String
                             val joinsAbove = prev?.senderId == message.senderId
                             val joinsBelow = next?.senderId == message.senderId
                             val sender = snapshot.users[message.senderId]
-                            val showName = names && !message.outgoing && !joinsAbove
+                            val showName = names && !joinsAbove
                             MessageBubble(
                                 message = message,
                                 senderName = if (showName) sender?.name ?: snapshot.lists.values.flatten().firstOrNull { it.id == message.senderId }?.title else null,
-                                senderAvatar = if (names && !message.outgoing) {
+                                senderAvatar = if (names) {
                                     {
                                         if (!joinsBelow) Avatar(
                                             title = sender?.name.orEmpty(),

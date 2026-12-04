@@ -199,7 +199,7 @@ private fun Thumb(graph: AppGraph, file: TdApi.File?, mini: ByteArray?, shape: R
     if (file != null && path == null) androidx.compose.runtime.LaunchedEffect(file.id) { graph.store.requestFileAsync(file.id) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val inset by androidx.compose.animation.core.animateDpAsState(if (selected) 8.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "sel")
-    Box(Modifier.fillMaxSize().padding(inset).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(
+    Box(Modifier.fillMaxSize().padding(inset.coerceAtLeast(0.dp)).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).combinedClickable(
         onClick = onClick,
         onLongClick = onLongClick?.let { long -> { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); long() } },
     )) {

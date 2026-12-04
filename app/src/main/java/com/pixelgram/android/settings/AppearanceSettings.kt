@@ -62,7 +62,8 @@ data class AppearanceSettings(
     val hideAllChats: Boolean = false,
     val showDrawer: Boolean = true,
     val typingBubble: Boolean = true,
-    val keepAlive: Boolean = false,
+    val keepAlive: Boolean = true,
+    val playerCoverColors: Boolean = true,
     val showBottomBar: Boolean = true,
     val bubbleRadius: Int = 18,
     val bubbleTailRadius: Int = 4,
@@ -128,6 +129,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_drawer = booleanPreferencesKey("show_drawer")
         val K_typingBubble = booleanPreferencesKey("typing_bubble")
         val K_keepAlive = booleanPreferencesKey("keep_alive")
+        val K_playerCover = booleanPreferencesKey("player_cover_colors")
         val K_bottomBar = booleanPreferencesKey("show_bottom_bar")
         val K_bubbleRadius = intPreferencesKey("bubble_radius")
         val K_bubbleTailRadius = intPreferencesKey("bubble_tail")
@@ -154,7 +156,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive)
+        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover)
         val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra)
     }
@@ -220,7 +222,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         hideAllChats = p[Keys.K_hideAllChats] ?: false,
         showDrawer = p[Keys.K_drawer] ?: true,
         typingBubble = p[Keys.K_typingBubble] ?: true,
-        keepAlive = p[Keys.K_keepAlive] ?: false,
+        keepAlive = p[Keys.K_keepAlive] ?: true,
+        playerCoverColors = p[Keys.K_playerCover] ?: true,
         showBottomBar = p[Keys.K_bottomBar] ?: true,
         bubbleRadius = p[Keys.K_bubbleRadius] ?: 18,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
@@ -286,6 +289,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_drawer] = next.showDrawer
                 p[Keys.K_typingBubble] = next.typingBubble
                 p[Keys.K_keepAlive] = next.keepAlive
+                p[Keys.K_playerCover] = next.playerCoverColors
                 p[Keys.K_bottomBar] = next.showBottomBar
                 p[Keys.K_bubbleRadius] = next.bubbleRadius
                 p[Keys.K_bubbleTailRadius] = next.bubbleTailRadius
