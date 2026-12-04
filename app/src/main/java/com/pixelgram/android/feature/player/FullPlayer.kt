@@ -509,6 +509,7 @@ private fun SmallCover(path: String?, mini: ByteArray?, size: androidx.compose.u
 }
 
 @androidx.compose.runtime.Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Modifier.androidBorder(): Modifier = this.border(
     1.dp,
     MaterialTheme.colorScheme.primaryContainer,
@@ -668,13 +669,13 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                             detectDragGestures(
                                 onDragStart = {
                                     dragging = audio.audio.id
-                                    offset.snapTo(0f)
+                                    offset.value = 0f
                                 },
                                 onDragEnd = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
                                 onDragCancel = { settleScope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f)); dragging = null } },
                             ) { change, amount ->
                                 change.consume()
-                                offset.snapTo(offset.value + amount.y)
+                                offset.value += amount.y
                                 val from = latest.indexOfFirst { it.audio.id == audio.audio.id }
                                 if (from < 0) return@detectDragGestures
                                 val steps = (offset.value / rowPx).roundToInt()
@@ -682,7 +683,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                                     val target = (from + steps).coerceIn(0, latest.lastIndex)
                                     if (target != from) {
                                         graph.music.reorder(from, target)
-                                        offset.snapTo(offset.value - (target - from) * rowPx)
+                                        offset.value -= (target - from) * rowPx
                                     }
                                 }
                             }

@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -341,7 +344,7 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
                     ) {
                         if (translating) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Icon(
-                            androidx.compose.material.icons.Icons.Rounded.Translate,
+                            Icons.Rounded.Translate,
                             stringResource(R.string.action_translate),
                             Modifier.size(20.dp),
                             tint = if (wantTranslate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -351,7 +354,7 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
                         onClick = { auto = true },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        Icon(androidx.compose.material.icons.Icons.Rounded.Sync, null, Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Sync, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.lyrics_sync))
                     }
