@@ -1368,6 +1368,7 @@
         <item quantity="other">%d requests</item>
     </plurals>
     <string name="action_translate">Translate</string>
+    <string name="lyrics_sync">Sync</string>
     <string name="translation_loading">Translating…</string>
     <string name="translation_failed">Translation failed</string>
     <string name="profile_copy_link">Copy link</string>

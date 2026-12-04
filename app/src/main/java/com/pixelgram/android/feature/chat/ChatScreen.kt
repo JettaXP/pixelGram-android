@@ -1462,11 +1462,17 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
             if (current && state.duration > 0) {
+                val wave by androidx.compose.animation.core.animateFloatAsState(
+                    if (playing) 1f else 0f,
+                    androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 200f),
+                    label = "audio-wave",
+                )
                 androidx.compose.material3.CircularWavyProgressIndicator(
                     progress = { (state.position.toFloat() / state.duration).coerceIn(0f, 1f) },
                     modifier = Modifier.size(48.dp),
                     color = if (outgoing) scheme.onPrimaryContainer else scheme.primary,
-                    amplitude = { if (playing) 1f else 0f },
+                    amplitude = { wave },
+                    waveSpeed = if (playing) androidx.compose.material3.WavyProgressIndicatorDefaults.CircularDeterminateWavelength else 0.dp,
                 )
             }
             androidx.compose.material3.FilledIconButton(
@@ -1476,9 +1482,9 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
                     containerColor = if (outgoing) scheme.onPrimaryContainer else scheme.primary,
                     contentColor = if (outgoing) scheme.primaryContainer else scheme.onPrimary,
                 ),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(32.dp),
             ) {
-                com.pixelgram.android.feature.player.PlayPauseMorph(playing, 24.dp)
+                com.pixelgram.android.feature.player.PlayPauseMorph(playing, 20.dp)
             }
         }
         Column(Modifier.weight(1f, fill = false)) {

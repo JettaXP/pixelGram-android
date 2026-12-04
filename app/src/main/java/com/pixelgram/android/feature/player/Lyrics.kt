@@ -136,6 +136,27 @@ private fun lyricItems(lines: List<LyricLine>): List<LyricItem> {
 
 @Composable
 internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (Long) -> Unit) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var wantTranslate by remember { mutableStateOf(false) }
+    val translations = remember(lines) { mutableStateMapOf<Int, String>() }
+    var translating by remember { mutableStateOf(false) }
+    LaunchedEffect(wantTranslate, lines) {
+        if (!wantTranslate || translations.isNotEmpty() || lines.isEmpty()) return@LaunchedEffect
+        translating = true
+        val language = when (context.resources.configuration.locales[0].language) {
+            "ru", "he", "en" -> context.resources.configuration.locales[0].language
+            else -> "en"
+        }
+        val plain = lines.joinToString("\n") { it.text }
+        val result = runCatching {
+            graph.td.send(org.drinkless.tdlib.TdApi.TranslateText(org.drinkless.tdlib.TdApi.FormattedText(plain, emptyArray()), language))
+        }.getOrNull() as? org.drinkless.tdlib.TdApi.FormattedText
+        result?.text?.split('\n')?.forEachIndexed { i, translated ->
+            if (i < lines.size && translated.isNotBlank() && translated.trim() != lines[i].text) translations[i] = translated.trim()
+        }
+        translating = false
+    }
     val now = rememberSmoothPosition(clock)
     val items = remember(lines) { lyricItems(lines) }
     val current by remember(items) { derivedStateOf { items.indexOfLast { it.start <= now.value + ActiveLead } } }
@@ -281,6 +302,8 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
                                     auto = auto,
                                     now = now,
                                     accent = accent,
+                                    translation = if (wantTranslate) translations[item.index] else null,
+                                    translating = translating,
                                     onSize = { heights[index] = it },
                                     onClick = {
                                         fling?.cancel()
@@ -290,6 +313,44 @@ internal fun SyncedLyrics(lines: List<LyricLine>, clock: PlayerClock, onSeek: (L
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            !auto,
+            enter = androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+        ) {
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    androidx.compose.material3.IconButton(
+                        onClick = { wantTranslate = !wantTranslate },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        if (translating) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(
+                            androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp,
+                            stringResource(R.string.action_translate),
+                            Modifier.size(20.dp),
+                            tint = if (wantTranslate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { auto = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.Sync, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.lyrics_sync))
                     }
                 }
             }
@@ -433,6 +494,8 @@ private fun LyricRow(
     auto: Boolean,
     now: State<Float>,
     accent: Color,
+    translation: String? = null,
+    translating: Boolean = false,
     onSize: (Int) -> Unit,
     onClick: () -> Unit,
 ) {
@@ -485,6 +548,7 @@ private fun LyricRow(
             .clickable(onClick = onClick)
             .padding(horizontal = LinePad, vertical = 12.dp),
     ) {
+        Column {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
             val layout = remember(text, width, style) {
@@ -616,6 +680,15 @@ private fun LyricRow(
                     if (w != -1) used[row] += box.width * (scaleX - 1f)
                 }
             }
+        }
+        if (!translation.isNullOrBlank()) {
+            Text(
+                translation,
+                style = MaterialTheme.typography.bodyLarge,
+                color = accent.copy(alpha = if (active) 0.75f else 0.5f),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         }
     }
 }

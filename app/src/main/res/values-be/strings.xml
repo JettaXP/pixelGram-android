@@ -1413,6 +1413,7 @@
         <item quantity="other">%d запытаў</item>
     </plurals>
     <string name="action_translate">Перакласці</string>
+    <string name="lyrics_sync">Сінхранізаваць</string>
     <string name="translation_loading">Пераклад…</string>
     <string name="translation_failed">Не ўдалося перакласці</string>
     <string name="profile_copy_link">Капіраваць спасылку</string>

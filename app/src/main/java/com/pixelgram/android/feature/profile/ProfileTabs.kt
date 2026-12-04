@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
@@ -38,6 +39,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.layout.requiredWidth
@@ -390,6 +392,11 @@ private fun MediaGrid(graph: AppGraph, navigator: Navigator, userId: Long, chatI
 private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, chatId: Long, tab: ProfileTab) {
     val messages by produceState<List<TdApi.Message>?>(null, userId, chatId, tab) { value = search(graph, userId, chatId, tab.filter()) }
     val list = messages ?: return Loading()
+    val music = graph.music
+    val musicState by music.state.collectAsState()
+    val voiceState by com.pixelgram.android.feature.chat.VoicePlayer.playing.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val playlist = remember(list) { list.mapNotNull { (it.content as? TdApi.MessageAudio)?.audio } }
     Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
         list.forEachIndexed { index, message ->
             val (icon, title, subtitle) = when (val c = message.content) {
@@ -421,6 +428,63 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                     }
                 },
                 supportingContent = subtitle.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                trailingContent = when (val c = message.content) {
+                    is TdApi.MessageAudio -> {
+                        {
+                            val current = musicState.track?.fileId == c.audio.audio.id
+                            val playing = current && musicState.playing
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (current && musicState.duration > 0) {
+                                    Text(
+                                        com.pixelgram.android.feature.player.formatTime(musicState.position) + " / " + com.pixelgram.android.feature.player.formatTime(musicState.duration),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                androidx.compose.material3.FilledIconButton(
+                                    onClick = {
+                                        val index = playlist.indexOfFirst { it.audio.id == c.audio.audio.id }
+                                        if (current) music.toggle() else if (index >= 0) music.play(playlist, index, null)
+                                    },
+                                    shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(36.dp),
+                                ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
+                            }
+                        }
+                    }
+                    is TdApi.MessageVoiceNote -> {
+                        {
+                            val active = voiceState.first == c.voiceNote.voice.id
+                            val playing = active && voiceState.second
+                            var progress by remember { mutableStateOf(0f) }
+                            LaunchedEffect(playing) {
+                                while (playing) {
+                                    progress = com.pixelgram.android.feature.chat.VoicePlayer.progress(c.voiceNote.voice.id)
+                                    kotlinx.coroutines.delay(50)
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (active) {
+                                    Text(
+                                        com.pixelgram.android.feature.player.formatTime((progress * c.voiceNote.duration * 1000).toLong()) + " / " + com.pixelgram.android.feature.player.formatTime(c.voiceNote.duration * 1000L),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                androidx.compose.material3.FilledIconButton(
+                                    onClick = {
+                                        val path = graph.store.snapshot.value.files[c.voiceNote.voice.id]
+                                        if (path == null) graph.store.requestFileAsync(c.voiceNote.voice.id)
+                                        else com.pixelgram.android.feature.chat.VoicePlayer.toggle(context, c.voiceNote.voice.id, path)
+                                    },
+                                    shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+                                    modifier = Modifier.size(36.dp),
+                                ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
+                            }
+                        }
+                    }
+                    else -> null
+                },
             ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }

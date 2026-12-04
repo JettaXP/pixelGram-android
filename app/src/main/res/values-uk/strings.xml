@@ -1413,6 +1413,7 @@
         <item quantity="other">%d запитів</item>
     </plurals>
     <string name="action_translate">Перекласти</string>
+    <string name="lyrics_sync">Синхронізувати</string>
     <string name="translation_loading">Переклад…</string>
     <string name="translation_failed">Не вдалося перекласти</string>
     <string name="profile_copy_link">Копіювати посилання</string>
