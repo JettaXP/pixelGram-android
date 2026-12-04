@@ -1145,7 +1145,7 @@
     <string name="chat_lock_configure">Наладзіць пароль</string>
     <string name="chat_lock_biometric">Разблакіроўка толькі па адбітку</string>
     <string name="chat_lock_biometric_sub">Сістэмны сканер адкрываецца паверх чату, не перакрываючы экран</string>
-    <string name="chat_lock_preview">Паказваць прев'ю апошняга паведамлення</string>
+    <string name="chat_lock_preview">Паказваць прев’ю апошняга паведамлення</string>
     <string name="chat_lock_locked">Чат заблакіраваны</string>
     <string name="chat_lock_unlock">Разблакіраваць чат</string>
     <string name="privacy_title">Прыватнасць</string>
