@@ -715,7 +715,7 @@ private fun MusicWaveBar(progress: Float, playing: Boolean, color: androidx.comp
         val mid = size.height / 2f
         val stroke = 2.5.dp.toPx()
         if (shown < 1f) {
-            drawLine(color.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(size.width * shown, mid), androidx.compose.ui.geometry.Offset(size.width, mid), stroke, androidx.compose.ui.graphics.drawscope.StrokeCap.Round)
+            drawLine(color.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(size.width * shown, mid), androidx.compose.ui.geometry.Offset(size.width, mid), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
         }
         if (shown <= 0f) return@Canvas
         val amp = 2.dp.toPx() * wave.value
@@ -728,7 +728,7 @@ private fun MusicWaveBar(progress: Float, playing: Boolean, color: androidx.comp
             val y = mid + kotlin.math.sin(x / wavelength * 2f * Math.PI.toFloat() + phase) * amp
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.drawscope.StrokeCap.Round))
+        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
 
