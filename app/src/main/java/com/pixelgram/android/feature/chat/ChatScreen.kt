@@ -2023,6 +2023,12 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
         if (shots.isNotEmpty()) preparing = shots
     }
     LaunchedEffect(editing?.id) { if (editing != null) draft = RichDraft.of(editing.text, editing.entities) }
+    LaunchedEffect(replyTo?.id) {
+        if (replyTo != null) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
     LaunchedEffect(ComposerRequests.text) {
         val request = ComposerRequests.text ?: return@LaunchedEffect
         ComposerRequests.text = null

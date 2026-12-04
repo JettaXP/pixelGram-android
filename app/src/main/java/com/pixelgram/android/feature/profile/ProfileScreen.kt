@@ -689,15 +689,46 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { shownFraction.floatValue },
-                        color = content,
-                        trackColor = content.copy(alpha = 0.2f),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    )
+                    MusicWaveBar(shownFraction.floatValue, playing, content, Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 }
             }
         }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun MusicWaveBar(progress: Float, playing: Boolean, color: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier) {
+    val wave = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (playing) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(playing) { wave.animateTo(if (playing) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 160f)) }
+    var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(playing) {
+        var last = 0L
+        while (playing) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last != 0L) phase = (phase + (now - last) / 1_000_000_000f * 7f) % 1000f
+                last = now
+            }
+        }
+    }
+    val shown by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), androidx.compose.animation.core.tween(300), label = "pbar")
+    androidx.compose.foundation.Canvas(modifier.height(14.dp)) {
+        val mid = size.height / 2f
+        val stroke = 2.5.dp.toPx()
+        if (shown < 1f) {
+            drawLine(color.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(size.width * shown, mid), androidx.compose.ui.geometry.Offset(size.width, mid), stroke, androidx.compose.ui.graphics.drawscope.StrokeCap.Round)
+        }
+        if (shown <= 0f) return@Canvas
+        val amp = 2.dp.toPx() * wave.value
+        val length = size.width * shown
+        val wavelength = 11.dp.toPx()
+        val steps = maxOf(2, (length / 1.dp.toPx()).toInt())
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0..steps) {
+            val x = i * length / steps
+            val y = mid + kotlin.math.sin(x / wavelength * 2f * Math.PI.toFloat() + phase) * amp
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.drawscope.StrokeCap.Round))
     }
 }
 

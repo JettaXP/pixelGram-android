@@ -175,7 +175,7 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
     val context = LocalContext.current
     val autoplay = remember(path, context) { path != null && inlineAutoplayAllowed(context) }
     if (autoplay && path != null) {
-        InlineAutoplayVideo(video, path)
+        InlineAutoplayVideo(message, video, path)
         return
     }
     val ratio = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.6f, 1.9f) else 1.6f
@@ -212,7 +212,7 @@ private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
 }
 
 @Composable
-private fun InlineAutoplayVideo(video: TdApi.Video, path: String) {
+private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String) {
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
@@ -243,7 +243,7 @@ private fun InlineAutoplayVideo(video: TdApi.Video, path: String) {
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable { muted = !muted },
+            .clickable { VideoViewer.message = message },
     ) {
         PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
         Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
@@ -252,6 +252,17 @@ private fun InlineAutoplayVideo(video: TdApi.Video, path: String) {
                 Spacer(Modifier.width(4.dp))
                 Text(duration(remaining), style = MaterialTheme.typography.labelSmall)
             }
+        }
+        androidx.compose.material3.IconButton(
+            onClick = { muted = !muted },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(32.dp),
+        ) {
+            Icon(
+                if (muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
