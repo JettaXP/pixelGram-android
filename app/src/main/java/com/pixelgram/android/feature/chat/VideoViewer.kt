@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -326,41 +327,39 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_menu), tint = Color.White) }
                             val saved = stringResource(R.string.viewer_saved)
                             val waiting = stringResource(R.string.viewer_wait)
-                            com.pixelgram.android.ui.components.ExpressiveMenu(
-                                menu,
-                                { menu = false },
-                                listOf(
-                                    listOf(
-                                        MenuEntry(Icons.Rounded.Download, stringResource(R.string.viewer_save)) {
+                            androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(20.dp)) {
+                                androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                                    com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Download, stringResource(R.string.viewer_save), segment(0)) {
                                             menu = false
                                             withVideo(graph, video.video.id, context, waiting) { path -> android.widget.Toast.makeText(context, if (saveVideo(context, File(path))) saved else waiting, android.widget.Toast.LENGTH_SHORT).show() }
-                                        },
-                                        MenuEntry(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.viewer_open_in)) {
+                                        }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.viewer_open_in), segment(1)) {
                                             menu = false
                                             withVideo(graph, video.video.id, context, waiting) { path -> openWith(context, path, Intent.ACTION_VIEW) }
-                                        },
-                                        MenuEntry(Icons.Rounded.Share, stringResource(R.string.action_share)) {
+                                        }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Share, stringResource(R.string.action_share), segment(2)) {
                                             menu = false
                                             withVideo(graph, video.video.id, context, waiting) { path -> openWith(context, path, Intent.ACTION_SEND) }
-                                        },
-                                    ),
-                                    listOf(
-                                        MenuEntry(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat)) { menu = false; close(); actions.onShowInChat(message) },
-                                        MenuEntry(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply)) { menu = false; close(); actions.onReply(message) },
-                                        MenuEntry(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward)) { menu = false; close(); actions.onForward(message) },
-                                    ),
-                                    listOf(
-                                        MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), error = true) { menu = false; close(); actions.onDelete(message) },
-                                    ),
-                                ),
-                            )
+                                        }
+                                    }
+                                    com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat), segment(0)) { menu = false; close(); actions.onShowInChat(message) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), segment(1)) { menu = false; close(); actions.onReply(message) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward), segment(2)) { menu = false; close(); actions.onForward(message) }
+                                    }
+                                    com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.action_delete), segment(0), error = true) { menu = false; close(); actions.onDelete(message) }
+                                    }
+                                }
+                            }
                         }
                     }
                     Box(
                         Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).clickable { toggle() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                        com.pixelgram.android.feature.player.PlayPauseMorph(playing, 44.dp, Color.White)
                     }
                     Column(
                         Modifier

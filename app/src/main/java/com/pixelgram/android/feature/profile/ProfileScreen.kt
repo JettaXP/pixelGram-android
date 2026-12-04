@@ -672,7 +672,14 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     }
                     Column(Modifier.weight(1f)) {
                         Text(audio.title.ifBlank { audio.fileName }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        if (audio.performer.isNotBlank()) Text(audio.performer, style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (audio.performer.isNotBlank()) Text(audio.performer + "  ", style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(
+                                com.pixelgram.android.feature.player.formatTime(if (current) music.position else 0L) + " / " + com.pixelgram.android.feature.player.formatTime(audio.duration * 1000L),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = content.copy(alpha = 0.8f),
+                            )
+                        }
                     }
                     androidx.compose.material3.FilledIconButton(
                         onClick = {
@@ -690,16 +697,11 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
-                    if (playing) androidx.compose.material3.LinearWavyProgressIndicator(
+                    androidx.compose.material3.LinearWavyProgressIndicator(
                         progress = { shownFraction.floatValue },
                         color = content,
                         trackColor = content.copy(alpha = 0.2f),
-                        amplitude = { 1f },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    ) else androidx.compose.material3.LinearProgressIndicator(
-                        progress = { shownFraction.floatValue },
-                        color = content,
-                        trackColor = content.copy(alpha = 0.2f),
+                        amplitude = { if (playing) 1f else 0f },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     )
                 }

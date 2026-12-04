@@ -327,8 +327,10 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
     LaunchedEffect(Unit) {
         repeat(2) { androidx.compose.runtime.withFrameNanos { }; stage++ }
     }
-    FontSettings(settings, update)
-    EmojiStyleSettings(settings, update)
+    if (stage >= 1) {
+        FontSettings(settings, update)
+        EmojiStyleSettings(settings, update)
+    }
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -446,7 +448,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
         }
     }
-    SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
+    if (stage >= 2) SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
         NavTabsEditor(settings.navTabs, settings.navOrder) { tabs, order -> update { it.copy(navTabs = tabs, navOrder = order) } }
     }
     androidx.compose.animation.AnimatedVisibility(settings.showDrawer) {
@@ -496,7 +498,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             }
         }
     }
-    SettingsGroup(stringResource(R.string.pixel_privacy)) {
+    if (stage >= 2) SettingsGroup(stringResource(R.string.pixel_privacy)) {
         SettingsSwitch(
             stringResource(R.string.pixel_hide_phone),
             settings.hidePhone,
