@@ -276,8 +276,9 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
                             DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
-                                Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween), modifier = Modifier.padding(horizontal = 12.dp)) {
+                                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                                Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 1f,
                                     onCheckedChange = { speed = 1f; player.playbackParameters = PlaybackParameters(1f) },
@@ -312,7 +313,6 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                     modifier = Modifier.height(36.dp),
                                 ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
                                 }
-                                androidx.compose.foundation.layout.Column(Modifier.padding(top = 8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
                                         com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Repeat, stringResource(R.string.viewer_loop), segment(0), checked = loop) {
                                             loop = !loop

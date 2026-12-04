@@ -133,8 +133,6 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         if (settled) stateFlow.update { it.copy(playing = cast.playing || it.loading, position = cast.position) }
     }
 
-    internal fun sessionPlayer(): ExoPlayer = exo
-
     private val exo: ExoPlayer by lazy {
         ExoPlayer.Builder(context)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
@@ -223,7 +221,6 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
 
     fun play(audios: List<TdApi.Audio>, start: Int, source: String? = null) {
         if (audios.isEmpty()) return
-        MusicService.start(context)
         original = audios
         val first = audios[start.coerceIn(0, audios.lastIndex)]
         queue = if (stateFlow.value.shuffle) listOf(first) + (audios - first).shuffled() else audios
@@ -325,7 +322,6 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
 
     fun toggle() {
         if (stateFlow.value.track == null) return
-        MusicService.start(context)
         fadeJob?.cancel()
         if (cast.active) {
             val playing = !stateFlow.value.playing

@@ -30,14 +30,6 @@
             android:name=".notify.NotificationActions"
             android:exported="false" />
         <service
-            android:name=".music.MusicService"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
-        <service
             android:name=".notify.KeepAliveService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging|specialUse">

@@ -323,6 +323,10 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    var stage by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        repeat(2) { androidx.compose.runtime.withFrameNanos { }; stage++ }
+    }
     FontSettings(settings, update)
     EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
@@ -414,7 +418,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
         SettingsSwitch(stringResource(R.string.pixel_show_drawer), settings.showDrawer, { v -> update { it.copy(showDrawer = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_show_drawer_sub), enabled = settings.showBottomBar || !settings.showDrawer)
         SettingsSwitch(stringResource(R.string.pixel_show_bottom_bar), settings.showBottomBar, { v -> update { it.copy(showBottomBar = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_show_bottom_bar_sub), enabled = settings.showDrawer || !settings.showBottomBar)
     }
-    SettingsGroup(stringResource(R.string.pixel_icon_pack)) {
+    if (stage >= 1) SettingsGroup(stringResource(R.string.pixel_icon_pack)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -457,7 +461,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             CapsuleSlider(stringResource(R.string.pixel_capsule_height), settings.capsuleHeight, 56..80, SegmentPosition.Bottom, default = SliderDefaults.capsuleHeight) { v -> update { it.copy(capsuleHeight = v) } }
         }
     }
-    SettingsGroup(stringResource(R.string.pixel_avatars)) {
+    if (stage >= 2) SettingsGroup(stringResource(R.string.pixel_avatars)) {
         var kind by remember { mutableStateOf<com.pixelgram.android.td.ChatKind?>(null) }
         val current = kind?.let { settings.kindShapes[it.name] } ?: settings.avatarShape
         AvatarKindPicker(settings, kind) { kind = it }

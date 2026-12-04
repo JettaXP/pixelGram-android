@@ -103,8 +103,8 @@ private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, po
         colors = com.pixelgram.android.ui.components.segmentedColors(),
         leadingContent = icon?.let { ic ->
             {
-                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tone.copy(alpha = 0.15f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Icon(ic, null, Modifier.size(20.dp), tint = tone)
+                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Icon(ic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         },
@@ -149,6 +149,7 @@ private fun InfoRow(icon: ImageVector, tone: Color, text: String, position: Segm
         SettingsItem(
             title = text,
             position = position,
+            icon = icon,
             onClick = if (tapCopies) ({ menu = true }) else onClick,
             onLongClick = if (copyValue != null) ({
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -205,12 +206,12 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
 
     Header(stringResource(R.string.account_your_name))
     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-        FieldRow(first, { first = it }, stringResource(R.string.account_first_name), SegmentPosition.Top, 64, icon = Icons.Rounded.Person, tone = Color(0xFF2F95F2))
-        FieldRow(last, { last = it }, stringResource(R.string.account_last_name), SegmentPosition.Bottom, 64, icon = Icons.Rounded.Badge, tone = Color(0xFFAF52DE))
+        FieldRow(first, { first = it }, stringResource(R.string.account_first_name), SegmentPosition.Top, 64, icon = Icons.Rounded.Person)
+        FieldRow(last, { last = it }, stringResource(R.string.account_last_name), SegmentPosition.Bottom, 64, icon = Icons.Rounded.Badge)
     }
     Spacer(Modifier.height(12.dp))
     Column(Modifier.padding(horizontal = 12.dp)) {
-        FieldRow(bio, { bio = it }, stringResource(R.string.profile_bio), SegmentPosition.Single, maxBio, icon = Icons.Rounded.Notes, tone = Color(0xFFFF9F0A), counter = true)
+        FieldRow(bio, { bio = it }, stringResource(R.string.profile_bio), SegmentPosition.Single, maxBio, icon = Icons.Rounded.Notes, counter = true)
     }
     Note(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.account_bio_note)))
 
