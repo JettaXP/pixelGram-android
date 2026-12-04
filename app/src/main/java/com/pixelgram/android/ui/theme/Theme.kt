@@ -68,7 +68,7 @@ internal fun animatedAvatarShape(shape: AvatarShape, corner: Int): androidx.comp
     androidx.compose.runtime.LaunchedEffect(key) {
         if (from != key) {
             progress.snapTo(0f)
-            progress.animateTo(1f, androidx.compose.animation.core.spring(0.6f, 300f))
+            progress.animateTo(1f, androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             from = key
         }
     }

@@ -1240,8 +1240,10 @@ private fun FontSettings(settings: AppearanceSettings, update: ((AppearanceSetti
     )
     SettingsGroup(stringResource(R.string.font_title)) {
         options.forEachIndexed { index, (key, label) ->
-            val family = androidx.compose.runtime.remember(key, settings.fontStamp) {
-                com.pixelgram.android.ui.theme.AppFonts.family(context, key, com.pixelgram.android.ui.theme.AppFonts.EmojiSystem)
+            val family by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, key, settings.fontStamp) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    value = com.pixelgram.android.ui.theme.AppFonts.family(context, key, com.pixelgram.android.ui.theme.AppFonts.EmojiSystem)
+                }
             }
             val selected = settings.appFont == key
             SettingsItem(
@@ -1275,9 +1277,15 @@ private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((Appearanc
     )
     SettingsGroup(stringResource(R.string.emoji_style_title)) {
         options.forEachIndexed { index, (key, label) ->
-            val ready = androidx.compose.runtime.remember(key, stamp) { com.pixelgram.android.ui.theme.AppFonts.emojiReady(context, key) }
-            val family = androidx.compose.runtime.remember(key, stamp, ready) {
-                if (ready) com.pixelgram.android.ui.theme.AppFonts.family(context, com.pixelgram.android.ui.theme.AppFonts.SystemKey, key) else null
+            val ready by androidx.compose.runtime.produceState(false, key, stamp) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    value = com.pixelgram.android.ui.theme.AppFonts.emojiReady(context, key)
+                }
+            }
+            val family by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, key, stamp, ready) {
+                if (ready) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    value = com.pixelgram.android.ui.theme.AppFonts.family(context, com.pixelgram.android.ui.theme.AppFonts.SystemKey, key)
+                }
             }
             val loading = progress?.first == key
             SettingsItem(

@@ -220,6 +220,8 @@ fun ChatsTab(
                             checked = fabMenu,
                             onCheckedChange = { fabMenu = it },
                             containerSize = androidx.compose.material3.ToggleFloatingActionButtonDefaults.containerSize(PencilSize, PencilOpenSize),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.primaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.onGloballyPositioned { if (!fabMenu) pencil = it.boundsInRoot() },
                         ) {
                             val progress = checkedProgress
@@ -251,7 +253,7 @@ fun ChatsTab(
                 androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { com.pixelgram.android.feature.stories.StoryComposer.open = true },
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    contentColor = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.secondaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .layout { measurable, constraints ->

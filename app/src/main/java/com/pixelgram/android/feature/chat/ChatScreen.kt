@@ -24,6 +24,8 @@ import androidx.compose.foundation.indication
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.awaitEachGesture
 import java.io.File
 import androidx.compose.foundation.border
@@ -1857,8 +1859,8 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                                     if (event.changes.none { it.pressed }) break
                                     val multi = event.changes.size > 1
                                     if (multi || scale > 1f) {
-                                        val zoomChange = androidx.compose.foundation.gestures.calculateZoom(event)
-                                        val panChange = androidx.compose.foundation.gestures.calculatePan(event)
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
                                         if (zoomChange != 1f || panChange != androidx.compose.ui.geometry.Offset.Zero) {
                                             scale = (scale * zoomChange).coerceIn(1f, 5f)
                                             pan = if (scale > 1f) pan + panChange else androidx.compose.ui.geometry.Offset.Zero
