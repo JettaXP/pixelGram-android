@@ -382,8 +382,8 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
             while (isActive) {
                 val duration = (if (cast.active) cast.duration else exo.duration).takeIf { it > 0 } ?: stateFlow.value.duration
                 val next = when {
-                    elapsed >= 9000 -> 3.2f
-                    elapsed >= 4500 -> 1.8f
+                    elapsed >= RewindStepMs * 2 -> if (direction > 0) 3.25f else 4f
+                    elapsed >= RewindStepMs -> if (direction > 0) 1.75f else 2f
                     else -> 1f
                 }
                 if (next != speed) {
@@ -581,6 +581,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
 private const val ScrubForwardStepMs = 400L
 private const val ScrubBackStepMs = 300L
 private const val ScrubTickMs = 100L
+private const val RewindStepMs = 2000L
 private const val FadeMs = 150
 private const val ArtworkWaitMs = 3_000L
 private const val FadeTickMs = 16
