@@ -350,7 +350,10 @@ class KeepAliveService : android.app.Service() {
                 (getSystemService(POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "pixelgram:keepalive").apply { setReferenceCounted(false); acquire(12 * 60 * 60 * 1000L) }
             }.getOrNull()
         }
-        return START_STICKY
+        // NOT_STICKY: a system restart of a former foreground service is delivered
+        // with startForegroundService semantics and its 10s window crashes the app
+        // during startup; the service is started on every app launch anyway.
+        return START_NOT_STICKY
     }
 
     companion object {
