@@ -1247,6 +1247,8 @@
     <string name="debug_reload_config">Перазагрузіць канфіг дадатку</string>
     <string name="debug_optimize_storage">Аптымізаваць памяць</string>
     <string name="debug_crash_on">Уключыць аўтаперасылку логаў падзенняў</string>
+    <string name="debug_send_logs_on">Дасылаць логі распрацоўшчыку</string>
+    <string name="debug_send_logs_off">Не дасылаць логі</string>
     <string name="debug_crash_off">Выключыць аўтаперасылку логаў падзенняў</string>
     <string name="account_your_name">Ваша імя</string>
     <string name="account_bio_note">Вашу інфармацыю пра сябе бачаць усе.</string>

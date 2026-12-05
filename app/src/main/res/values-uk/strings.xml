@@ -1247,6 +1247,8 @@
     <string name="debug_reload_config">Перезавантажити конфіг застосунку</string>
     <string name="debug_optimize_storage">Оптимізувати пам’ять</string>
     <string name="debug_crash_on">Увімкнути автопересилання логів падінь</string>
+    <string name="debug_send_logs_on">Надсилати логи розробнику</string>
+    <string name="debug_send_logs_off">Не надсилати логи</string>
     <string name="debug_crash_off">Вимкнути автопересилання логів падінь</string>
     <string name="account_your_name">Ваше ім’я</string>
     <string name="account_bio_note">Вашу інформацію про себе бачать усі.</string>

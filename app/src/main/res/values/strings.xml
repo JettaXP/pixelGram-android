@@ -1208,6 +1208,8 @@
     <string name="debug_reload_config">Reload app config</string>
     <string name="debug_optimize_storage">Optimize storage</string>
     <string name="debug_crash_on">Enable automatic crash log delivery</string>
+    <string name="debug_send_logs_on">Send logs to developer</string>
+    <string name="debug_send_logs_off">Stop sending logs</string>
     <string name="debug_crash_off">Disable automatic crash log delivery</string>
     <string name="account_your_name">Your name</string>
     <string name="account_bio_note">Everyone can see your bio.</string>

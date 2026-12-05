@@ -1247,6 +1247,8 @@
     <string name="debug_reload_config">Перезагрузить конфиг</string>
     <string name="debug_optimize_storage">Оптимизировать хранилище</string>
     <string name="debug_crash_on">Включить автоотправку крашлогов боту</string>
+    <string name="debug_send_logs_on">Отправлять логи разработчику</string>
+    <string name="debug_send_logs_off">Не отправлять логи</string>
     <string name="debug_crash_off">Отключить автоотправку крашлогов боту</string>
     <string name="account_your_name">Ваше имя</string>
     <string name="account_bio_note">Описание видят все.</string>

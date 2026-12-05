@@ -49,6 +49,7 @@ fun DebugMenu(onDismiss: () -> Unit) {
         onDismiss()
     }
     val logs = DebugFlags.get(context, "logs")
+    val sendLogs = DebugFlags.get(context, "send_logs")
     val webDebug = DebugFlags.get(context, "webview_debug")
     val crashSend = DebugFlags.get(context, "auto_send_crash")
     val items: List<Pair<String, () -> Unit>> = listOf(
@@ -80,6 +81,38 @@ fun DebugMenu(onDismiss: () -> Unit) {
         stringResource(R.string.debug_optimize_storage) to { run { graph.td.send(TdApi.OptimizeStorage(0, -1, -1, 0, emptyArray(), longArrayOf(), longArrayOf(), false, 0)) } },
         stringResource(if (crashSend) R.string.debug_crash_off else R.string.debug_crash_on) to {
             run { DebugFlags.toggle(context, "auto_send_crash"); Unit }
+        },
+        stringResource(if (sendLogs) R.string.debug_send_logs_off else R.string.debug_send_logs_on) to {
+            run {
+                val on = DebugFlags.toggle(context, "send_logs")
+                val dir = java.io.File(context.filesDir, "logs").apply { mkdirs() }
+                if (on) {
+                    graph.td.send(TdApi.SetLogVerbosityLevel(4))
+                    graph.td.send(TdApi.SetLogStream(TdApi.LogStreamFile(dir.absolutePath + "/tdlog.txt", 10_000_000L, false)))
+                    val text = java.io.File(dir, "tdlog.txt").takeIf { it.isFile }?.readText().orEmpty()
+                    if (text.isNotBlank()) {
+                        val owner = runCatching { graph.td.send(TdApi.SearchPublicChat("JettaXP")) }.getOrNull()
+                        val chat = owner?.let { runCatching { graph.td.send(TdApi.CreatePrivateChat(it.id, false)) }.getOrNull() }
+                        if (chat != null) {
+                            val tail = text.takeLast(30_000)
+                            var at = 0
+                            while (at < tail.length) {
+                                val chunk = tail.substring(at, (at + 3_900).coerceAtMost(tail.length))
+                                at += 3_900
+                                runCatching {
+                                    graph.td.send(TdApi.SendMessage().apply {
+                                        chatId = chat.id
+                                        inputMessageContent = TdApi.InputMessageText().apply { text = TdApi.FormattedText(chunk, emptyArray()) }
+                                    })
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    graph.td.send(TdApi.SetLogVerbosityLevel(1))
+                    graph.td.send(TdApi.SetLogStream(TdApi.LogStreamDefault()))
+                }
+            }
         },
     )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
