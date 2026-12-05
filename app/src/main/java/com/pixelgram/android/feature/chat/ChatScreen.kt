@@ -1356,6 +1356,21 @@ internal fun MessageBubble(
                         }
                     }
                     (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
+                    var reactionGhosts by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+                    var previousReactions by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+                    LaunchedEffect(message.reactions) {
+                        val current = message.reactions.map { it.emoji to it.count }
+                        if (previousReactions.isNotEmpty()) {
+                            val removed = previousReactions.filter { p -> current.none { it.first == p.first } }
+                            if (removed.isNotEmpty()) reactionGhosts = reactionGhosts + removed
+                        }
+                        previousReactions = current
+                        if (reactionGhosts.isNotEmpty()) {
+                            kotlinx.coroutines.delay(320)
+                            reactionGhosts = emptyList()
+                        }
+                    }
+
                     val metaInside = message.content is TdApi.MessageVoiceNote && message.text.isBlank() && message.reactions.isEmpty()
                     if (isRichContent(message.content)) RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = if (metaInside) ({ meta(onContainer.copy(alpha = 0.7f)) }) else null)
                     (message.content as? TdApi.MessageText)?.linkPreview?.let { preview -> LinkPreviewCard(preview, files, onNeedFile, onContainer) }
@@ -1381,7 +1396,7 @@ internal fun MessageBubble(
                         val entities = if (zalgo) emptyList() else message.entities
                         val lastLine = remember(text) { androidx.compose.runtime.mutableFloatStateOf(-1f) }
                         val linkColor = if (kotlin.math.abs(MaterialTheme.colorScheme.primary.luminance() - baseContainer.luminance()) < 0.25f) onContainer else MaterialTheme.colorScheme.primary
-                        TextWithMeta(lastLine.floatValue, showMeta = message.reactions.isEmpty(), modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (message.reactions.isEmpty()) 5.dp else 2.dp)) {
+                        TextWithMeta(lastLine.floatValue, showMeta = message.reactions.isEmpty() && reactionGhosts.isEmpty(), modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (message.reactions.isEmpty() && reactionGhosts.isEmpty()) 5.dp else 2.dp)) {
                             MessageText(
                                 text,
                                 entities,
@@ -1393,24 +1408,10 @@ internal fun MessageBubble(
                             )
                             if (message.reactions.isEmpty()) meta(onContainer.copy(alpha = 0.7f))
                         }
-                    } else if (bare && bigEmoji == null && message.reactions.isEmpty()) {
+                    } else if (bare && bigEmoji == null && message.reactions.isEmpty() && reactionGhosts.isEmpty()) {
                         BareMeta(Modifier.layoutId(AlignEnd)) { meta(Color.White) }
-                    } else if (message.reactions.isEmpty() && !mediaOnly && !metaInside) {
+                    } else if (message.reactions.isEmpty() && reactionGhosts.isEmpty() && !mediaOnly && !metaInside) {
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
-                    }
-                    var reactionGhosts by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-                    var previousReactions by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-                    LaunchedEffect(message.reactions) {
-                        val current = message.reactions.map { it.emoji to it.count }
-                        if (previousReactions.isNotEmpty()) {
-                            val removed = previousReactions.filter { p -> current.none { it.first == p.first } }
-                            if (removed.isNotEmpty()) reactionGhosts = reactionGhosts + removed
-                        }
-                        previousReactions = current
-                        if (reactionGhosts.isNotEmpty()) {
-                            kotlinx.coroutines.delay(320)
-                            reactionGhosts = emptyList()
-                        }
                     }
                     if (message.reactions.isNotEmpty() || reactionGhosts.isNotEmpty()) {
                         ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 6.dp, top = 2.dp)) {
