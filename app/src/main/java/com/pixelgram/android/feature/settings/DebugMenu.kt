@@ -103,7 +103,7 @@ fun DebugMenu(onDismiss: () -> Unit) {
                                 runCatching {
                                     graph.td.send(TdApi.SendMessage().apply {
                                         chatId = chat.id
-                                        inputMessageContent = TdApi.InputMessageText().apply { text = TdApi.FormattedText(chunk, emptyArray()) }
+                                        inputMessageContent = TdApi.InputMessageText().apply { this.text = TdApi.FormattedText(chunk, emptyArray()) }
                                     })
                                 }
                             }
