@@ -1418,9 +1418,10 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         var url by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = { addService = false },
+                            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
                             title = { Text(stringResource(R.string.ai_add_provider)) },
                             text = {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.widthIn(min = 220.dp, max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ai_provider_name)) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                                     androidx.compose.material3.OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.ai_provider_url)) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                                 }
@@ -1444,9 +1445,31 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         singleLine = true,
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                         trailingIcon = {
-                            androidx.compose.material3.IconButton(onClick = { modelMenu = true }) {
-                                if (loadingModels) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
-                                else Icon(Icons.Rounded.KeyboardArrowDown, null)
+                            androidx.compose.foundation.layout.Box {
+                                androidx.compose.material3.IconButton(onClick = { modelMenu = true }) {
+                                    if (loadingModels) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
+                                    else Icon(Icons.Rounded.KeyboardArrowDown, null)
+                                }
+                                androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                                    androidx.compose.foundation.layout.Column(
+                                        Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                                    ) {
+                                        (models ?: emptyList()).forEach { id ->
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                                trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                                onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
+                                            )
+                                        }
+                                        if ((models ?: emptyList()).isEmpty() && !loadingModels) {
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.ai_load_models_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                                onClick = {},
+                                                enabled = false,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1461,28 +1484,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
-                        androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
-                            androidx.compose.foundation.layout.Column(
-                                Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                            ) {
-                                (models ?: emptyList()).forEach { id ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                                        trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                                        onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
-                                    )
-                                }
-                                if ((models ?: emptyList()).isEmpty() && !loadingModels) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.ai_load_models_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                        onClick = {},
-                                        enabled = false,
-                                    )
-                                }
-                            }
-                        }
-                    }
+
                 }
             }
             SettingsGroup {
