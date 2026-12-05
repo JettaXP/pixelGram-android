@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Check
@@ -1474,7 +1475,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                     stringResource(R.string.ai_api_key),
                     SegmentPosition.Single,
                     if (settings.aiApiKey.isBlank()) stringResource(R.string.ai_api_key) else "\u2022".repeat(settings.aiApiKey.length.coerceAtMost(12)),
-                    Icons.Rounded.VpnKey,
+                    Icons.Rounded.Key,
                     trailing = {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
