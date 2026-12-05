@@ -57,7 +57,7 @@ object AiTranslation {
                 })
                 put("temperature", 0.2)
             }
-            connection.outputStream().use { it.write(body.toString().toByteArray()) }
+            connection.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() } ?: return@runCatching null
