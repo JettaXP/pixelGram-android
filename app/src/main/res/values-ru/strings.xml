@@ -152,6 +152,9 @@
     <string name="ai_prompt_hint">По умолчанию промпт переводит на выбранный язык. Выключите, чтобы написать свой</string>
     <string name="ai_target">Переводить на</string>
     <string name="ai_app_language">Язык приложения</string>
+    <string name="ai_models_failed">Не удалось загрузить модели</string>
+    <string name="ai_load_models_hint">Загрузите список моделей для выбранного API</string>
+    <string name="ai_app_language_sub">Переводить на язык приложения</string>
     <string name="auth_password_enter">Введите пароль</string>
     <string name="auth_phone_number">Номер телефона</string>
     <string name="auth_country_hint">Введите код страны</string>

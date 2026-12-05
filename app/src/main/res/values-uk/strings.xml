@@ -152,6 +152,9 @@
     <string name="ai_prompt_hint">Типово промпт перекладає обраною мовою. Вимкніть, щоб написати свій</string>
     <string name="ai_target">Перекладати на</string>
     <string name="ai_app_language">Мова застосунку</string>
+    <string name="ai_models_failed">Не вдалося завантажити моделі</string>
+    <string name="ai_load_models_hint">Завантажте список моделей для обраного API</string>
+    <string name="ai_app_language_sub">Перекладати мовою застосунку</string>
     <string name="auth_password_enter">Введіть пароль</string>
     <string name="auth_phone_number">Номер телефону</string>
     <string name="auth_country_hint">Введіть код країни</string>

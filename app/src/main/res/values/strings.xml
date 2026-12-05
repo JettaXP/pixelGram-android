@@ -153,6 +153,9 @@
     <string name="ai_prompt_hint">By default the prompt translates into the selected language. Turn off to write your own</string>
     <string name="ai_target">Translate into</string>
     <string name="ai_app_language">App language</string>
+    <string name="ai_models_failed">Could not load models</string>
+    <string name="ai_load_models_hint">Load the list of models for the selected API</string>
+    <string name="ai_app_language_sub">Translate into the language of the app</string>
     <string name="auth_password_enter">Enter password</string>
     <string name="auth_phone_number">Phone number</string>
     <string name="auth_country_hint">Enter your country code</string>

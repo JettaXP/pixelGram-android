@@ -138,6 +138,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         "appearance" -> stringResource(R.string.pixel_appearance)
         "chats" -> stringResource(R.string.pixel_chats)
         "translation" -> stringResource(R.string.ai_translation)
+        "translation-language" -> stringResource(R.string.ai_target)
         "about" -> stringResource(R.string.pixel_other)
         else -> stringResource(R.string.pixel_settings)
     }
@@ -158,7 +159,8 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
-                    "translation" -> TranslationPage(appearance) { change -> graph.appearance.update(change) }
+                    "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
+                    "translation-language" -> TranslationLanguagePage(appearance) { change -> graph.appearance.update(change) }
                     "about" -> {
                         val meNumber = graph.remote.supporters.collectAsState().value.numbers[graph.store.snapshot.collectAsState().value.meId]
                         if (meNumber != null) com.pixelgram.android.feature.pixel.ThankYouBanner(meNumber) { com.pixelgram.android.feature.pixel.SupporterWindows.perks = true }
@@ -275,6 +277,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
             SegmentPosition.Single,
             stringResource(R.string.ai_translation_sub),
             Icons.Rounded.AutoAwesome,
+            link = "pg://pixel/translation",
             onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("translation")) },
         )
     }
@@ -411,6 +414,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             SegmentPosition.Bottom,
             stringResource(R.string.pixel_snow_sub),
             Icons.Rounded.AcUnit,
+            link = "pg://pixel/appearance",
         )
     }
     if (ready) SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
@@ -1348,7 +1352,7 @@ private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((Appearanc
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TranslationPage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val providers = com.pixelgram.android.feature.chat.AiTranslation.providers(settings.aiProviders)
@@ -1356,7 +1360,6 @@ internal fun TranslationPage(settings: AppearanceSettings, update: ((AppearanceS
     var models by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
     var modelMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var addService by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var targetMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     SettingsGroup {
         SettingsSwitch(
             stringResource(R.string.ai_standard_translator),
@@ -1399,8 +1402,8 @@ internal fun TranslationPage(settings: AppearanceSettings, update: ((AppearanceS
                             title = { Text(stringResource(R.string.ai_add_provider)) },
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ai_provider_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    androidx.compose.material3.OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.ai_provider_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.ai_provider_name)) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                                    androidx.compose.material3.OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.ai_provider_url)) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                                 }
                             },
                             confirmButton = {
@@ -1416,49 +1419,70 @@ internal fun TranslationPage(settings: AppearanceSettings, update: ((AppearanceS
                         )
                     }
                     Text(stringResource(R.string.ai_model), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.OutlinedTextField(
-                            settings.aiModel,
-                            { value -> update { it.copy(aiModel = value) } },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        androidx.compose.material3.IconButton(onClick = {
-                            loadingModels = true
-                            scope.launch {
-                                val loaded = com.pixelgram.android.feature.chat.AiTranslation.models(settings)
-                                loadingModels = false
-                                if (loaded != null) models = loaded
-                            }
-                        }) {
-                            if (loadingModels) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp))
-                            else Icon(Icons.Rounded.Refresh, stringResource(R.string.ai_load_models))
-                        }
-                    }
-                    androidx.compose.foundation.layout.Box {
-                        androidx.compose.material3.IconButton(onClick = { if (models != null) modelMenu = true }, enabled = models != null) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.ai_load_models))
-                        }
-                        androidx.compose.material3.DropdownMenuPopup(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
-                            androidx.compose.foundation.layout.Column(Modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-                                val list = (models ?: emptyList()).take(40)
-                                com.pixelgram.android.feature.player.PlayerMenuGroup(list.size.coerceAtLeast(1)) { segment ->
-                                    list.forEachIndexed { index, id ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.AutoAwesome, id, segment(index), trailing = false) { update { it.copy(aiModel = id) }; modelMenu = false }
+                    androidx.compose.material3.OutlinedTextField(
+                        settings.aiModel,
+                        { value -> update { it.copy(aiModel = value) } },
+                        label = { Text(stringResource(R.string.ai_model)) },
+                        singleLine = true,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = {
+                                loadingModels = true
+                                scope.launch {
+                                    val loaded = com.pixelgram.android.feature.chat.AiTranslation.models(settings)
+                                    loadingModels = false
+                                    if (loaded != null) {
+                                        models = loaded
+                                        modelMenu = true
+                                    } else {
+                                        android.widget.Toast.makeText(context, context.getString(R.string.ai_models_failed), android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
-                            }
+                            },
+                            shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        ) {
+                            if (loadingModels) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.ai_load_models))
                         }
                     }
                     Text(stringResource(R.string.ai_api_key), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     androidx.compose.material3.OutlinedTextField(
                         settings.aiApiKey,
                         { value -> update { it.copy(aiApiKey = value) } },
+                        label = { Text(stringResource(R.string.ai_api_key)) },
                         singleLine = true,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+            }
+            androidx.compose.foundation.layout.Box {
+                SettingsItem(
+                    stringResource(R.string.ai_model),
+                    SegmentPosition.Single,
+                    if (models == null) stringResource(R.string.ai_load_models_hint) else (models ?: emptyList()).size.toString(),
+                    Icons.Rounded.AutoAwesome,
+                    onClick = { if (models != null) modelMenu = true },
+                )
+                androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    ) {
+                        (models ?: emptyList()).take(40).forEach { id ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
+                            )
+                        }
+                    }
                 }
             }
             SettingsGroup {
@@ -1466,43 +1490,59 @@ internal fun TranslationPage(settings: AppearanceSettings, update: ((AppearanceS
                     stringResource(R.string.ai_prompt_default),
                     settings.aiPrompt.isBlank(),
                     { value -> update { it.copy(aiPrompt = if (value) "" else com.pixelgram.android.feature.chat.AiTranslation.prompt(settings, com.pixelgram.android.feature.chat.AiTranslation.targetLanguage(settings, ""))) } },
-                    SegmentPosition.Top,
+                    SegmentPosition.Single,
                     stringResource(R.string.ai_prompt_hint),
                     Icons.Rounded.Psychology,
                 )
-                if (settings.aiPrompt.isNotBlank()) {
-                    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                        androidx.compose.material3.OutlinedTextField(
-                            settings.aiPrompt,
-                            { value -> update { it.copy(aiPrompt = value) } },
-                            label = { Text(stringResource(R.string.ai_prompt)) },
-                            modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 120.dp),
-                        )
-                    }
-                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                settings.aiPrompt.isNotBlank(),
+                enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) {
+                androidx.compose.material3.OutlinedTextField(
+                    settings.aiPrompt,
+                    { value -> update { it.copy(aiPrompt = value) } },
+                    label = { Text(stringResource(R.string.ai_prompt)) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                )
             }
             SettingsGroup {
                 SettingsItem(
                     stringResource(R.string.ai_target),
                     SegmentPosition.Single,
-                    subtitle = if (settings.aiTarget.isBlank()) stringResource(R.string.ai_app_language) else settings.aiTarget,
-                    icon = Icons.Rounded.Language,
-                    onClick = { targetMenu = true },
+                    if (settings.aiTarget.isBlank()) stringResource(R.string.ai_app_language) else settings.aiTarget,
+                    Icons.Rounded.Language,
+                    trailing = {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("translation-language")) },
                 )
-                androidx.compose.material3.DropdownMenuPopup(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
-                    androidx.compose.foundation.layout.Column(Modifier.width(280.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-                        com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
-                            com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_app_language), segment(0), checked = settings.aiTarget.isBlank()) { update { it.copy(aiTarget = "") }; targetMenu = false }
-                        }
-                        val languages = listOf("English", "Russian", "Ukrainian", "Belarusian", "German", "French", "Spanish", "Portuguese", "Italian", "Polish", "Turkish", "Arabic", "Hebrew", "Hindi", "Chinese", "Japanese", "Korean")
-                        com.pixelgram.android.feature.player.PlayerMenuGroup(8) { segment ->
-                            languages.forEachIndexed { index, lang ->
-                                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Language, lang, segment(index), checked = settings.aiTarget == lang) { update { it.copy(aiTarget = lang) }; targetMenu = false }
-                            }
-                        }
-                    }
-                }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun TranslationLanguagePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        androidx.compose.material3.ListItem(
+            headlineContent = { Text(stringResource(R.string.ai_app_language)) },
+            supportingContent = { Text(stringResource(R.string.ai_app_language_sub)) },
+            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
+            trailingContent = { if (settings.aiTarget.isBlank()) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+        )
+        androidx.compose.material3.HorizontalDivider()
+        val languages = listOf("English", "Russian", "Ukrainian", "Belarusian", "German", "French", "Spanish", "Portuguese", "Italian", "Polish", "Turkish", "Arabic", "Hebrew", "Hindi", "Chinese", "Japanese", "Korean")
+        languages.forEach { lang ->
+            androidx.compose.material3.ListItem(
+                headlineContent = { Text(lang) },
+                leadingContent = { Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
+                trailingContent = { if (settings.aiTarget == lang) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+            )
+            androidx.compose.material3.HorizontalDivider()
         }
     }
 }

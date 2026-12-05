@@ -152,6 +152,9 @@
     <string name="ai_prompt_hint">Па змоўчанні промпт перакладае абранай мовай. Выключыце, каб напісаць свой</string>
     <string name="ai_target">Перакладаць на</string>
     <string name="ai_app_language">Мова дадатка</string>
+    <string name="ai_models_failed">Не ўдалося загрузіць мадэлі</string>
+    <string name="ai_load_models_hint">Загрузіце спіс мадэляў для абранага API</string>
+    <string name="ai_app_language_sub">Перакладаць мовай дадатка</string>
     <string name="auth_password_enter">Увядзіце пароль</string>
     <string name="auth_phone_number">Нумар тэлефона</string>
     <string name="auth_country_hint">Увядзіце код краіны</string>

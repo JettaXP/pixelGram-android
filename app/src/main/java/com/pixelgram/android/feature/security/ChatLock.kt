@@ -148,7 +148,7 @@ private fun ChatLockContent(chatId: Long) {
     var biometricOnly by remember { mutableStateOf(ChatLock.biometricOnly(context, chatId)) }
     var settingPin by remember { mutableStateOf(false) }
     val appHasPasscode = remember { PasscodeLock.enabled(context) }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    Column(Modifier.padding(horizontal = 16.dp).animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f)), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             val rows = ArrayList<@Composable () -> Unit>()
             rows += {
                 SettingsSwitch(stringResource(R.string.chat_lock), enabled, { value ->

@@ -201,6 +201,7 @@ fun SettingsSwitch(
     subtitle: String? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    link: String? = null,
 ) {
     SettingsItem(
         title = title,
@@ -208,6 +209,7 @@ fun SettingsSwitch(
         icon = icon,
         position = position,
         enabled = enabled,
+        link = link,
         onClick = { onCheckedChange(!checked) },
     ) {
         PixelSwitch(checked, onCheckedChange, enabled)
