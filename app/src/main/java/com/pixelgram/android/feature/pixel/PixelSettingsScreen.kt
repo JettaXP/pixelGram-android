@@ -341,7 +341,6 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    // let the nav transition start with an empty frame, then compose everything at once
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
     if (!ready) return

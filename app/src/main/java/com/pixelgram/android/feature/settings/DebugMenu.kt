@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 
+private const val OwnerUserId = 1780288121L
+
 object DebugFlags {
     private const val Prefs = "pixel_debug"
     fun get(context: android.content.Context, key: String) = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).getBoolean(key, false)
@@ -91,8 +93,7 @@ fun DebugMenu(onDismiss: () -> Unit) {
                     graph.td.send(TdApi.SetLogStream(TdApi.LogStreamFile(dir.absolutePath + "/tdlog.txt", 10_000_000L, false)))
                     val text = java.io.File(dir, "tdlog.txt").takeIf { it.isFile }?.readText().orEmpty()
                     if (text.isNotBlank()) {
-                        val owner = runCatching { graph.td.send(TdApi.SearchPublicChat("JettaXP")) }.getOrNull()
-                        val chat = owner?.let { runCatching { graph.td.send(TdApi.CreatePrivateChat(it.id, false)) }.getOrNull() }
+                        val chat = runCatching { graph.td.send(TdApi.CreatePrivateChat(OwnerUserId, false)) }.getOrNull()
                         if (chat != null) {
                             val tail = text.takeLast(30_000)
                             var at = 0
