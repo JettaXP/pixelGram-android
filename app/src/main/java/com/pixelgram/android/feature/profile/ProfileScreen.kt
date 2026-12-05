@@ -710,7 +710,6 @@ internal fun playlistName(user: com.pixelgram.android.td.UserInfo?): String {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-@Composable
 private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: Long, group: TdApi.ChatTypeSupergroup, supergroup: TdApi.Supergroup?, groupFull: TdApi.SupergroupFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onLeave: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -800,6 +799,8 @@ private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: 
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long, username: String?, full: TdApi.UserFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onQr: () -> Unit, chatId: Long = 0L) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
