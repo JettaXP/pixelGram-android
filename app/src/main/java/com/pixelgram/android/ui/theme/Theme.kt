@@ -62,8 +62,9 @@ internal fun animatedAvatarShape(shape: AvatarShape, corner: Int): androidx.comp
     val key = shape to corner
     var from by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(key) }
     val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    val fromShape = from.first.shape(from.second)
     val radii = androidx.compose.runtime.remember(from, key) {
-        if (from == key) null else sampleRadii(from.first.shape(from.second)) to sampleRadii(target)
+        if (from == key) null else sampleRadii(fromShape) to sampleRadii(target)
     }
     androidx.compose.runtime.LaunchedEffect(key) {
         if (from != key) {
