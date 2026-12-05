@@ -353,6 +353,12 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
     if (!ready) return
+    androidx.compose.animation.AnimatedVisibility(
+        ready,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(280)) { it / 16 } + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(280)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+    ) {
+        Column {
     FontSettings(settings, update)
     EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
@@ -536,6 +542,8 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             stringResource(R.string.pixel_hide_phone_sub),
             Icons.Rounded.Phone,
         )
+    }
+    }
     }
 }
 

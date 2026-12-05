@@ -696,7 +696,7 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                         var last = 0L
                         while (true) {
                             val now = androidx.compose.runtime.withFrameNanos { it }
-                            if (last != 0L) phase.snapTo(phase.value + (now - last) / 120_000f)
+                            if (last != 0L) phase.snapTo(phase.value + (now - last) / 380_000_000f)
                             last = now
                         }
                     }

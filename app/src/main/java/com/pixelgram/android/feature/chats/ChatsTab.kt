@@ -303,7 +303,7 @@ fun ChatsTab(
                             style = MaterialTheme.typography.titleLargeEmphasized,
                         )
                         }
-                        if (storyOwners.isNotEmpty()) {
+                        if (storyOwners.isNotEmpty() && !appearance.hideStories) {
                             com.pixelgram.android.feature.stories.StoryStack(
                                 graph,
                                 storyOwners,
