@@ -267,6 +267,8 @@ internal fun GeneralPage(settings: AppearanceSettings, update: ((AppearanceSetti
 @Composable
 internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     var preview by remember { mutableStateOf(0) }
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.ai_translation),
@@ -292,18 +294,18 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
         SettingsItem(stringResource(R.string.stickers_title), SegmentPosition.Single, stringResource(R.string.stickers_sub), androidx.compose.material.icons.Icons.Rounded.EmojiEmotions, onClick = { open(com.pixelgram.android.nav.StickersKey) })
     }
     ComposerSettings(settings, update)
-    CursorSettings(settings, update)
-    SettingsGroup(stringResource(R.string.pixel_messages)) {
+    if (ready) CursorSettings(settings, update)
+    if (ready) SettingsGroup(stringResource(R.string.pixel_messages)) {
         SettingsSwitch(stringResource(R.string.pixel_typing_bubble), settings.typingBubble, { v -> update { it.copy(typingBubble = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_typing_bubble_sub))
         SettingsSwitch(stringResource(R.string.pixel_inline_math), settings.inlineMath, { v -> update { it.copy(inlineMath = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_inline_math_sub))
         SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Bottom, stringResource(R.string.pixel_double_tap_sub), onClick = { open(com.pixelgram.android.nav.QuickReactionKey) }) {
             com.pixelgram.android.feature.chat.ReactionGlyph(settings.doubleTapEmoji, 26.dp)
         }
     }
-    SettingsGroup(stringResource(R.string.notify_settings)) {
+    if (ready) SettingsGroup(stringResource(R.string.notify_settings)) {
         SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
     }
-    SettingsGroup(stringResource(R.string.pixel_folder_title)) {
+    if (ready) SettingsGroup(stringResource(R.string.pixel_folder_title)) {
         androidx.compose.material3.Card(
             shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(0, 3).shape,
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -343,7 +345,6 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
-    if (!ready) return
     FontSettings(settings, update)
     EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
@@ -412,7 +413,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             Icons.Rounded.AcUnit,
         )
     }
-    SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
+    if (ready) SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),

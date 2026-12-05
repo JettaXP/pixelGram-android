@@ -136,7 +136,9 @@ jobs:
           version=$(basename "$universal" | sed 's/^pixelgram-//; s/-release\.apk$//')
           cp "$universal" pixelGram-android.apk
           cp "$(ls phone/*.apk | head -n1)" pixelGram-android-arm64.apk
-          notes="$(printf 'build %s · pixelGram Android %s (%s)\n\n%s' "$GITHUB_RUN_NUMBER" "$version" "$(git rev-parse --short HEAD)" "$(git log -1 --pretty=%s)")"
+          last_tag=$(git tag --sort=-v:refname | grep -E '^v[0-9]' | head -n1 || true)
+          range="${last_tag:+$last_tag..}HEAD"
+          notes="$(printf 'build %s · pixelGram Android %s (%s)\n\nChanges since %s:\n\n%s' "$GITHUB_RUN_NUMBER" "$version" "$(git rev-parse --short HEAD)" "${last_tag:-start}" "$(git log $range --pretty='- %s')" || printf 'build %s · pixelGram Android %s (%s)' "$GITHUB_RUN_NUMBER" "$version" "$(git rev-parse --short HEAD)")"
           gh release create "v$version" pixelGram-android.apk pixelGram-android-arm64.apk dist/mapping.txt \
             --latest --target "$GITHUB_SHA" \
             --title "pixelGram Android $version" \
