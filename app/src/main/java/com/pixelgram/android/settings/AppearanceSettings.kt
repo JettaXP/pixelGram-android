@@ -214,7 +214,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         iconPack = IconPack.entries.firstOrNull { it.name == p[Keys.Pack] } ?: IconPack.Material,
         materialRounded = p[Keys.K_materialRounded] ?: true,
         folderTitle = FolderTitle.entries.firstOrNull { it.name == p[Keys.FolderTitleMode] } ?: FolderTitle.NamesAndIcons,
-        capsuleInset = p[Keys.CapsuleInset] ?: 12,
+        capsuleInset = p[Keys.CapsuleInset] ?: 8,
         capsuleSpacing = p[Keys.CapsuleSpacing] ?: 4,
         capsuleHeight = p[Keys.CapsuleHeight] ?: 64,
         navTabs = p[Keys.NavTabs]?.split(',')?.mapNotNull { name -> com.pixelgram.android.feature.main.MainTab.entries.firstOrNull { it.name == name } }

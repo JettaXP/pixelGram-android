@@ -56,7 +56,7 @@ fun <K> CapsuleBar(
     selected: K,
     onSelect: (K) -> Unit,
     modifier: Modifier = Modifier,
-    inset: Dp = 12.dp,
+    inset: Dp = 8.dp,
     spacing: Dp = 4.dp,
     height: Dp = 64.dp,
 ) {
