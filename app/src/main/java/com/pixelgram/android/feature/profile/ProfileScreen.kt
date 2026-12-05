@@ -691,11 +691,12 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
+                    val amp by androidx.compose.animation.core.animateFloatAsState(if (playing) 1f else 0f, androidx.compose.animation.core.tween(160), label = "amp")
                     androidx.compose.material3.LinearWavyProgressIndicator(
                         progress = { shownFraction.floatValue },
                         color = content,
                         trackColor = content.copy(alpha = 0.2f),
-                        amplitude = { if (playing) 1f else 0f },
+                        amplitude = { amp },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     )
                 }

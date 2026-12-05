@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -451,6 +452,11 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
                     checked = settings.iconPack == pack,
                     onCheckedChange = { update { it.copy(iconPack = pack) } },
                     colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        packs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(pack.name, maxLines = 1)
@@ -1360,6 +1366,15 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
     var models by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
     var modelMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var addService by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var apiKeyDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(settings.aiProvider, settings.aiApiKey) {
+        if (settings.translator.not() && settings.aiApiKey.isNotBlank()) {
+            loadingModels = true
+            val loaded = com.pixelgram.android.feature.chat.AiTranslation.models(settings)
+            loadingModels = false
+            if (loaded != null) models = loaded
+        }
+    }
     SettingsGroup {
         SettingsSwitch(
             stringResource(R.string.ai_standard_translator),
@@ -1379,7 +1394,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
             androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.ai_provider), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         providers.forEachIndexed { index, (name, _) ->
                             androidx.compose.material3.FilterChip(
                                 selected = settings.aiProvider == name,
@@ -1418,72 +1433,75 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                             dismissButton = { androidx.compose.material3.TextButton(onClick = { addService = false }) { Text(stringResource(R.string.action_cancel)) } },
                         )
                     }
-                    Text(stringResource(R.string.ai_model), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     androidx.compose.material3.OutlinedTextField(
                         settings.aiModel,
                         { value -> update { it.copy(aiModel = value) } },
                         label = { Text(stringResource(R.string.ai_model)) },
                         singleLine = true,
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        trailingIcon = {
+                            androidx.compose.material3.IconButton(onClick = { modelMenu = true }) {
+                                if (loadingModels) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
+                                else Icon(Icons.Rounded.KeyboardArrowRight, null)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                loadingModels = true
-                                scope.launch {
-                                    val loaded = com.pixelgram.android.feature.chat.AiTranslation.models(settings)
-                                    loadingModels = false
-                                    if (loaded != null) {
-                                        models = loaded
-                                        modelMenu = true
-                                    } else {
-                                        android.widget.Toast.makeText(context, context.getString(R.string.ai_models_failed), android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                            shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                        androidx.compose.foundation.layout.Column(
+                            Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                         ) {
-                            if (loadingModels) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
-                            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.ai_load_models))
+                            (models ?: emptyList()).forEach { id ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                    trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                    onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
+                                )
+                            }
+                            if ((models ?: emptyList()).isEmpty() && !loadingModels) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ai_load_models_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = {},
+                                    enabled = false,
+                                )
+                            }
                         }
                     }
-                    Text(stringResource(R.string.ai_api_key), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    androidx.compose.material3.OutlinedTextField(
-                        settings.aiApiKey,
-                        { value -> update { it.copy(aiApiKey = value) } },
-                        label = { Text(stringResource(R.string.ai_api_key)) },
-                        singleLine = true,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
-            androidx.compose.foundation.layout.Box {
+            SettingsGroup {
                 SettingsItem(
-                    stringResource(R.string.ai_model),
+                    stringResource(R.string.ai_api_key),
                     SegmentPosition.Single,
-                    if (models == null) stringResource(R.string.ai_load_models_hint) else (models ?: emptyList()).size.toString(),
-                    Icons.Rounded.AutoAwesome,
-                    onClick = { if (models != null) modelMenu = true },
+                    if (settings.aiApiKey.isBlank()) stringResource(R.string.ai_api_key) else "\u2022".repeat(settings.aiApiKey.length.coerceAtMost(12)),
+                    Icons.Rounded.Key,
+                    trailing = {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    onClick = { apiKeyDialog = true },
                 )
-                androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
-                    androidx.compose.foundation.layout.Column(
-                        Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    ) {
-                        (models ?: emptyList()).take(40).forEach { id ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                                trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                                onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
-                            )
-                        }
-                    }
-                }
+            }
+            if (apiKeyDialog) {
+                var key by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(settings.aiApiKey) }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { apiKeyDialog = false },
+                    title = { Text(stringResource(R.string.ai_api_key)) },
+                    text = {
+                        androidx.compose.material3.OutlinedTextField(
+                            key,
+                            { key = it },
+                            singleLine = true,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { update { it.copy(aiApiKey = key) }; apiKeyDialog = false }) { Text(stringResource(R.string.action_done)) }
+                    },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { apiKeyDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
+                )
             }
             SettingsGroup {
                 SettingsSwitch(
@@ -1524,23 +1542,26 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
     }
 }
 
+private val TranslationLanguages = listOf("English", "Russian", "Ukrainian", "Belarusian", "Polish", "Portuguese", "German", "French", "Spanish", "Italian", "Dutch", "Swedish", "Danish", "Norwegian", "Finnish", "Czech", "Slovak", "Hungarian", "Romanian", "Bulgarian", "Serbian", "Croatian", "Greek", "Turkish", "Arabic", "Hebrew", "Persian", "Hindi", "Bengali", "Indonesian", "Vietnamese", "Thai", "Chinese", "Japanese", "Korean", "Kazakh", "Uzbek")
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TranslationLanguagePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         androidx.compose.material3.ListItem(
             headlineContent = { Text(stringResource(R.string.ai_app_language)) },
             supportingContent = { Text(stringResource(R.string.ai_app_language_sub)) },
             leadingContent = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
             trailingContent = { if (settings.aiTarget.isBlank()) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+            modifier = Modifier.clickable { update { it.copy(aiTarget = "") } },
         )
         androidx.compose.material3.HorizontalDivider()
-        val languages = listOf("English", "Russian", "Ukrainian", "Belarusian", "German", "French", "Spanish", "Portuguese", "Italian", "Polish", "Turkish", "Arabic", "Hebrew", "Hindi", "Chinese", "Japanese", "Korean")
-        languages.forEach { lang ->
+        TranslationLanguages.forEach { lang ->
             androidx.compose.material3.ListItem(
                 headlineContent = { Text(lang) },
                 leadingContent = { Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
                 trailingContent = { if (settings.aiTarget == lang) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.clickable { update { it.copy(aiTarget = lang) } },
             )
             androidx.compose.material3.HorizontalDivider()
         }

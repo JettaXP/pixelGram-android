@@ -869,7 +869,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
 
 private val LinkRegex = Regex("(https?://|www\\.)\\S+|t\\.me/\\S+", RegexOption.IGNORE_CASE)
 private const val PressDelayMs = 90L
-private const val MenuOpenDelayMs = 180L
+private const val MenuOpenDelayMs = 120L
 private val EatStart = 12.dp
 private const val PinJumpHoldMs = 1500L
 private const val JumpWaitMs = 2000L
@@ -1146,7 +1146,7 @@ internal fun MessageBubble(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(selectionTint)
+                .background(selectionTint, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                 .onGloballyPositioned { rowBounds = it.boundsInWindow() }
             .pointerInput(Unit) {
                     val doubleWindow = viewConfiguration.doubleTapTimeoutMillis + 60L
@@ -2779,6 +2779,8 @@ private fun LinkDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
     )
 }
 
+private val AllReactions = listOf("\u2764", "\ud83d\udc4d", "\ud83d\udc4e", "\ud83d\udd25", "\ud83e\udd70", "\ud83d\udc4f", "\ud83d\ude01", "\ud83e\udd14", "\ud83e\udd2f", "\ud83d\ude31", "\ud83d\ude21", "\ud83d\ude22", "\ud83c\udf89", "\ud83e\udd73", "\ud83e\udd29", "\ud83e\udee0", "\ud83d\udca9", "\ud83d\ude4f", "\ud83d\udc4c", "\ud83d\udd4c", "\ud83e\udd21", "\ud83e\udd71", "\ud83e\udd74", "\ud83d\ude0d", "\ud83d\udc33", "\ud83d\udc9a", "\ud83d\udc9b", "\ud83d\udc9c", "\ud83d\udc99", "\ud83e\udee1", "\ud83d\udcaf", "\ud83e\udd23", "\u26d4", "\ud83e\udd37", "\ud83e\udf92")
+
 private val QuickReactions = listOf("❤", "👍", "👎", "🔥", "🥰", "👏", "😁", "🤔", "😢")
 
 private object MessageTranslation {
@@ -2911,13 +2913,15 @@ private fun MessageMenu(
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.8f),
                 ) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+                        var allReactions by remember { mutableStateOf(false) }
                         androidx.compose.foundation.lazy.LazyRow(
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.widthIn(max = 320.dp),
                         ) {
-                            items(quick.size) { i ->
-                                val emoji = quick[i]
+                            val shown = if (allReactions) AllReactions else quick
+                            items(shown.size) { i ->
+                                val emoji = shown[i]
                                 val chosen = message.reactions.any { it.emoji == emoji && it.chosen }
                                 Box(
                                     Modifier
@@ -2927,6 +2931,22 @@ private fun MessageMenu(
                                         .clickable { close { controller.react(message, emoji) } },
                                     contentAlignment = Alignment.Center,
                                 ) { Text(emoji, fontSize = 24.sp) }
+                            }
+                            item {
+                                Box(
+                                    Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .clickable { allReactions = !allReactions },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.KeyboardArrowRight,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (allReactions) 90f else 0f },
+                                    )
+                                }
                             }
                         }
                     }
@@ -3113,6 +3133,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
     var everyone by remember { mutableStateOf(true) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(false) },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         icon = { Icon(Icons.Rounded.Delete, null) },
         title = {
             Text(
@@ -3121,6 +3142,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             )
         },
         text = {
+            androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 280.dp, max = 320.dp).heightIn(min = 48.dp)) {
             if (canEveryone) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { everyone = !everyone },
@@ -3132,6 +3154,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
                 }
             } else {
                 Text(stringResource(R.string.delete_text))
+            }
             }
         },
         confirmButton = {
@@ -4262,10 +4285,11 @@ private fun MessageDetails(chatId: Long, message: UiMessage, onBack: () -> Unit)
 
 @Composable
 internal fun ReactionGlyph(key: String, size: androidx.compose.ui.unit.Dp) {
-    val custom = key.removePrefix("ce:").toLongOrNull()?.takeIf { key.startsWith("ce:") }
+    val fixed = key.fixEmoji()
+    val custom = fixed.removePrefix("ce:").toLongOrNull()?.takeIf { fixed.startsWith("ce:") }
     if (custom != null) com.pixelgram.android.ui.components.CustomEmojiView(custom, "⭐", size = size)
     else Text(
-        key,
+        fixed,
         fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.85f).toSp() },
         lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { size.toSp() },
         style = androidx.compose.ui.text.TextStyle(
@@ -4340,10 +4364,11 @@ private fun PinDialog(graph: com.pixelgram.android.AppGraph, chatId: Long, onDis
     var checked by remember { mutableStateOf(true) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         icon = { Icon(Icons.Rounded.PushPin, null) },
         title = { Text(stringResource(R.string.pin_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.widthIn(min = 280.dp, max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(when {
                     saved || privateName != null -> R.string.pin_text_chat
                     channel -> R.string.pin_text_channel

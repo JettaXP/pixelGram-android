@@ -66,3 +66,11 @@ fun formatPhone(digits: String): String {
     if (index < digits.length) out.append(digits.substring(index))
     return out.toString()
 }
+
+fun String.fixEmoji(): String {
+    if (none { it in ''..'ÿ' }) return this
+    return runCatching { toByteArray(Charsets.ISO_8859_1).toString(Charsets.UTF_8) }
+        .getOrNull()
+        ?.takeIf { it.none { c -> c in ''..'' } }
+        ?: this
+}
