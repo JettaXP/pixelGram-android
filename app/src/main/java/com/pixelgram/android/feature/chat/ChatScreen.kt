@@ -4240,9 +4240,9 @@ internal fun ReactionGlyph(key: String, size: androidx.compose.ui.unit.Dp) {
         lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { size.toSp() },
         style = androidx.compose.ui.text.TextStyle(
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = androidx.compose.ui.text.TextLineHeightStyle(
-                alignment = androidx.compose.ui.text.TextLineHeightStyle.Alignment.Center,
-                trim = androidx.compose.ui.text.TextLineHeightStyle.Trim.None,
+            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
             ),
         ),
     )
