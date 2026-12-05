@@ -1125,7 +1125,7 @@ private fun ComposerSettings(settings: AppearanceSettings, update: ((AppearanceS
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                checkedContentColor = MaterialTheme.colorScheme.onSurface,
+                                checkedContentColor = if (androidx.compose.ui.graphics.luminance(MaterialTheme.colorScheme.primaryContainer) > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer,
                             ),
                             modifier = Modifier.weight(1f).height(androidx.compose.material3.ButtonDefaults.MediumContainerHeight),
                         ) {

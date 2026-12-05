@@ -2243,7 +2243,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             sendDraftHolder.value = sendDraft
             Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
                 Surface(
-                    shape = if (telegramStyle) CircleShape else RoundedCornerShape(28.dp),
+                    shape = if (telegramStyle) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
                     color = if (telegramStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.weight(1f).heightIn(min = if (telegramStyle) 48.dp else 56.dp).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
                         .graphicsLayer {
