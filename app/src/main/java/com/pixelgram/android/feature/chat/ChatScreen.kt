@@ -450,7 +450,17 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             )
         },
         bottomBar = {
-            if (selected.isNotEmpty()) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = selected.isNotEmpty(),
+                contentKey = { it },
+                transitionSpec = {
+                    (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(240)) { it / 2 } + fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
+                        (androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(180)) { it / 2 } + fadeOut(androidx.compose.animation.core.tween(180))) using
+                        androidx.compose.animation.SizeTransform(clip = false)
+                },
+                label = "chat-bottom",
+            ) { selecting ->
+            if (selecting) {
                 SelectionBottomBar(
                     canReply = selected.size == 1,
                     onReply = {
@@ -507,6 +517,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 ChannelBar(graph, chatId, ui.linkedChatId) { navigator.open(ChatKey(it)) }
             } else {
                 Composer(ui.replyTo, ui.editing, controller) { navigator.open(ChatKey(it)) }
+            }
             }
         },
     ) { padding ->

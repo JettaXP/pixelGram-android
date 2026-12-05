@@ -143,7 +143,7 @@ fun SupporterBadge(userId: Long, name: String, size: Dp = 18.dp, label: Boolean 
         modifier = Modifier
             .padding(start = 4.dp)
             .size(size)
-            .then(if (custom == null) Modifier.clip(MaterialShapes.Cookie12Sided.toShape()).background(scheme.tertiary) else Modifier)
+            .then(if (custom == null) Modifier.clip(MaterialShapes.Cookie12Sided.toShape()).background(scheme.primary) else Modifier)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -163,7 +163,7 @@ fun SupporterBadge(userId: Long, name: String, size: Dp = 18.dp, label: Boolean 
         if (custom != null) {
             CustomEmoji(custom, size)
         } else {
-            Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onTertiary, modifier = Modifier.size(size * LogoIconScale))
+            Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onPrimary, modifier = Modifier.size(size * LogoIconScale))
         }
         if (showLabel && number != null) BadgeLabel(stringResource(R.string.badge_supporter_label, number)) { showLabel = false }
     }

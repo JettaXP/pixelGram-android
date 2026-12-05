@@ -13,6 +13,7 @@ import com.pixelgram.android.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -110,7 +111,7 @@ object Updater {
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(true)
         if (context.getExternalFilesDir(null) != null) request.setDestinationInExternalFilesDir(context, null, "updates/pixelGram-${available.build}.apk")
-        else request.setDestination(Uri.fromFile(target))
+        else request.setDestinationUri(Uri.fromFile(target))
         val id = dm.enqueue(request)
         prefs(context).edit().putLong("id", id).putInt("build", available.build).putString("version", available.version).apply()
         state = UpdateState.Downloading(available.build, 0f, available.version)

@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -90,7 +89,7 @@ object NowPlayingPrefs {
 }
 
 @Composable
-private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, position: SegmentPosition, max: Int, icon: ImageVector? = null, tone: Color = Color(0xFF2F95F2), counter: Boolean = false) {
+private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, position: SegmentPosition, max: Int, icon: ImageVector? = null, counter: Boolean = false) {
     val (index, count) = when (position) {
         SegmentPosition.Single -> 0 to 1
         SegmentPosition.Top -> 0 to 2
@@ -103,8 +102,8 @@ private fun FieldRow(value: String, onChange: (String) -> Unit, hint: String, po
         colors = com.pixelgram.android.ui.components.segmentedColors(),
         leadingContent = icon?.let { ic ->
             {
-                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Icon(ic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Icon(ic, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
         },
@@ -141,7 +140,7 @@ private fun Note(text: androidx.compose.ui.text.AnnotatedString, onClick: (() ->
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InfoRow(icon: ImageVector, tone: Color, text: String, position: SegmentPosition, copyValue: String?, tapCopies: Boolean = false, onClick: () -> Unit) {
+private fun InfoRow(icon: ImageVector, text: String, position: SegmentPosition, copyValue: String?, tapCopies: Boolean = false, onClick: () -> Unit) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -218,11 +217,11 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
     Header(stringResource(R.string.account_your_info))
     SettingsGroup {
         val phone = me?.phone?.let { "+" + com.pixelgram.android.util.formatPhone(it) }.orEmpty()
-        InfoRow(Icons.Rounded.Call, Color(0xFF34C759), phone, SegmentPosition.Top, phone, tapCopies = true) {}
+        InfoRow(Icons.Rounded.Call, phone, SegmentPosition.Top, phone, tapCopies = true) {}
         val username = me?.username
-        InfoRow(Icons.Rounded.AlternateEmail, Color(0xFFF29A1F), username?.let { "@$it" } ?: stringResource(R.string.account_set_username), SegmentPosition.Middle, username?.let { "@$it" }) { navigator.open(com.pixelgram.android.nav.UsernameKey) }
+        InfoRow(Icons.Rounded.AlternateEmail, username?.let { "@$it" } ?: stringResource(R.string.account_set_username), SegmentPosition.Middle, username?.let { "@$it" }) { navigator.open(com.pixelgram.android.nav.UsernameKey) }
         val birth = full?.birthdate
-        InfoRow(Icons.Rounded.Cake, Color(0xFF2F95F2), birth?.let { formatBirth(it) } ?: stringResource(R.string.account_add_birthday), SegmentPosition.Bottom, null) { editingBirthday = true }
+        InfoRow(Icons.Rounded.Cake, birth?.let { formatBirth(it) } ?: stringResource(R.string.account_add_birthday), SegmentPosition.Bottom, null) { editingBirthday = true }
     }
     Note(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.account_birthday_note)))
 
