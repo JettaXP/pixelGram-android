@@ -83,8 +83,8 @@ fun VoiceButton(
     val lockAt = with(density) { LockDistance.toPx() }
     val latestTap by rememberUpdatedState(onTap)
     var lift by remember { mutableStateOf(0f) }
-    val scale by animateFloatAsState(if (recorder.active && !recorder.locked) 1.35f else 1f, label = "mic-scale")
-    val pulse by animateFloatAsState(1f + recorder.level * 0.7f, tween(90), label = "mic-level")
+    val scale by animateFloatAsState(if (recorder.active && !recorder.locked) (if (telegram) 1.12f else 1.35f) else 1f, label = "mic-scale")
+    val pulse by animateFloatAsState(1f + recorder.level * (if (telegram) 0.2f else 0.7f), tween(90), label = "mic-level")
     val recording = recorder.active && !recorder.locked
     val lockFade by animateFloatAsState(if (recorder.locked) 0f else 1f, tween(LockFadeMs), label = "lock-fade")
     val overlay = recorder.active && (!recorder.locked || lockFade > 0.01f)
@@ -95,13 +95,13 @@ fun VoiceButton(
                 offset = IntOffset(recorder.drag.roundToInt(), 0),
                 properties = androidx.compose.ui.window.PopupProperties(focusable = false, clippingEnabled = false),
             ) {
-                Box(Modifier.size(size * 3f, size * 5f), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size * 3f, size * 9f), contentAlignment = Alignment.Center) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shadowElevation = 4.dp,
                         modifier = Modifier
-                            .offset { IntOffset(-recorder.drag.roundToInt(), (-LockOffset.toPx() * 1.4f + lift.coerceIn(-lockAt, 0f) * 0.5f).roundToInt()) }
+                            .offset { IntOffset(-recorder.drag.roundToInt(), (-LockOffset.toPx() * 1.15f + lift.coerceIn(-lockAt, 0f) * 0.5f).roundToInt()) }
                             .graphicsLayer {
                                 alpha = lockFade
                                 scaleX = 0.8f + 0.2f * lockFade

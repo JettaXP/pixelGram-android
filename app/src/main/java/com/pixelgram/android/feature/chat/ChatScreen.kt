@@ -2776,13 +2776,28 @@ private object MessageTranslation {
     var failed by androidx.compose.runtime.mutableStateOf(false)
 
     fun ask(message: UiMessage, controller: ChatController, context: android.content.Context) {
-        val language = when (context.resources.configuration.locales[0].language) {
-            "ru", "he", "en" -> context.resources.configuration.locales[0].language
-            else -> "en"
+        val appLanguage = when (context.resources.configuration.locales[0].language) {
+            "ru" -> "Russian"
+            "he" -> "Hebrew"
+            "uk" -> "Ukrainian"
+            "be" -> "Belarusian"
+            else -> "English"
         }
         this.message = message
         this.text = null
         this.failed = false
+        val settings = (context.applicationContext as? com.pixelgram.android.PixelApp)?.graph?.appearance?.state?.value
+        if (settings != null && !settings.translator && settings.aiApiKey.isNotBlank() && settings.aiModel.isNotBlank()) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val result = com.pixelgram.android.feature.chat.AiTranslation.translate(settings, message.text, appLanguage)
+                if (result == null) failed = true else text = result
+            }
+            return
+        }
+        val language = when (context.resources.configuration.locales[0].language) {
+            "ru", "he", "en" -> context.resources.configuration.locales[0].language
+            else -> "en"
+        }
         controller.translate(message, language) { result ->
             if (result == null) failed = true else text = result
         }

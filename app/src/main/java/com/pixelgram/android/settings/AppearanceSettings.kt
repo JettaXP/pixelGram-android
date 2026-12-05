@@ -65,6 +65,13 @@ data class AppearanceSettings(
     val keepAlive: Boolean = true,
     val playerCoverColors: Boolean = true,
     val snow: Boolean = false,
+    val translator: Boolean = true,
+    val aiProvider: String = "OpenAI",
+    val aiProviders: String = "OpenAI;https://api.openai.com/v1|Gemini;https://generativelanguage.googleapis.com/v1beta/openai|Groq;https://api.groq.com/openai/v1",
+    val aiModel: String = "",
+    val aiApiKey: String = "",
+    val aiPrompt: String = "",
+    val aiTarget: String = "",
     val showBottomBar: Boolean = true,
     val bubbleRadius: Int = 18,
     val bubbleTailRadius: Int = 4,
@@ -132,6 +139,13 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_keepAlive = booleanPreferencesKey("keep_alive")
         val K_playerCover = booleanPreferencesKey("player_cover_colors")
         val K_snow = booleanPreferencesKey("snow")
+        val K_translator = booleanPreferencesKey("translator")
+        val K_aiProvider = stringPreferencesKey("ai_provider")
+        val K_aiProviders = stringPreferencesKey("ai_providers")
+        val K_aiModel = stringPreferencesKey("ai_model")
+        val K_aiApiKey = stringPreferencesKey("ai_api_key")
+        val K_aiPrompt = stringPreferencesKey("ai_prompt")
+        val K_aiTarget = stringPreferencesKey("ai_target")
         val K_bottomBar = booleanPreferencesKey("show_bottom_bar")
         val K_bubbleRadius = intPreferencesKey("bubble_radius")
         val K_bubbleTailRadius = intPreferencesKey("bubble_tail")
@@ -158,9 +172,9 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow)
+        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra)
+        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -227,6 +241,13 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         keepAlive = p[Keys.K_keepAlive] ?: true,
         playerCoverColors = p[Keys.K_playerCover] ?: true,
         snow = p[Keys.K_snow] ?: false,
+        translator = p[Keys.K_translator] ?: true,
+        aiProvider = p[Keys.K_aiProvider] ?: "OpenAI",
+        aiProviders = p[Keys.K_aiProviders] ?: "OpenAI;https://api.openai.com/v1|Gemini;https://generativelanguage.googleapis.com/v1beta/openai|Groq;https://api.groq.com/openai/v1",
+        aiModel = p[Keys.K_aiModel] ?: "",
+        aiApiKey = p[Keys.K_aiApiKey] ?: "",
+        aiPrompt = p[Keys.K_aiPrompt] ?: "",
+        aiTarget = p[Keys.K_aiTarget] ?: "",
         showBottomBar = p[Keys.K_bottomBar] ?: true,
         bubbleRadius = p[Keys.K_bubbleRadius] ?: 18,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
@@ -294,6 +315,13 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_keepAlive] = next.keepAlive
                 p[Keys.K_playerCover] = next.playerCoverColors
                 p[Keys.K_snow] = next.snow
+                p[Keys.K_translator] = next.translator
+                p[Keys.K_aiProvider] = next.aiProvider
+                p[Keys.K_aiProviders] = next.aiProviders
+                p[Keys.K_aiModel] = next.aiModel
+                p[Keys.K_aiApiKey] = next.aiApiKey
+                p[Keys.K_aiPrompt] = next.aiPrompt
+                p[Keys.K_aiTarget] = next.aiTarget
                 p[Keys.K_bottomBar] = next.showBottomBar
                 p[Keys.K_bubbleRadius] = next.bubbleRadius
                 p[Keys.K_bubbleTailRadius] = next.bubbleTailRadius
