@@ -688,19 +688,15 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
-                    androidx.compose.animation.Crossfade(playing, animationSpec = androidx.compose.animation.core.tween(220), label = "wave-cross") { active ->
-                        if (active) androidx.compose.material3.LinearWavyProgressIndicator(
-                            progress = { shownFraction.floatValue },
-                            color = content,
-                            trackColor = content.copy(alpha = 0.2f),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        ) else androidx.compose.material3.LinearProgressIndicator(
-                            progress = { shownFraction.floatValue },
-                            color = content,
-                            trackColor = content.copy(alpha = 0.2f),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        )
-                    }
+                    val amp = remember { androidx.compose.animation.core.Animatable(if (playing) 1f else 0f) }
+                    LaunchedEffect(playing) { amp.animateTo(if (playing) 1f else 0f, androidx.compose.animation.core.tween(240)) }
+                    androidx.compose.material3.LinearWavyProgressIndicator(
+                        progress = { shownFraction.floatValue },
+                        color = content,
+                        trackColor = content.copy(alpha = 0.2f),
+                        amplitude = { amp.value },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    )
                 }
             }
         }

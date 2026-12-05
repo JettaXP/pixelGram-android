@@ -350,11 +350,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
-    androidx.compose.animation.AnimatedVisibility(
-        ready,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(200)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(120)),
-    ) {
+    if (ready) {
         Column {
             FontSettings(settings, update)
             EmojiStyleSettings(settings, update)
