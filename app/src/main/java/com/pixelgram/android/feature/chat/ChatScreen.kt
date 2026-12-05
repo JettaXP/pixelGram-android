@@ -1380,11 +1380,12 @@ internal fun MessageBubble(
                         val text = if (zalgo) com.pixelgram.android.util.stripZalgo(message.text) else message.text
                         val entities = if (zalgo) emptyList() else message.entities
                         val lastLine = remember(text) { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+                        val linkColor = if (kotlin.math.abs(MaterialTheme.colorScheme.primary.luminance() - baseContainer.luminance()) < 0.25f) onContainer else MaterialTheme.colorScheme.primary
                         TextWithMeta(lastLine.floatValue, showMeta = message.reactions.isEmpty(), modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (message.reactions.isEmpty()) 5.dp else 2.dp)) {
                             MessageText(
                                 text,
                                 entities,
-                                MaterialTheme.colorScheme.primary,
+                                linkColor,
                                 onContainer,
                                 MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
                                 prefs.messageFontSize.toFloat(),
@@ -1397,7 +1398,21 @@ internal fun MessageBubble(
                     } else if (message.reactions.isEmpty() && !mediaOnly && !metaInside) {
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
-                    if (message.reactions.isNotEmpty()) {
+                    var reactionGhosts by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+                    var previousReactions by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+                    LaunchedEffect(message.reactions) {
+                        val current = message.reactions.map { it.emoji to it.count }
+                        if (previousReactions.isNotEmpty()) {
+                            val removed = previousReactions.filter { p -> current.none { it.first == p.first } }
+                            if (removed.isNotEmpty()) reactionGhosts = reactionGhosts + removed
+                        }
+                        previousReactions = current
+                        if (reactionGhosts.isNotEmpty()) {
+                            kotlinx.coroutines.delay(320)
+                            reactionGhosts = emptyList()
+                        }
+                    }
+                    if (message.reactions.isNotEmpty() || reactionGhosts.isNotEmpty()) {
                         ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 6.dp, top = 2.dp)) {
                             message.reactions.forEach { reaction -> androidx.compose.runtime.key(reaction.emoji) {
                                 val chosen = reaction.chosen
@@ -1444,6 +1459,27 @@ internal fun MessageBubble(
                                         } else {
                                             com.pixelgram.android.ui.components.AnimatedCounter(reaction.count, MaterialTheme.typography.labelMedium)
                                         }
+                                    }
+                                }
+                                }
+                            } }
+                            reactionGhosts.forEach { (emoji, count) -> androidx.compose.runtime.key("ghost$emoji") {
+                                val shrink = remember { androidx.compose.animation.core.Animatable(1f) }
+                                LaunchedEffect(Unit) { shrink.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = onContainer.copy(alpha = 0.1f),
+                                    contentColor = onContainer,
+                                    modifier = Modifier.graphicsLayer { val v = shrink.value; scaleX = v; scaleY = v; alpha = v.coerceIn(0f, 1f) },
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        ReactionGlyph(emoji, 18.dp)
+                                        Text(count.toString(), style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 }
@@ -1499,13 +1535,22 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
         }
         Column(Modifier.weight(1f, fill = false)) {
             Text(audio.title.ifBlank { audio.fileName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (audio.performer.isNotBlank()) {
+                Text(
+                    audio.performer,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalContentColor.current.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
             val time = if (current && state.duration > 0) {
                 com.pixelgram.android.feature.player.formatTime(state.position) + " / " + com.pixelgram.android.feature.player.formatTime(state.duration)
             } else {
                 com.pixelgram.android.feature.player.formatTime(audio.duration * 1000L)
             }
             Text(
-                listOf(audio.performer, time).filter { it.isNotBlank() }.joinToString(" · "),
+                time,
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalContentColor.current.copy(alpha = 0.7f),
                 maxLines = 1,
@@ -3144,7 +3189,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             )
         },
         text = {
-            androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 280.dp, max = 320.dp).heightIn(min = 48.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 220.dp, max = 280.dp).heightIn(min = 48.dp)) {
             if (canEveryone) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { everyone = !everyone },
@@ -4370,7 +4415,7 @@ private fun PinDialog(graph: com.pixelgram.android.AppGraph, chatId: Long, onDis
         icon = { Icon(Icons.Rounded.PushPin, null) },
         title = { Text(stringResource(R.string.pin_title)) },
         text = {
-            Column(Modifier.widthIn(min = 280.dp, max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.widthIn(min = 220.dp, max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(when {
                     saved || privateName != null -> R.string.pin_text_chat
                     channel -> R.string.pin_text_channel

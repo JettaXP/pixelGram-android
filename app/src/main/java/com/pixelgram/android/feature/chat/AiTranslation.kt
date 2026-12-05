@@ -10,13 +10,28 @@ import java.net.URL
 
 object AiTranslation {
 
+    private val Defaults = listOf(
+        "OpenAI" to "https://api.openai.com/v1",
+        "Gemini" to "https://generativelanguage.googleapis.com/v1beta/openai",
+        "Groq" to "https://api.groq.com/openai/v1",
+        "Claude" to "https://api.anthropic.com/v1",
+        "OpenRouter" to "https://openrouter.ai/api/v1",
+        "Mistral" to "https://api.mistral.ai/v1",
+        "DeepSeek" to "https://api.deepseek.com/v1",
+        "xAI" to "https://api.x.ai/v1",
+        "Together" to "https://api.together.xyz/v1",
+        "Cerebras" to "https://api.cerebras.ai/v1",
+        "Moonshot" to "https://api.moonshot.ai/v1",
+        "Onlysq" to "https://api.onlysq.me",
+    )
+
     fun providers(raw: String): List<Pair<String, String>> =
-        raw.split('|').mapNotNull { entry ->
+        (Defaults + raw.split('|').mapNotNull { entry ->
             val parts = entry.split(';')
             val name = parts.getOrNull(0)?.trim().orEmpty()
             val url = parts.getOrNull(1)?.trim().orEmpty()
             if (name.isNotEmpty() && url.isNotEmpty()) name to url else null
-        }
+        }).distinctBy { it.first }
 
     fun baseUrl(raw: String, provider: String): String? =
         providers(raw).firstOrNull { it.first == provider }?.second

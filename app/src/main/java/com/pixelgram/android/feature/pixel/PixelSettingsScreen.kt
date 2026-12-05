@@ -350,8 +350,16 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
-    FontSettings(settings, update)
-    EmojiStyleSettings(settings, update)
+    androidx.compose.animation.AnimatedVisibility(
+        ready,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(200)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(120)),
+    ) {
+        Column {
+            FontSettings(settings, update)
+            EmojiStyleSettings(settings, update)
+        }
+    }
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -1367,7 +1375,6 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
     var models by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<String>?>(null) }
     var modelMenu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var addService by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var apiKeyDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(settings.aiProvider, settings.aiApiKey) {
         if (settings.translator.not() && settings.aiApiKey.isNotBlank()) {
             loadingModels = true
@@ -1443,66 +1450,44 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         trailingIcon = {
                             androidx.compose.material3.IconButton(onClick = { modelMenu = true }) {
                                 if (loadingModels) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
-                                else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+                                else Icon(Icons.Rounded.KeyboardArrowDown, null)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
-                        androidx.compose.foundation.layout.Column(
-                            Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                        ) {
-                            (models ?: emptyList()).forEach { id ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                                    trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
-                                )
-                            }
-                            if ((models ?: emptyList()).isEmpty() && !loadingModels) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.ai_load_models_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    onClick = {},
-                                    enabled = false,
-                                )
+                    androidx.compose.material3.OutlinedTextField(
+                        settings.aiApiKey,
+                        { value -> update { it.copy(aiApiKey = value) } },
+                        label = { Text(stringResource(R.string.ai_api_key)) },
+                        singleLine = true,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
+                        androidx.compose.material3.DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                            androidx.compose.foundation.layout.Column(
+                                Modifier.width(280.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                            ) {
+                                (models ?: emptyList()).forEach { id ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(id, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                        trailingIcon = { if (settings.aiModel == id) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                        onClick = { update { it.copy(aiModel = id) }; modelMenu = false },
+                                    )
+                                }
+                                if ((models ?: emptyList()).isEmpty() && !loadingModels) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.ai_load_models_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                        onClick = {},
+                                        enabled = false,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            SettingsGroup {
-                SettingsItem(
-                    stringResource(R.string.ai_api_key),
-                    SegmentPosition.Single,
-                    if (settings.aiApiKey.isBlank()) stringResource(R.string.ai_api_key) else "\u2022".repeat(settings.aiApiKey.length.coerceAtMost(12)),
-                    Icons.Rounded.Key,
-                    trailing = {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                    onClick = { apiKeyDialog = true },
-                )
-            }
-            if (apiKeyDialog) {
-                var key by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(settings.aiApiKey) }
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { apiKeyDialog = false },
-                    title = { Text(stringResource(R.string.ai_api_key)) },
-                    text = {
-                        androidx.compose.material3.OutlinedTextField(
-                            key,
-                            { key = it },
-                            singleLine = true,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = { update { it.copy(aiApiKey = key) }; apiKeyDialog = false }) { Text(stringResource(R.string.action_done)) }
-                    },
-                    dismissButton = { androidx.compose.material3.TextButton(onClick = { apiKeyDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
-                )
             }
             SettingsGroup {
                 SettingsSwitch(
@@ -1548,7 +1533,7 @@ private val TranslationLanguages = listOf("English", "Russian", "Ukrainian", "Be
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TranslationLanguagePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
         androidx.compose.material3.ListItem(
             headlineContent = { Text(stringResource(R.string.ai_app_language)) },
             supportingContent = { Text(stringResource(R.string.ai_app_language_sub)) },

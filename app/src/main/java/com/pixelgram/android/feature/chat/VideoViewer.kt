@@ -279,7 +279,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             DropdownMenuPopup(expanded = settings, onDismissRequest = { settings = false }) {
                                 androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 1f,
                                     onCheckedChange = { speed = 1f; player.playbackParameters = PlaybackParameters(1f) },
@@ -289,7 +289,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.height(36.dp),
+                                    modifier = Modifier.weight(1f).height(36.dp),
                                 ) { Text("1x", style = MaterialTheme.typography.labelLarge) }
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 1.5f,
@@ -300,7 +300,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.height(36.dp),
+                                    modifier = Modifier.weight(1f).height(36.dp),
                                 ) { Text("1.5x", style = MaterialTheme.typography.labelLarge) }
                                 androidx.compose.material3.ToggleButton(
                                     checked = speed == 2f,
@@ -311,9 +311,10 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.height(36.dp),
+                                    modifier = Modifier.weight(1f).height(36.dp),
                                 ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
                                 }
+                                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
                                         com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Repeat, stringResource(R.string.viewer_loop), segment(0), checked = loop) {
                                             loop = !loop
