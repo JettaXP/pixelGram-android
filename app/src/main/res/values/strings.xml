@@ -1544,4 +1544,6 @@
     <string name="update_notification_text">Downloading update in the background</string>
     <string name="profile_shortcut">Create shortcut</string>
     <string name="profile_view_discussion">View discussion</string>
+    <string name="pixel_hide_stories">Hide stories</string>
+    <string name="pixel_hide_stories_sub">Stories stay in profiles, but the chat list no longer pulls them down from the top</string>
 </resources>

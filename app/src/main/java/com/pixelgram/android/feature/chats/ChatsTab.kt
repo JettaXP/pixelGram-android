@@ -187,7 +187,8 @@ fun ChatsTab(
     val storyOwners = snapshot.stories.filter { it.archived == archive }
     val storyHeight = with(density) { StoryRowHeight.toPx() }
     val stories = remember { StoryPull(scope, storyHeight) }
-    stories.hasStories = storyOwners.isNotEmpty()
+    stories.hasStories = storyOwners.isNotEmpty() && !appearance.hideStories
+    LaunchedEffect(appearance.hideStories) { if (appearance.hideStories) stories.collapse() }
     val tracker = remember { HideOnScroll(with(density) { HideDistance.toPx() }, with(density) { ShowDistance.toPx() }) }
     var newMessage by remember { mutableStateOf(false) }
     var fabMenu by remember { mutableStateOf(false) }
@@ -1091,6 +1092,10 @@ private class StoryPull(private val scope: kotlinx.coroutines.CoroutineScope, pr
 
     fun expand() {
         scope.launch { anim.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 380f)) }
+    }
+
+    fun collapse() {
+        scope.launch { anim.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f)) }
     }
 
     override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {

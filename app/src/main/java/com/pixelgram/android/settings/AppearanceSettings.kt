@@ -61,6 +61,7 @@ data class AppearanceSettings(
     val haptics: Boolean = true,
     val communityOneChat: Boolean = false,
     val hideAllChats: Boolean = false,
+    val hideStories: Boolean = false,
     val showDrawer: Boolean = true,
     val typingBubble: Boolean = true,
     val keepAlive: Boolean = true,
@@ -135,6 +136,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_haptics = booleanPreferencesKey("haptics")
         val K_communityOneChat = booleanPreferencesKey("community_one_chat")
         val K_hideAllChats = booleanPreferencesKey("hide_all_chats")
+        val K_hideStories = booleanPreferencesKey("hide_stories")
         val K_drawer = booleanPreferencesKey("show_drawer")
         val K_typingBubble = booleanPreferencesKey("typing_bubble")
         val K_keepAlive = booleanPreferencesKey("keep_alive")
@@ -173,7 +175,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
+        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget)
     }
@@ -237,6 +239,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         haptics = p[Keys.K_haptics] ?: true,
         communityOneChat = p[Keys.K_communityOneChat] ?: false,
         hideAllChats = p[Keys.K_hideAllChats] ?: false,
+        hideStories = p[Keys.K_hideStories] ?: false,
         showDrawer = p[Keys.K_drawer] ?: true,
         typingBubble = p[Keys.K_typingBubble] ?: true,
         keepAlive = p[Keys.K_keepAlive] ?: true,
@@ -311,6 +314,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_haptics] = next.haptics
                 p[Keys.K_communityOneChat] = next.communityOneChat
                 p[Keys.K_hideAllChats] = next.hideAllChats
+                p[Keys.K_hideStories] = next.hideStories
                 p[Keys.K_drawer] = next.showDrawer
                 p[Keys.K_typingBubble] = next.typingBubble
                 p[Keys.K_keepAlive] = next.keepAlive

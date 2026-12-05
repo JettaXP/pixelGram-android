@@ -277,7 +277,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
                             DropdownMenuPopup(expanded = settings, onDismissRequest = { settings = false }) {
-                                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                                androidx.compose.foundation.layout.Column(Modifier.width(248.dp).padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.ToggleButton(

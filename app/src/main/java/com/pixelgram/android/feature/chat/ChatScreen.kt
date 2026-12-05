@@ -3189,7 +3189,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             )
         },
         text = {
-            androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 220.dp, max = 280.dp).heightIn(min = 48.dp)) {
+            androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 220.dp, max = 280.dp).heightIn(min = 48.dp).animateContentSize(androidx.compose.animation.core.tween(220))) {
             if (canEveryone) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { everyone = !everyone },
@@ -4415,7 +4415,7 @@ private fun PinDialog(graph: com.pixelgram.android.AppGraph, chatId: Long, onDis
         icon = { Icon(Icons.Rounded.PushPin, null) },
         title = { Text(stringResource(R.string.pin_title)) },
         text = {
-            Column(Modifier.widthIn(min = 220.dp, max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.widthIn(min = 220.dp, max = 280.dp).animateContentSize(androidx.compose.animation.core.tween(220)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(when {
                     saved || privateName != null -> R.string.pin_text_chat
                     channel -> R.string.pin_text_channel

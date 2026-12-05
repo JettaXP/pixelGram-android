@@ -1603,4 +1603,6 @@
     <string name="update_notification_text">Скачиваю обновление в фоне</string>
     <string name="profile_shortcut">Создать ярлык</string>
     <string name="profile_view_discussion">Просмотреть обсуждение</string>
+    <string name="pixel_hide_stories">Скрывать истории</string>
+    <string name="pixel_hide_stories_sub">Истории останутся в профилях, но список чатов больше не оттягивает их сверху</string>
 </resources>

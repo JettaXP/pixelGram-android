@@ -1603,4 +1603,6 @@
     <string name="update_notification_text">Спампоўваю абнаўленне ў фонавым рэжыме</string>
     <string name="profile_shortcut">Стварыць цэтлік</string>
     <string name="profile_view_discussion">Праглядзець абмеркаванне</string>
+    <string name="pixel_hide_stories">Хаваць гісторыі</string>
+    <string name="pixel_hide_stories_sub">Гісторыі застаюцца ў профілях, але спіс чатаў больш не адцягвае іх зверху</string>
 </resources>

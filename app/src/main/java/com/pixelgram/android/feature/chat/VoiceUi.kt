@@ -83,7 +83,7 @@ fun VoiceButton(
     val lockAt = with(density) { LockDistance.toPx() }
     val latestTap by rememberUpdatedState(onTap)
     var lift by remember { mutableStateOf(0f) }
-    val scale by animateFloatAsState(if (recorder.active && !recorder.locked) (if (telegram) 1.12f else 1.35f) else 1f, label = "mic-scale")
+    val scale by animateFloatAsState(if (recorder.active && !recorder.locked) (if (telegram) 1f else 1.35f) else 1f, label = "mic-scale")
     val pulse by animateFloatAsState(1f + recorder.level * (if (telegram) 0.2f else 0.7f), tween(90), label = "mic-level")
     val recording = recorder.active && !recorder.locked
     val lockFade by animateFloatAsState(if (recorder.locked) 0f else 1f, tween(LockFadeMs), label = "lock-fade")

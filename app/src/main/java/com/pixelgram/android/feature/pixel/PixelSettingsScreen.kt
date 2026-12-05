@@ -265,6 +265,7 @@ internal fun GeneralPage(settings: AppearanceSettings, update: ((AppearanceSetti
         SettingsSwitch(stringResource(R.string.pixel_exact_numbers), settings.exactNumbers, { v -> update { it.copy(exactNumbers = v) } }, SegmentPosition.Middle, "999+ → 1234")
         SettingsSwitch(stringResource(R.string.pixel_archive_pull), settings.archivePull, { v -> update { it.copy(archivePull = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_archive_pull_sub))
         SettingsSwitch(stringResource(R.string.pixel_relative_last_seen), settings.relativeLastSeen, { v -> update { it.copy(relativeLastSeen = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_relative_last_seen_sub))
+        SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_hide_stories_sub))
         SettingsSwitch(stringResource(R.string.pixel_haptics), settings.haptics, { v -> update { it.copy(haptics = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_haptics_sub))
     }
 }
@@ -351,12 +352,9 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
-    if (ready) {
-        Column {
-            FontSettings(settings, update)
-            EmojiStyleSettings(settings, update)
-        }
-    }
+    if (!ready) return
+    FontSettings(settings, update)
+    EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -424,7 +422,7 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             link = "pg://pixel/appearance",
         )
     }
-    if (ready) SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
+    SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -1396,7 +1394,8 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
         exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 320.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.ai_provider), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1488,6 +1487,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
 
                 }
             }
+            }
             SettingsGroup {
                 SettingsSwitch(
                     stringResource(R.string.ai_prompt_default),
@@ -1532,23 +1532,24 @@ private val TranslationLanguages = listOf("English", "Russian", "Ukrainian", "Be
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TranslationLanguagePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
-        androidx.compose.material3.ListItem(
-            headlineContent = { Text(stringResource(R.string.ai_app_language)) },
-            supportingContent = { Text(stringResource(R.string.ai_app_language_sub)) },
-            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
-            trailingContent = { if (settings.aiTarget.isBlank()) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-            modifier = Modifier.clickable { update { it.copy(aiTarget = "") } },
+    SettingsGroup {
+        SettingsItem(
+            stringResource(R.string.ai_app_language),
+            SegmentPosition.Top,
+            stringResource(R.string.ai_app_language_sub),
+            Icons.Rounded.AutoAwesome,
+            trailing = { if (settings.aiTarget.isBlank()) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+            onClick = { update { it.copy(aiTarget = "") } },
         )
-        androidx.compose.material3.HorizontalDivider()
-        TranslationLanguages.forEach { lang ->
-            androidx.compose.material3.ListItem(
-                headlineContent = { Text(lang) },
-                leadingContent = { Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) },
-                trailingContent = { if (settings.aiTarget == lang) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                modifier = Modifier.clickable { update { it.copy(aiTarget = lang) } },
+        TranslationLanguages.forEachIndexed { index, lang ->
+            SettingsItem(
+                lang,
+                segmentPosition(index + 1, TranslationLanguages.size + 1),
+                null,
+                Icons.Rounded.Language,
+                trailing = { if (settings.aiTarget == lang) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = { update { it.copy(aiTarget = lang) } },
             )
-            androidx.compose.material3.HorizontalDivider()
         }
     }
 }
