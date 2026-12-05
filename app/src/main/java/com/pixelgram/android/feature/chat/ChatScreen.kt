@@ -2807,16 +2807,35 @@ private object MessageTranslation {
 @Composable
 private fun MessageTranslationHost() {
     val message = MessageTranslation.message ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val copied = stringResource(R.string.profile_copied)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { MessageTranslation.message = null },
         title = { Text(stringResource(R.string.action_translate)) },
         text = {
-            if (MessageTranslation.failed) Text(stringResource(R.string.translation_failed))
-            else Text(MessageTranslation.text ?: stringResource(R.string.translation_loading))
+            Column {
+                if (MessageTranslation.failed) Text(stringResource(R.string.translation_failed))
+                else Text(MessageTranslation.text ?: stringResource(R.string.translation_loading))
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { MessageTranslation.message = null },
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.action_close)) }
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            MessageTranslation.text?.let {
+                                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(null, it))
+                                android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        enabled = !MessageTranslation.failed && MessageTranslation.text != null,
+                    ) { Text(stringResource(R.string.action_copy)) }
+                }
+            }
         },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = { MessageTranslation.message = null }) { Text(stringResource(R.string.action_close)) }
-        },
+        confirmButton = {},
     )
 }
 
