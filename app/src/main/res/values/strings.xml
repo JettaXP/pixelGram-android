@@ -1540,4 +1540,6 @@
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <string name="changelog_title">What’s new in %1$s</string>
+    <string name="update_notification_text">Downloading update in the background</string>
 </resources>

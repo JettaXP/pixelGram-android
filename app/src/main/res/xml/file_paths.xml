@@ -3,4 +3,5 @@
     <cache-path name="stories" path="stories/" />
     <cache-path name="shots" path="shots/" />
     <files-path name="tdlib" path="." />
+    <external-files-path name="updates" path="updates/" />
 </paths>

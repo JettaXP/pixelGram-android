@@ -1599,4 +1599,6 @@
         <item quantity="many">%1$d удзельнікаў</item>
         <item quantity="other">%1$d удзельнікаў</item>
     </plurals>
+    <string name="changelog_title">Што новага ў %1$s</string>
+    <string name="update_notification_text">Спампоўваю абнаўленне ў фонавым рэжыме</string>
 </resources>

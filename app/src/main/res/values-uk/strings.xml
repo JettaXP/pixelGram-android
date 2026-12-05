@@ -1599,4 +1599,6 @@
         <item quantity="many">%1$d учасників</item>
         <item quantity="other">%1$d учасників</item>
     </plurals>
+    <string name="changelog_title">Що нового в %1$s</string>
+    <string name="update_notification_text">Завантажую оновлення у фоні</string>
 </resources>

@@ -1,7 +1,9 @@
 package com.pixelgram.android.update
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -31,11 +32,34 @@ sealed interface UpdateState {
 
 object Updater {
     private const val Release = "https://api.github.com/repos/JettaXP/pixelGram-android/releases/latest"
+    private const val ReleaseTag = "https://api.github.com/repos/JettaXP/pixelGram-android/releases/tags/v"
     private val BuildPattern = Regex("build (\\d+)(?![.\\d])")
 
     var state by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
+    var changelog by mutableStateOf<String?>(null)
+        private set
     private var job: Job? = null
+
+    private fun prefs(context: Context) = context.getSharedPreferences("updater", Context.MODE_PRIVATE)
+
+    fun checkChangelog(context: Context, scope: CoroutineScope) {
+        val p = prefs(context)
+        if (p.getInt("seen", 0) >= BuildConfig.VERSION_CODE) return
+        p.edit().putInt("seen", BuildConfig.VERSION_CODE).apply()
+        scope.launch {
+            val body = withContext(Dispatchers.IO) {
+                runCatching { JSONObject(get(ReleaseTag + BuildConfig.VERSION_NAME)).optString("body").trim() }.getOrNull()
+            }
+            if (body.isNullOrBlank()) return@launch
+            val cut = body.indexOf("Changes since")
+            changelog = (if (cut >= 0) body.substring(cut).substringAfter('\n') else body).trim().ifBlank { body }
+        }
+    }
+
+    fun dismissChangelog() {
+        changelog = null
+    }
 
     fun check(scope: CoroutineScope) {
         if (state is UpdateState.Checking || state is UpdateState.Downloading) return
@@ -75,47 +99,81 @@ object Updater {
 
     fun download(context: Context, scope: CoroutineScope) {
         val available = state as? UpdateState.Available ?: return
+        val dm = context.getSystemService(DownloadManager::class.java) ?: run { state = UpdateState.Failed("no download manager"); return }
+        val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val target = File(dir, "pixelGram-${available.build}.apk")
+        val request = DownloadManager.Request(Uri.parse(available.url))
+            .setTitle(context.getString(com.pixelgram.android.R.string.update_downloading, available.version))
+            .setDescription(context.getString(com.pixelgram.android.R.string.update_notification_text))
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(true)
+        if (context.getExternalFilesDir(null) != null) request.setDestinationInExternalFilesDir(context, null, "updates/pixelGram-${available.build}.apk")
+        else request.setDestination(Uri.fromFile(target))
+        val id = dm.enqueue(request)
+        prefs(context).edit().putLong("id", id).putInt("build", available.build).putString("version", available.version).apply()
         state = UpdateState.Downloading(available.build, 0f, available.version)
+        poll(context, scope)
+    }
+
+    fun resume(context: Context, scope: CoroutineScope) {
+        if (state is UpdateState.Downloading || state is UpdateState.Ready) return
+        val p = prefs(context)
+        if (p.getLong("id", 0L) == 0L) return
+        val build = p.getInt("build", 0)
+        val version = p.getString("version", build.toString()) ?: build.toString()
+        state = UpdateState.Downloading(build, 0f, version)
+        poll(context, scope)
+    }
+
+    private fun poll(context: Context, scope: CoroutineScope) {
+        val p = prefs(context)
+        val id = p.getLong("id", 0L)
+        if (id == 0L) return
+        val build = p.getInt("build", 0)
+        val version = p.getString("version", build.toString()) ?: build.toString()
+        val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates")
+        val target = File(dir, "pixelGram-$build.apk")
+        if (target.exists() && target.length() > 0) {
+            state = UpdateState.Ready(build, target, version)
+            p.edit().remove("id").apply()
+            return
+        }
         job = scope.launch {
-            state = withContext(Dispatchers.IO) {
-                runCatching {
-                    val dir = File(context.filesDir, "updates").apply { mkdirs() }
-                    dir.listFiles()?.forEach { it.delete() }
-                    val target = File(dir, "pixelGram-${available.build}.apk")
-                    var conn = URL(available.url).openConnection() as HttpURLConnection
-                    conn.instanceFollowRedirects = true
-                    conn.connectTimeout = 30_000
-                    conn.readTimeout = 60_000
-                    var hops = 0
-                    while (conn.responseCode in 300..399 && hops++ < 5) {
-                        val next = conn.getHeaderField("Location")
-                        conn.disconnect()
-                        conn = URL(next).openConnection() as HttpURLConnection
-                    }
-                    val total = conn.contentLengthLong.takeIf { it > 0 } ?: available.size
-                    conn.inputStream.use { input ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var done = 0L
-                            while (true) {
-                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                done += read
-                                if (total > 0 && kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive != false) state = UpdateState.Downloading(available.build, (done.toFloat() / total).coerceIn(0f, 1f), available.version)
-                            }
+            val dm = context.getSystemService(DownloadManager::class.java) ?: return@launch
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                val query = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val cursor = dm.query(DownloadManager.Query().setFilterById(id))
+                        cursor.use {
+                            if (!it.moveToFirst()) return@runCatching null
+                            val status = it.getInt(it.getColumnIndex(DownloadManager.COLUMN_STATUS))
+                            val done = it.getLong(it.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            val total = it.getLong(it.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            Triple(status, done, total)
                         }
-                    }
-                    conn.disconnect()
-                    UpdateState.Ready(available.build, target, available.version)
-                }.getOrElse {
-                    if (it is kotlinx.coroutines.CancellationException) {
-                        File(context.filesDir, "updates").listFiles()?.forEach { f -> f.delete() }
-                        throw it
-                    }
-                    UpdateState.Failed(it.message ?: "error")
+                    }.getOrNull()
                 }
+                if (query == null) {
+                    state = UpdateState.Failed("download lost")
+                    p.edit().remove("id").apply()
+                    break
+                }
+                val (status, done, total) = query
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    state = UpdateState.Ready(build, target, version)
+                    p.edit().remove("id").apply()
+                    break
+                }
+                if (status == DownloadManager.STATUS_FAILED) {
+                    state = UpdateState.Failed("download failed")
+                    p.edit().remove("id").apply()
+                    dm.remove(id)
+                    break
+                }
+                if (total > 0) state = UpdateState.Downloading(build, (done.toFloat() / total).coerceIn(0f, 1f), version)
+                kotlinx.coroutines.delay(500)
             }
         }
     }
@@ -130,7 +188,12 @@ object Updater {
         }
     }
 
-    fun cancel() {
+    fun cancel(context: Context) {
+        val p = prefs(context)
+        val id = p.getLong("id", 0L)
+        if (id != 0L) context.getSystemService(DownloadManager::class.java)?.remove(id)
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "updates").listFiles()?.forEach { it.delete() }
+        p.edit().remove("id").apply()
         job?.cancel()
         state = UpdateState.Idle
     }

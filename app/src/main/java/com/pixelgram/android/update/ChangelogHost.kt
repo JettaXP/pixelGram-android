@@ -1,0 +1,38 @@
+package com.pixelgram.android.update
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.pixelgram.android.AppGraph
+import com.pixelgram.android.BuildConfig
+import com.pixelgram.android.R
+
+@Composable
+fun ChangelogHost(graph: AppGraph) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { Updater.checkChangelog(context, graph.scope); Updater.resume(context, graph.scope) }
+    val notes = Updater.changelog ?: return
+    AlertDialog(
+        onDismissRequest = { Updater.dismissChangelog() },
+        title = { Text(stringResource(R.string.changelog_title, BuildConfig.VERSION_NAME)) },
+        text = {
+            Text(
+                notes,
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { Updater.dismissChangelog() }) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}

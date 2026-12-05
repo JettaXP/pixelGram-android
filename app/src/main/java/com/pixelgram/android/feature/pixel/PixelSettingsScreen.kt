@@ -1023,7 +1023,7 @@ private fun UpdateCard() {
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.update_download)) }
                     is com.pixelgram.android.update.UpdateState.Downloading -> androidx.compose.material3.OutlinedButton(
-                        onClick = { updater.cancel() },
+                        onClick = { updater.cancel(context) },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.action_cancel)) }
