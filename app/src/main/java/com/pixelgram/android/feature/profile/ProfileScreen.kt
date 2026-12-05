@@ -96,6 +96,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Cake
@@ -295,6 +296,12 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                             IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) }
                             ProfileMoreMenu(graph, navigator, userId, username, full, more, onDismiss = { more = false }, onQr = { showQr = true }, chatId = chatId)
                         }
+                    } else if (userId == 0L && group != null && chat != null) {
+                        Box {
+                            var groupMore by remember { mutableStateOf(false) }
+                            IconButton(onClick = { groupMore = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) }
+                            GroupProfileMoreMenu(graph, navigator, chatId, group, supergroup, groupFull, groupMore, onDismiss = { groupMore = false }, onLeave = { confirmLeave = true })
+                        }
                     }
                 },
             )
@@ -331,6 +338,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 var joined by remember(chatId) { mutableStateOf<Boolean?>(null) }
                 val member = joined ?: (supergroup?.status?.let { it !is TdApi.ChatMemberStatusLeft && it !is TdApi.ChatMemberStatusBanned } == true)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val shareText = listOfNotNull(groupFull?.description?.takeIf { it.isNotBlank() }, shareLink).joinToString("\n\n")
                     if (!member) ProfileAction(Icons.Rounded.PersonAdd, stringResource(if (group.isChannel) R.string.profile_subscribe else R.string.profile_join)) {
                         joined = true
                         scope.launch { runCatching { graph.td.send(TdApi.JoinChat(chatId)) }.onFailure { joined = false } }
@@ -340,23 +348,12 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     groupFull?.linkedChatId?.takeIf { it != 0L }?.let { linked ->
                         ProfileAction(if (group.isChannel) Icons.Rounded.Forum else Icons.Rounded.Campaign, stringResource(if (group.isChannel) R.string.profile_discussion else R.string.profile_channel)) { navigator.open(ChatKey(linked)) }
                     }
-                    if (shareLink != null) ProfileAction(Icons.Rounded.Share, stringResource(R.string.profile_share)) {
-                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareLink)
+                    if (shareLink != null) ProfileAction(Icons.Rounded.Share, stringResource(if (group.isChannel) R.string.profile_link else R.string.profile_share)) {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareText)
                         shareContext.startActivity(android.content.Intent.createChooser(send, null))
                     }
                     if (com.pixelgram.android.feature.admin.canManage(supergroup?.status)) ProfileAction(Icons.Rounded.Settings, stringResource(R.string.admin_manage)) { navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId)) }
                     else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) { confirmLeave = true }
-                    var groupMore by remember { mutableStateOf(false) }
-                    Box {
-                        with(this@Row) { ProfileAction(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) { groupMore = true } }
-                        androidx.compose.material3.DropdownMenu(expanded = groupMore, onDismissRequest = { groupMore = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_lock)) },
-                                leadingIcon = { Icon(Icons.Rounded.Lock, null) },
-                                onClick = { groupMore = false; navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) },
-                            )
-                        }
-                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 val context = LocalContext.current
@@ -713,6 +710,96 @@ internal fun playlistName(user: com.pixelgram.android.td.UserInfo?): String {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+@Composable
+private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: Long, group: TdApi.ChatTypeSupergroup, supergroup: TdApi.Supergroup?, groupFull: TdApi.SupergroupFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onLeave: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var folders by remember { mutableStateOf(false) }
+    val chat = remember(chatId) { graph.store.chat(chatId) }
+    val member = supergroup?.status?.let { it !is TdApi.ChatMemberStatusLeft && it !is TdApi.ChatMemberStatusBanned } ?: false
+    val publicName = supergroup?.usernames?.activeUsernames?.firstOrNull()
+    val shareLink = publicName?.let { "https://t.me/$it" } ?: groupFull?.inviteLink?.inviteLink
+    val shareText = listOfNotNull(groupFull?.description?.takeIf { it.isNotBlank() }, shareLink).joinToString("\n\n")
+    val title = chat?.title.orEmpty()
+    androidx.compose.material3.DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+        androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+            var group1 = 1
+            if (groupFull?.linkedChatId?.takeIf { it != 0L } != null) group1++
+            com.pixelgram.android.feature.player.PlayerMenuGroup(group1) { segment ->
+                var at = 0
+                if (shareLink != null) {
+                    at++
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Share, stringResource(R.string.profile_share), segment(0)) {
+                        onDismiss()
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                        context.startActivity(android.content.Intent.createChooser(send, null))
+                    }
+                }
+                groupFull?.linkedChatId?.takeIf { it != 0L }?.let { linked ->
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Forum, stringResource(R.string.profile_view_discussion), segment(at), trailing = true) { onDismiss(); navigator.open(ChatKey(linked)) }
+                }
+            }
+            com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.AddToHomeScreen, stringResource(R.string.profile_shortcut), segment(0)) {
+                    onDismiss()
+                    runCatching {
+                        val sm = context.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return@runCatching
+                        if (!sm.isRequestPinShortcutSupported) return@runCatching
+                        val intent = android.content.Intent(context, com.pixelgram.android.MainActivity::class.java)
+                            .setAction(com.pixelgram.android.notify.Notifier.OpenChatAction)
+                            .putExtra(com.pixelgram.android.notify.Notifier.ExtraChat, chatId)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val info = android.content.pm.ShortcutInfo.Builder(context, "chat_$chatId")
+                            .setShortLabel(title.take(12).ifBlank { chatId.toString() })
+                            .setLongLabel(title)
+                            .setIcon(android.graphics.drawable.Icon.createWithResource(context, R.mipmap.ic_launcher))
+                            .setIntent(intent)
+                            .build()
+                        sm.requestPinShortcut(info, null)
+                    }
+                }
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Folder, stringResource(R.string.profile_add_folder), segment(1)) { onDismiss(); folders = true }
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Lock, stringResource(R.string.chat_lock), segment(2), trailing = true) { onDismiss(); navigator.open(com.pixelgram.android.nav.ChatLockKey(chatId)) }
+            }
+            if (member && !com.pixelgram.android.feature.admin.canManage(supergroup?.status)) com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave), segment(0), error = true) { onDismiss(); onLeave() }
+            }
+        }
+    }
+    if (folders) {
+        val list = graph.store.snapshot.collectAsState().value.folders
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { folders = false },
+            title = { Text(stringResource(R.string.profile_add_folder)) },
+            text = {
+                Column {
+                    list.forEach { folder ->
+                        androidx.compose.material3.ListItem(
+                            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable {
+                                folders = false
+                                scope.launch {
+                                    runCatching {
+                                        val current = graph.td.send(TdApi.GetChatFolder(folder.id))
+                                        if (chatId !in current.includedChatIds) {
+                                            current.includedChatIds = current.includedChatIds + chatId
+                                            current.excludedChatIds = current.excludedChatIds.filter { it != chatId }.toLongArray()
+                                            graph.td.send(TdApi.EditChatFolder(folder.id, current))
+                                        }
+                                    }
+                                }
+                            },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            leadingContent = { Icon(Icons.Rounded.Folder, null) },
+                            headlineContent = { Text(folder.title) },
+                        )
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { folders = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}
+
 private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long, username: String?, full: TdApi.UserFullInfo?, expanded: Boolean, onDismiss: () -> Unit, onQr: () -> Unit, chatId: Long = 0L) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current

@@ -1542,4 +1542,7 @@
     </plurals>
     <string name="changelog_title">What’s new in %1$s</string>
     <string name="update_notification_text">Downloading update in the background</string>
+    <string name="profile_link">Link</string>
+    <string name="profile_shortcut">Create shortcut</string>
+    <string name="profile_view_discussion">View discussion</string>
 </resources>

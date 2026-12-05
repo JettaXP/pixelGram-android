@@ -1601,4 +1601,7 @@
     </plurals>
     <string name="changelog_title">Што новага ў %1$s</string>
     <string name="update_notification_text">Спампоўваю абнаўленне ў фонавым рэжыме</string>
+    <string name="profile_link">Спасылка</string>
+    <string name="profile_shortcut">Стварыць цэтлік</string>
+    <string name="profile_view_discussion">Праглядзець абмеркаванне</string>
 </resources>
