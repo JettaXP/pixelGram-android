@@ -688,35 +688,16 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
                 ) {
-                    val amp = remember { androidx.compose.animation.core.Animatable(if (playing) 1f else 0f) }
-                    val phase = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(playing) { amp.animateTo(if (playing) 1f else 0f, androidx.compose.animation.core.tween(260)) }
-                    LaunchedEffect(playing) {
-                        if (!playing) return@LaunchedEffect
-                        var last = 0L
-                        while (true) {
-                            val now = androidx.compose.runtime.withFrameNanos { it }
-                            if (last != 0L) phase.snapTo(phase.value + (now - last) / 380_000_000f)
-                            last = now
+                    androidx.compose.animation.Crossfade(playing, animationSpec = androidx.compose.animation.core.tween(240), label = "bar-cross") { active ->
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            if (active) androidx.compose.material3.LinearWavyProgressIndicator(
+                                progress = { shownFraction.floatValue },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) else androidx.compose.material3.LinearProgressIndicator(
+                                progress = { shownFraction.floatValue },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
-                    }
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-                        val fraction = shownFraction.floatValue.coerceIn(0f, 1f)
-                        val stroke = 3.dp.toPx()
-                        val amplitude = amp.value * 3.dp.toPx()
-                        val wavelength = 22.dp.toPx()
-                        val midY = size.height / 2f
-                        val endX = size.width * fraction
-                        val path = androidx.compose.ui.graphics.Path()
-                        var x = 0f
-                        var first = true
-                        while (x <= endX) {
-                            val y = midY + kotlin.math.sin((x / wavelength + phase.value) * 2f * Math.PI.toFloat()) * amplitude
-                            if (first) { path.moveTo(x, y); first = false } else path.lineTo(x, y)
-                            x += 1.5.dp.toPx()
-                        }
-                        if (fraction > 0f) drawPath(path, content, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                        if (fraction < 1f) drawLine(content.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(endX, midY), androidx.compose.ui.geometry.Offset(size.width, midY), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     }
                 }
             }
