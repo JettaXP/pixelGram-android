@@ -252,7 +252,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         bubbleRadius = p[Keys.K_bubbleRadius] ?: 18,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
         messageFontSize = p[Keys.K_messageFontSize] ?: 16,
-        doubleTapEmoji = (p[Keys.K_doubleTapEmoji] ?: "❤").let(com.pixelgram.android.util::fixEmoji),
+        doubleTapEmoji = (p[Keys.K_doubleTapEmoji] ?: "❤").let { com.pixelgram.android.util.fixEmoji(it) },
         composerStyle = p[Keys.K_composerStyle] ?: "messages",
         appFont = p[Keys.K_appFont] ?: "google_sans",
         emojiStyle = p[Keys.K_emojiStyle] ?: "system",

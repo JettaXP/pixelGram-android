@@ -204,6 +204,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import com.pixelgram.android.util.fixEmoji
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -2941,7 +2942,7 @@ private fun MessageMenu(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        Icons.Rounded.KeyboardArrowRight,
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (allReactions) 90f else 0f },

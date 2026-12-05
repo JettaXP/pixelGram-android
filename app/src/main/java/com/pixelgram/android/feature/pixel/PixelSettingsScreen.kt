@@ -1442,7 +1442,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         trailingIcon = {
                             androidx.compose.material3.IconButton(onClick = { modelMenu = true }) {
                                 if (loadingModels) androidx.compose.material3.LoadingIndicator(Modifier.size(18.dp))
-                                else Icon(Icons.Rounded.KeyboardArrowRight, null)
+                                else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1474,7 +1474,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                     stringResource(R.string.ai_api_key),
                     SegmentPosition.Single,
                     if (settings.aiApiKey.isBlank()) stringResource(R.string.ai_api_key) else "\u2022".repeat(settings.aiApiKey.length.coerceAtMost(12)),
-                    Icons.Rounded.Key,
+                    Icons.Rounded.VpnKey,
                     trailing = {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     },
