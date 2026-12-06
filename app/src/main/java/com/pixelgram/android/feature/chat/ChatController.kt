@@ -49,6 +49,8 @@ data class UiMessage(
     val forwardFromId: Long = 0L,
     val forwardFromName: String = "",
     val forwardHidden: Boolean = false,
+    val forwardChatId: Long = 0,
+    val forwardMessageId: Long = 0,
 )
 
 @Immutable
@@ -822,6 +824,16 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
             else -> forwardInfo?.source?.senderName.orEmpty()
         },
         forwardHidden = forwardInfo?.origin is TdApi.MessageOriginHiddenUser,
+        forwardChatId = when (val origin = forwardInfo?.origin) {
+            is TdApi.MessageOriginChannel -> origin.chatId
+            is TdApi.MessageOriginChat -> origin.senderChatId
+            else -> 0L
+        },
+        forwardMessageId = when (val origin = forwardInfo?.origin) {
+            is TdApi.MessageOriginChannel -> origin.messageId
+            is TdApi.MessageOriginChat -> origin.messageId
+            else -> 0L
+        },
     )
 }
 

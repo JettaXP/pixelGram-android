@@ -677,9 +677,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     files = snapshot.files,
                                     onNeedFile = graph.store::requestFileAsync,
                                     onOpenPhoto = { list, index -> viewer = list to index },
-                                    reply = reply,
-                                    replySender = reply?.let { snapshot.users[it.senderId]?.name ?: graph.store.chat(it.senderId)?.title.orEmpty() },
+                                    reply = if (repliesChat) null else reply,
+                                    replySender = if (repliesChat) null else reply?.let { snapshot.users[it.senderId]?.name ?: graph.store.chat(it.senderId)?.title.orEmpty() },
                                     onReplyClick = { jumpTo(message.replyToId) },
+                                    hideForward = repliesChat,
+                                    squareMedia = repliesChat,
                                     onOpenUser = { userId -> navigator.open(ProfileKey(userId)) },
                                     onVote = { options -> controller.vote(message, options) },
                                     onPay = { com.pixelgram.android.feature.premium.PaymentRequest.current = TdApi.InputInvoiceMessage(chatId, message.id) },
@@ -738,6 +740,54 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                         }
                                     },
                                 )
+                            }
+                            if (repliesChat && !message.service) {
+                                val quoted = reply
+                                if (quoted != null) {
+                                    val quoteChat = graph.store.chat(quoted.chatId)
+                                    Surface(
+                                        onClick = {
+                                            navigator.open(ChatKey(quoted.chatId))
+                                            com.pixelgram.android.nav.PendingNav.jump = quoted.chatId to quoted.id
+                                        },
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.fillMaxWidth(0.9f).padding(top = 4.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        ) {
+                                            Avatar(
+                                                title = quoteChat?.title.orEmpty(),
+                                                seed = quoted.chatId,
+                                                path = quoteChat?.photo?.small?.id?.let { snapshot.files[it] },
+                                                minithumb = quoteChat?.photo?.minithumbnail?.data,
+                                                size = 26.dp,
+                                                onNeedFile = { quoteChat?.photo?.small?.id?.let(graph.store::requestFileAsync) },
+                                            )
+                                            Column {
+                                                Text(snapshot.users[snapshot.meId]?.name.orEmpty(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(quoted.text.ifBlank { quoteChat?.title.orEmpty() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (message.forwardChatId != 0L && message.forwardMessageId != 0L) {
+                                    androidx.compose.material3.FilledTonalButton(
+                                        onClick = {
+                                            navigator.open(ChatKey(message.forwardChatId))
+                                            com.pixelgram.android.nav.PendingNav.jump = message.forwardChatId to message.forwardMessageId
+                                        },
+                                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                                        modifier = Modifier.fillMaxWidth(0.6f).padding(top = 6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Forum, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.chat_view_in_chat), style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1155,6 +1205,8 @@ internal fun MessageBubble(
     onVote: (IntArray) -> Unit = {},
     onPay: () -> Unit = {},
     onOpenForward: (Long, Boolean) -> Unit = { _, _ -> },
+    hideForward: Boolean = false,
+    squareMedia: Boolean = false,
 ) {
     val prefs = com.pixelgram.android.ui.theme.LocalAppearance.current
     var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -1331,7 +1383,7 @@ internal fun MessageBubble(
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp).clickable { ComposerRequests.text = "@$bot " },
                         )
                     }
-                    if (message.forwardFromId != 0L || message.forwardFromName.isNotBlank()) {
+                    if (!hideForward && (message.forwardFromId != 0L || message.forwardFromName.isNotBlank())) {
                         val forwardGraph = com.pixelgram.android.LocalGraph.current
                         val forwardSnapshot = forwardGraph.store.snapshot.collectAsState().value
                         val forwardUser = forwardSnapshot.users[message.forwardFromId]
@@ -1394,7 +1446,7 @@ internal fun MessageBubble(
                     val photos = if (message.parts.isNotEmpty()) message.parts else listOf(message).filter { it.mediaFileId != 0 && it.content is TdApi.MessagePhoto }
                     val mediaOnly = photos.isNotEmpty() && message.text.isBlank() && message.reactions.isEmpty()
                     if (photos.isNotEmpty()) Box {
-                        PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts)
+                        PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia)
                         if (mediaOnly) {
                             Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                                 Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
@@ -1832,7 +1884,7 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
 }
 
 @Composable
-private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet()) {
+private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false) {
     val rows = when (photos.size) {
         1 -> listOf(photos)
         2 -> listOf(photos)
@@ -1859,7 +1911,7 @@ private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFi
                     val small = 4.dp
                     val isPicked = photo.id in picked
                     val inset by androidx.compose.animation.core.animateDpAsState(if (isPicked) 8.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pick")
-                    Box(Modifier.weight(1f).aspectRatio(if (single) ratio else if (row.size == 1) 1.6f else 1f)) {
+                    Box(Modifier.weight(1f).aspectRatio(if (forceSquare) 1f else if (single) ratio else if (row.size == 1) 1.6f else 1f)) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current).data(path?.let(::File) ?: photo.mediaThumb).crossfade(true).build(),
                             contentDescription = null,

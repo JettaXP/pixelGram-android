@@ -1553,4 +1553,5 @@
     <string name="chat_unread_divider">Unread messages</string>
     <string name="chat_jump_missing">Message doesn’t exist</string>
     <string name="service_left_plain">Left the chat</string>
+    <string name="chat_view_in_chat">View in chat</string>
 </resources>

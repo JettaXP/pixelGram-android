@@ -1612,4 +1612,5 @@
     <string name="chat_unread_divider">Непрочитанные сообщения</string>
     <string name="chat_jump_missing">Сообщение не найдено</string>
     <string name="service_left_plain">Покинул(а) группу</string>
+    <string name="chat_view_in_chat">Открыть в чате</string>
 </resources>
