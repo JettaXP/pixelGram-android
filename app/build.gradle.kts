@@ -111,6 +111,7 @@ val copyChangelog = tasks.register<Copy>("copyChangelog") {
     into(layout.projectDirectory.dir("src/main/assets"))
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(copyChangelog) }
+tasks.matching { it.name.startsWith("lint") }.configureEach { dependsOn(copyChangelog) }
 
 dependencies {
     implementation(project(":tdlib"))
