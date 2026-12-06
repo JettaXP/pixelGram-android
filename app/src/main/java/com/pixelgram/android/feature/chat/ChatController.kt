@@ -82,7 +82,7 @@ data class ChatUi(
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0) {
     private val topic: TdApi.MessageTopic? = if (topicId != 0) TdApi.MessageTopicForum(topicId) else null
-    private val readSource: org.drinkless.tdlib.TdApi.MessageSource = if (topicId != 0) TdApi.MessageSourceMessageThread(chatId, topicId) else TdApi.MessageSourceChat()
+    private val readSource: org.drinkless.tdlib.TdApi.MessageSource = if (topicId != 0) TdApi.MessageSourceForumTopicHistory() else TdApi.MessageSourceChatHistory()
 
     fun translate(message: UiMessage, language: String, done: (String?) -> Unit) {
         scope.launch {
