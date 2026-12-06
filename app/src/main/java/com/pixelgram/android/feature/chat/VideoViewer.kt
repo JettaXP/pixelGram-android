@@ -281,22 +281,24 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.width(232.dp)) {
                                 Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Speeds.forEach { value ->
-                                        val chosen = value == speed
-                                        Box(
-                                            Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(if (chosen) 14.dp else 8.dp))
-                                                .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                .clickable {
-                                                    speed = value
-                                                    player.playbackParameters = PlaybackParameters(value)
-                                                }
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                    Speeds.forEachIndexed { position, value ->
+                                        androidx.compose.material3.ToggleButton(
+                                            checked = speed == value,
+                                            onCheckedChange = { speed = value; player.playbackParameters = PlaybackParameters(value) },
+                                            shapes = when (position) {
+                                                0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                                Speeds.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                                else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                            },
+                                            colors = androidx.compose.material3.ToggleButtonDefaults.colors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                                            modifier = Modifier.weight(1f).height(36.dp),
                                         ) {
-                                            Text(speedLabel(value), style = MaterialTheme.typography.labelLarge, color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                            Text(speedLabel(value), style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }
