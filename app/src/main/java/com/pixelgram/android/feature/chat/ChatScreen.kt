@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import com.pixelgram.android.util.chatListTime
 import androidx.compose.material.icons.rounded.FavoriteBorder
