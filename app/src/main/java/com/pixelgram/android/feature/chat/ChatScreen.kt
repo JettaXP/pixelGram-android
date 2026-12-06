@@ -232,6 +232,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val snapshot by graph.store.snapshot.collectAsState()
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
+    val repliesChat = privateUserId == RepliesUserId
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
     var viewer by remember { mutableStateOf<Pair<List<UiMessage>, Int>?>(null) }
     var menuFor by remember { mutableStateOf<UiMessage?>(null) }
@@ -287,6 +288,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     }
     val jumpScope = rememberCoroutineScope()
     var highlighted by remember { mutableStateOf<Long?>(null) }
+    val jumpMissing = stringResource(R.string.chat_jump_missing)
     val jumpTo: (Long) -> Unit = { id ->
         jumpScope.launch {
             fun position() = ui.messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
@@ -297,6 +299,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 while (target() < 0 || listState.layoutInfo.totalItemsCount <= target() + shift) androidx.compose.runtime.withFrameNanos { }
             }
             val index = target()
+            if (index < 0) com.pixelgram.android.ui.components.Notice.show(jumpMissing)
             if (index >= 0) {
                 if (kotlin.math.abs(listState.firstVisibleItemIndex - index) > 30) listState.scrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
                 listState.animateScrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
@@ -386,6 +389,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         Text(
                             when {
                                 saved -> stringResource(R.string.drawer_saved)
+                                repliesChat -> stringResource(R.string.chat_replies)
                                 snapshot.users[privateUserId]?.deleted == true -> stringResource(R.string.chat_deleted_account)
                                 else -> snapshot.users[privateUserId]?.name ?: ui.title
                             },
@@ -411,7 +415,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 maxLines = 1,
                             )
                         }
-                        privateUserId != 0L -> snapshot.users[privateUserId]?.let { Text(com.pixelgram.android.ui.components.statusLine(it), maxLines = 1) }
+                        privateUserId != 0L && !repliesChat -> snapshot.users[privateUserId]?.let { Text(com.pixelgram.android.ui.components.statusLine(it), maxLines = 1) }
                         ui.members > 0 -> Text(
                             buildString {
                                 append(androidx.compose.ui.res.pluralStringResource(if (ui.channel) R.plurals.chat_subscribers else R.plurals.chat_members, ui.members, ui.members))
@@ -515,7 +519,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         )
                     }
                 }
-            } else if (!ui.canSend) {
+            } else if (!ui.canSend || repliesChat) {
                 ChannelBar(graph, chatId, ui.linkedChatId) { navigator.open(ChatKey(it)) }
             } else {
                 Composer(ui.replyTo, ui.editing, controller) { navigator.open(ChatKey(it)) }
@@ -583,12 +587,26 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         }
                     }
                 }
+
                 itemsIndexed(ui.messages, key = { _, m -> m.id }, contentType = { _, m -> if (m.service) "service" else "bubble" }) { index, message ->
                     val older = ui.messages.getOrNull(index + 1)
                     val newer = ui.messages.getOrNull(index - 1)
                     val joinsAbove = older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
                     val joinsBelow = newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
                     Column(Modifier.animateItem()) {
+                        if (ui.unreadAnchor != 0L && message.id <= ui.unreadAnchor && newer != null && !newer.outgoing && newer.id > ui.unreadAnchor && !newer.service) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                WavyRow {
+                                    SuggestionChip(
+                                        onClick = {},
+                                        label = { Text(stringResource(R.string.chat_unread_divider), maxLines = 1) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        border = null,
+                                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    )
+                                }
+                            }
+                        }
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
                             ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
@@ -759,6 +777,23 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     Text(dayHeader(shown), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                 }
             }
+            LaunchedEffect(ui.unreadAnchor) {
+                androidx.compose.runtime.snapshotFlow {
+                    val anchor = ui.unreadAnchor
+                    if (anchor == 0L) emptyList() else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.filter { id -> id > anchor && ui.messages.any { it.id == id && !it.outgoing && !it.service } }
+                }.collect { controller.view(it) }
+            }
+            val unreadBadge by remember { derivedStateOf {
+                val anchor = ui.unreadAnchor
+                if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
+            } }
+            val dividerOnScreen by remember { derivedStateOf {
+                val anchor = ui.unreadAnchor
+                if (anchor == 0L) false else {
+                    val first = ui.messages.firstOrNull { !it.service && it.id <= anchor }?.id
+                    first != null && listState.layoutInfo.visibleItemsInfo.any { it.key == first }
+                }
+            } }
             val showDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
             AnimatedVisibility(
                 visible = showDown,
@@ -766,11 +801,20 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.6f),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             ) {
-                androidx.compose.material3.SmallFloatingActionButton(
-                    onClick = { jumpScope.launch { listState.animateScrollToItem(0) } },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = CircleShape,
-                ) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_scroll_down)) }
+                androidx.compose.foundation.layout.Box {
+                    androidx.compose.material3.SmallFloatingActionButton(
+                        onClick = { jumpScope.launch { listState.animateScrollToItem(0) } },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = CircleShape,
+                    ) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_scroll_down)) }
+                    if (dividerOnScreen && unreadBadge > 0) {
+                        androidx.compose.material3.Badge(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        ) { Text(unreadBadge.toString(), style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
             }
             Column(Modifier.align(Alignment.TopCenter).onSizeChanged { topBarsHeight = it.height }) {
             chat?.businessBotManageBar?.let { bar -> BusinessBotBar(graph, chatId, bar) }
@@ -903,6 +947,8 @@ private fun senderName(snapshot: StoreSnapshot, senderId: Long, chat: TdApi.Chat
     snapshot.users[senderId]?.name ?: chat?.title.orEmpty()
 
 @Composable
+internal const val RepliesUserId = 1275163182L
+
 private fun subtitle(snapshot: StoreSnapshot, userId: Long): String? {
     val user = snapshot.users[userId] ?: return null
     return com.pixelgram.android.ui.components.statusLine(user)

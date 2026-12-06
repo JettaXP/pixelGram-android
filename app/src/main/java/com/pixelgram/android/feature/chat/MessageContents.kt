@@ -783,7 +783,7 @@ internal fun serviceText(context: Context, content: TdApi.MessageContent, sender
         }
         is TdApi.MessageChatJoinByLink -> s(R.string.service_joined_link, sender)
         is TdApi.MessageChatJoinByRequest -> s(R.string.service_joined_request, sender)
-        is TdApi.MessageChatDeleteMember -> if (name(content.userId) == sender) s(R.string.service_left, sender) else s(R.string.service_removed, sender, name(content.userId))
+        is TdApi.MessageChatDeleteMember -> if (name(content.userId) == sender) s(R.string.service_left_plain) else s(R.string.service_removed, sender, name(content.userId))
         is TdApi.MessageChatChangeTitle -> s(R.string.service_title, sender, content.title)
         is TdApi.MessageChatChangePhoto -> s(R.string.service_photo, sender)
         is TdApi.MessageChatDeletePhoto -> s(R.string.service_photo_removed, sender)

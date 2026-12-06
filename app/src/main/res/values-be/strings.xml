@@ -1605,4 +1605,8 @@
     <string name="profile_view_discussion">Праглядзець абмеркаванне</string>
     <string name="pixel_hide_stories">Хаваць гісторыі</string>
     <string name="pixel_hide_stories_sub">Гісторыі застаюцца ў профілях, але спіс чатаў больш не адцягвае іх зверху</string>
+    <string name="chat_replies">Адказы</string>
+    <string name="chat_unread_divider">Непрачытаныя паведамленні</string>
+    <string name="chat_jump_missing">Паведамленне не знойдзена</string>
+    <string name="service_left_plain">Пакінуў(ла) групу</string>
 </resources>

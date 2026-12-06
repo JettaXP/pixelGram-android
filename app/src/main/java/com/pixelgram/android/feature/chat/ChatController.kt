@@ -75,6 +75,8 @@ data class ChatUi(
     val pinned: UiMessage? = null,
     val pins: List<UiMessage> = emptyList(),
     val linkedChatId: Long = 0,
+    val unreadAnchor: Long = 0,
+    val unreadCount: Int = 0,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -151,7 +153,25 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
         }
         loadPinned()
-        loadMore()
+        val anchor = chat?.lastReadInboxMessageId ?: 0L
+        val unread = chat?.unreadCount ?: 0
+        if (unread > 0 && anchor != 0L) loadAround(anchor, unread) else loadMore()
+    }
+
+    private fun loadAround(anchor: Long, unread: Int) {
+        ui.value = ui.value.copy(unreadAnchor = anchor, unreadCount = unread, loading = true)
+        scope.launch(worker) {
+            val page = runCatching {
+                if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, anchor, -unread, 60)) else graph.td.send(TdApi.GetChatHistory(chatId, anchor, -unread, 60, false))
+            }.getOrNull()
+            val list = page?.messages.orEmpty()
+            for (message in list) messages[message.id] = message
+            ui.value = ui.value.copy(loading = false)
+            if (list.isEmpty()) loadMore() else {
+                publish()
+                if (list.size <= unread) loadMore()
+            }
+        }
     }
 
     fun join(onFailure: (String?) -> Unit = {}) {
@@ -184,7 +204,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 return
             } else if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages[update.message.id] = update.message
-                graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), null, true))
+                graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), topic, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId) {
                 messages.remove(update.oldMessageId)
@@ -227,6 +247,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 ui.value = ui.value.copy(online = update.onlineMemberCount)
                 return
             } else return
+            is TdApi.UpdateChatReadInbox -> if (update.chatId == chatId) {
+                ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId, unreadCount = update.unreadCount)
+                publish()
+            }
             is TdApi.UpdateChatReadOutbox -> if (update.chatId == chatId) {
                 readOutbox = update.lastReadOutboxMessageId
             } else return
@@ -293,6 +317,11 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         id in messages
     }
 
+    fun view(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), topic, true))
+    }
+
     fun loadMore() {
         if (ui.value.reachedEnd) return
         scope.launch(worker) {
@@ -304,7 +333,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val list = page?.messages.orEmpty()
             for (message in list) messages[message.id] = message
             if (from == 0L && list.isNotEmpty()) {
-                graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), null, true))
+                graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), topic, true))
             }
             ui.value = ui.value.copy(loading = false, reachedEnd = page != null && list.isEmpty() && from != 0L)
             publish()

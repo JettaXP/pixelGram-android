@@ -1605,4 +1605,8 @@
     <string name="profile_view_discussion">Переглянути обговорення</string>
     <string name="pixel_hide_stories">Приховувати сторі</string>
     <string name="pixel_hide_stories_sub">Сторі залишаться в профілях, але список чатів більше не відтягує їх зверху</string>
+    <string name="chat_replies">Відповіді</string>
+    <string name="chat_unread_divider">Непрочитані повідомлення</string>
+    <string name="chat_jump_missing">Повідомлення не знайдено</string>
+    <string name="service_left_plain">Покинув(а) групу</string>
 </resources>

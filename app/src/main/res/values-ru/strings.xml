@@ -1608,4 +1608,8 @@
     <string name="profile_view_discussion">Просмотреть обсуждение</string>
     <string name="pixel_hide_stories">Скрывать истории</string>
     <string name="pixel_hide_stories_sub">Истории останутся в профилях, но список чатов больше не оттягивает их сверху</string>
+    <string name="chat_replies">Ответы</string>
+    <string name="chat_unread_divider">Непрочитанные сообщения</string>
+    <string name="chat_jump_missing">Сообщение не найдено</string>
+    <string name="service_left_plain">Покинул(а) группу</string>
 </resources>

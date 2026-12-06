@@ -1549,4 +1549,8 @@
     <string name="profile_view_discussion">View discussion</string>
     <string name="pixel_hide_stories">Hide stories</string>
     <string name="pixel_hide_stories_sub">Stories stay in profiles, but the chat list no longer pulls them down from the top</string>
+    <string name="chat_replies">Replies</string>
+    <string name="chat_unread_divider">Unread messages</string>
+    <string name="chat_jump_missing">Message doesn’t exist</string>
+    <string name="service_left_plain">Left the chat</string>
 </resources>
