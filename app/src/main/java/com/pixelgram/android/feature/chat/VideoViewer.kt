@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -433,6 +434,10 @@ private fun viewerDate(context: Context, seconds: Int): String {
     return if (sameDay) context.getString(R.string.viewer_today_at, clockText)
     else context.getString(R.string.viewer_date_at, java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(date), clockText)
 }
+
+private fun speedLabel(value: Float): String = if (value == value.toInt().toFloat()) "${value.toInt()}x" else "${value}x"
+
+private val Speeds = listOf(0.5f, 1f, 1.5f, 2f)
 
 private fun clock(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
