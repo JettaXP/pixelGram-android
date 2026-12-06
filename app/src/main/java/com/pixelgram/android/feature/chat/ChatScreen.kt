@@ -742,7 +742,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 )
                             }
                             if (repliesChat && !message.service) {
-                                val quoted = reply
+                                val quoted = message.replyToId.takeIf { it != 0L }?.let { id -> ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id] }
                                 if (quoted != null) {
                                     val quoteChat = graph.store.chat(quoted.chatId)
                                     Surface(

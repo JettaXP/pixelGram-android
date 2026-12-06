@@ -829,11 +829,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
             is TdApi.MessageOriginChat -> origin.senderChatId
             else -> 0L
         },
-        forwardMessageId = when (val origin = forwardInfo?.origin) {
-            is TdApi.MessageOriginChannel -> origin.messageId
-            is TdApi.MessageOriginChat -> origin.messageId
-            else -> 0L
-        },
+        forwardMessageId = (forwardInfo?.origin as? TdApi.MessageOriginChannel)?.messageId ?: 0L,
     )
 }
 
