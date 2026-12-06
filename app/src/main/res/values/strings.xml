@@ -815,6 +815,7 @@
     <string name="shot_failed">Could not save</string>
     <string name="crash_title">pixelGram crashed last time</string>
     <string name="crash_copy">Copy log</string>
+    <string name="updated_title">pixelGram updated to %1$s</string>
     <string name="media_show_in_chat">Show in chat</string>
     <plurals name="media_delete_title">
         <item quantity="one">Delete %d message?</item>
@@ -1494,6 +1495,8 @@
     <string name="pixel_relative_last_seen_sub">last seen at 19:56 → last seen 26 minutes ago</string>
     <string name="pixel_haptics">In-app vibration</string>
     <string name="pixel_haptics_sub">Haptic feedback on taps and long presses</string>
+    <string name="pixel_back_gesture">Swipe back anywhere</string>
+    <string name="pixel_back_gesture_sub">Go back by swiping right from the middle of the screen, independently of the system edge gestures</string>
     <string name="now_playing_share">I agree that my Last.fm username will be shared so other users can view my scrobbles</string>
     <plurals name="chat_seen_minutes_ago">
         <item quantity="one">last seen %d minute ago</item>

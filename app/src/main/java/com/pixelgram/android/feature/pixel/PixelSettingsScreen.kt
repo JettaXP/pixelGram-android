@@ -266,6 +266,7 @@ internal fun GeneralPage(settings: AppearanceSettings, update: ((AppearanceSetti
         SettingsSwitch(stringResource(R.string.pixel_archive_pull), settings.archivePull, { v -> update { it.copy(archivePull = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_archive_pull_sub))
         SettingsSwitch(stringResource(R.string.pixel_relative_last_seen), settings.relativeLastSeen, { v -> update { it.copy(relativeLastSeen = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_relative_last_seen_sub))
         SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_hide_stories_sub))
+        SettingsSwitch(stringResource(R.string.pixel_back_gesture), settings.inAppBackGesture, { v -> update { it.copy(inAppBackGesture = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_back_gesture_sub))
         SettingsSwitch(stringResource(R.string.pixel_haptics), settings.haptics, { v -> update { it.copy(haptics = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_haptics_sub))
     }
 }

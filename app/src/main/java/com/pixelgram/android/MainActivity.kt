@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) {
                     if (auth.step == AuthStep.Ready) AppNavigation(graph) else AuthFlow(graph.auth)
                     CrashReport()
+                    UpdateChangelog()
                 }
             }
         }
@@ -102,4 +103,44 @@ private fun CrashReport() {
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text(context.getString(R.string.action_close)) } },
     )
+}
+
+@androidx.compose.runtime.Composable
+private fun UpdateChangelog() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Changelog.load(context)) }
+    val shown = text ?: return
+    val close = {
+        context.getSharedPreferences(MetaFile, android.content.Context.MODE_PRIVATE)
+            .edit().putString(LastSeenVersion, BuildConfig.VERSION_NAME).apply()
+        text = null
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        title = { androidx.compose.material3.Text(context.getString(R.string.updated_title, BuildConfig.VERSION_NAME)) },
+        text = {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                androidx.compose.material3.Text(shown, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text(context.getString(R.string.action_close)) } },
+    )
+}
+
+private const val MetaFile = "pixelgram_meta"
+private const val LastSeenVersion = "last_seen_version"
+
+private object Changelog {
+    fun load(context: android.content.Context): String? {
+        val prefs = context.getSharedPreferences(MetaFile, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString(LastSeenVersion, null) == BuildConfig.VERSION_NAME) return null
+        val full = runCatching { context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrNull() ?: return null
+        val lines = full.lines()
+        val heading = Regex("^#{2,6}\\s*\\[?${Regex.escape(BuildConfig.VERSION_NAME)}\\]?\\b")
+        val start = lines.indexOfFirst { heading.containsMatchIn(it) }
+        if (start < 0) return full.trim()
+        val end = lines.drop(start + 1).indexOfFirst { it.startsWith("#") }
+        val section = if (end < 0) lines.drop(start + 1) else lines.subList(start + 1, start + 1 + end)
+        return section.joinToString("\n").trim().ifEmpty { null }
+    }
 }

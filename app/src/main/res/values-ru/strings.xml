@@ -842,6 +842,7 @@
     <string name="shot_failed">Не удалось сохранить</string>
     <string name="crash_title">pixelGram упал в прошлый раз</string>
     <string name="crash_copy">Скопировать лог</string>
+    <string name="updated_title">pixelGram обновлён до %1$s</string>
     <string name="media_show_in_chat">Показать в чате</string>
     <plurals name="media_delete_title">
         <item quantity="one">Удалить %d сообщение?</item>
@@ -1547,6 +1548,8 @@
     <string name="pixel_relative_last_seen_sub">был(а) в 19:56 → был(а) 26 минут назад</string>
     <string name="pixel_haptics">Вибрация в приложении</string>
     <string name="pixel_haptics_sub">Виброотклик при нажатиях и долгих удержаниях</string>
+    <string name="pixel_back_gesture">Свайп назад в любом месте</string>
+    <string name="pixel_back_gesture_sub">Возврат свайпом вправо от середины экрана, независимо от системных жестов от края</string>
     <string name="now_playing_share">Я согласен, что мой ник Last.fm будет отправлен для просмотра моего скробблинга другими пользователями</string>
     <plurals name="chat_seen_minutes_ago">
         <item quantity="one">был(а) %d минуту назад</item>

@@ -106,6 +106,12 @@ androidComponents {
     }
 }
 
+val copyChangelog = tasks.register<Copy>("copyChangelog") {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach { dependsOn(copyChangelog) }
+
 dependencies {
     implementation(project(":tdlib"))
     implementation(libs.androidx.core.ktx)

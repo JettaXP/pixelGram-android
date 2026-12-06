@@ -124,6 +124,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     val backScope = androidx.compose.runtime.rememberCoroutineScope()
     val dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
     val currentStack = androidx.compose.runtime.rememberUpdatedState(stack.toList())
+    val appearance by graph.appearance.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dispatcher) {
         dispatcher?.transitionState?.collect { state ->
             if (state is androidx.navigationevent.NavigationEventTransitionState.InProgress) {
@@ -135,7 +136,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().androidx_swipeBack(currentStack, backScope) { navigator.back() },
+        androidx.compose.ui.Modifier.fillMaxSize().androidx_swipeBack(currentStack, backScope, appearance.inAppBackGesture) { navigator.back() },
     ) {
     NavDisplay(
         backStack = stack,
@@ -258,13 +259,14 @@ private const val HoldMs = 600
 private fun androidx.compose.ui.Modifier.androidx_swipeBack(
     stack: androidx.compose.runtime.State<List<NavKey>>,
     scope: kotlinx.coroutines.CoroutineScope,
+    enabled: Boolean,
     onBack: () -> Unit,
 ): androidx.compose.ui.Modifier = this.then(
-    androidx.compose.ui.Modifier.pointerInput(Unit) {
+    androidx.compose.ui.Modifier.pointerInput(enabled) {
         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (stack.value.size < 2 || PredictiveBack.phase != PredictiveBack.Idle) return@awaitEachGesture
+            if (!enabled || stack.value.size < 2 || PredictiveBack.phase != PredictiveBack.Idle) return@awaitEachGesture
             var dragged = false
             var total = androidx.compose.ui.geometry.Offset.Zero
             velocity.resetTracking()
