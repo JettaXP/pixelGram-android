@@ -82,6 +82,7 @@ data class ChatUi(
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0) {
     private val topic: TdApi.MessageTopic? = if (topicId != 0) TdApi.MessageTopicForum(topicId) else null
+    private val readSource: org.drinkless.tdlib.TdApi.MessageSource = if (topicId != 0) TdApi.MessageSourceMessageThread(chatId, topicId) else TdApi.MessageSourceChat()
 
     fun translate(message: UiMessage, language: String, done: (String?) -> Unit) {
         scope.launch {
@@ -204,7 +205,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 return
             } else if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages[update.message.id] = update.message
-                graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), topic, true))
+                graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId) {
                 messages.remove(update.oldMessageId)
@@ -319,7 +320,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
 
     fun view(ids: List<Long>) {
         if (ids.isEmpty()) return
-        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), topic, true))
+        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), readSource, true))
     }
 
     fun loadMore() {
@@ -333,7 +334,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val list = page?.messages.orEmpty()
             for (message in list) messages[message.id] = message
             if (from == 0L && list.isNotEmpty()) {
-                graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), topic, true))
+                graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), readSource, true))
             }
             ui.value = ui.value.copy(loading = false, reachedEnd = page != null && list.isEmpty() && from != 0L)
             publish()

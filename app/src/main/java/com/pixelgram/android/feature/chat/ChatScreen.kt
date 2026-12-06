@@ -946,9 +946,9 @@ private fun BubbleWithExtras(extras: (@Composable () -> Unit)?, end: Boolean, bu
 private fun senderName(snapshot: StoreSnapshot, senderId: Long, chat: TdApi.Chat?): String =
     snapshot.users[senderId]?.name ?: chat?.title.orEmpty()
 
-@Composable
 internal const val RepliesUserId = 1275163182L
 
+@Composable
 private fun subtitle(snapshot: StoreSnapshot, userId: Long): String? {
     val user = snapshot.users[userId] ?: return null
     return com.pixelgram.android.ui.components.statusLine(user)
