@@ -681,24 +681,14 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                         modifier = Modifier.size(52.dp),
                     ) { com.pixelgram.android.feature.player.PlayPauseMorph(playing, 26.dp) }
                 }
-                val shownFraction = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                if (current && music.duration > 0) shownFraction.floatValue = (music.position.toFloat() / music.duration).coerceIn(0f, 1f)
-                androidx.compose.animation.AnimatedVisibility(
-                    current && music.duration > 0,
-                    enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeIn(),
-                    exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 400f)) + androidx.compose.animation.fadeOut(),
-                ) {
-                    androidx.compose.animation.Crossfade(playing, animationSpec = androidx.compose.animation.core.tween(240), label = "bar-cross") { active ->
-                        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            if (active) androidx.compose.material3.LinearWavyProgressIndicator(
-                                progress = { shownFraction.floatValue },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) else androidx.compose.material3.LinearProgressIndicator(
-                                progress = { shownFraction.floatValue },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                if (current && music.duration > 0) {
+                    com.pixelgram.android.feature.player.WavySeekBar(
+                        fraction = (music.position.toFloat() / music.duration).coerceIn(0f, 1f),
+                        onSeek = { fraction -> graph.music.seekTo((fraction * music.duration).toLong()) },
+                        modifier = Modifier.fillMaxWidth(),
+                        playing = playing,
+                        durationMs = music.duration,
+                    )
                 }
             }
         }

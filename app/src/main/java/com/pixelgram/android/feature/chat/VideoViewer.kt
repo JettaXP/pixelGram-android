@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -276,51 +277,38 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                         }
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
-                            DropdownMenuPopup(expanded = settings, onDismissRequest = { settings = false }) {
-                                androidx.compose.foundation.layout.Column(Modifier.width(248.dp).padding(horizontal = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-                                Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                androidx.compose.material3.ToggleButton(
-                                    checked = speed == 1f,
-                                    onCheckedChange = { speed = 1f; player.playbackParameters = PlaybackParameters(1f) },
-                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                ) { Text("1x", style = MaterialTheme.typography.labelLarge) }
-                                androidx.compose.material3.ToggleButton(
-                                    checked = speed == 1.5f,
-                                    onCheckedChange = { speed = 1.5f; player.playbackParameters = PlaybackParameters(1.5f) },
-                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                ) { Text("1.5x", style = MaterialTheme.typography.labelLarge) }
-                                androidx.compose.material3.ToggleButton(
-                                    checked = speed == 2f,
-                                    onCheckedChange = { speed = 2f; player.playbackParameters = PlaybackParameters(2f) },
-                                    shapes = androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                ) { Text("2x", style = MaterialTheme.typography.labelLarge) }
-                                }
-                                androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-                                    com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Repeat, stringResource(R.string.viewer_loop), segment(0), checked = loop) {
-                                            loop = !loop
-                                            player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                            DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.width(232.dp)) {
+                                Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Speeds.forEach { value ->
+                                        val chosen = value == speed
+                                        Box(
+                                            Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(if (chosen) 14.dp else 8.dp))
+                                                .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                                .clickable {
+                                                    speed = value
+                                                    player.playbackParameters = PlaybackParameters(value)
+                                                }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                                        ) {
+                                            Text(speedLabel(value), style = MaterialTheme.typography.labelLarge, color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
+                                }
+                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.viewer_loop)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Repeat, null, tint = if (loop) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    trailingIcon = { com.pixelgram.android.ui.components.PixelSwitch(checked = loop, onCheckedChange = { value -> loop = value; player.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) },
+                                    onClick = {
+                                        loop = !loop
+                                        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                    },
+                                )
                                 }
                             }
                         }

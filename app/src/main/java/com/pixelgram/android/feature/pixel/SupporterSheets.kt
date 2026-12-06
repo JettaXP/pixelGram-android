@@ -183,8 +183,9 @@ private fun OtherSupporterSheet(number: Int, name: String, onDismiss: () -> Unit
             )
             Text(stringResource(R.string.supporter_other_sub), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), com.pixelgram.android.ui.components.segmentPosition(0, 2), chevron = false, onClick = {})
-                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), com.pixelgram.android.ui.components.segmentPosition(1, 2), chevron = false, onClick = {})
+                PerkRow(Icons.Outlined.Verified, stringResource(R.string.supporter_perk_badge_title), stringResource(R.string.supporter_other_badge_text), com.pixelgram.android.ui.components.segmentPosition(0, 3), chevron = false, onClick = {})
+                PerkRow(Icons.Rounded.Headphones, stringResource(R.string.supporter_perk_now_title), stringResource(R.string.supporter_other_now_text), com.pixelgram.android.ui.components.segmentPosition(1, 3), chevron = false, onClick = {})
+                PerkRow(Icons.Rounded.Event, stringResource(R.string.supporter_perk_regdate_title), stringResource(R.string.supporter_perk_regdate_text), com.pixelgram.android.ui.components.segmentPosition(2, 3), chevron = false, onClick = {})
             }
             Button(
                 onClick = { close() },
@@ -225,18 +226,23 @@ internal fun BadgePill(text: String, fontSize: androidx.compose.ui.unit.TextUnit
     val b = MaterialTheme.colorScheme.tertiaryContainer
     val shift = if (animate) rememberInfiniteTransition(label = "pill-shift").animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(
+            tween(2000, easing = LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
         label = "shift",
     ).value else 0.5f
+    val c1 = androidx.compose.ui.graphics.lerp(a, b, shift)
+    val c2 = androidx.compose.ui.graphics.lerp(b, a, shift)
     Box(
         Modifier
             .clip(CircleShape)
             .drawBehind {
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        listOf(a, b, a),
-                        start = Offset(size.width * (shift * 1.5f - 0.75f), 0f),
-                        end = Offset(size.width * (shift * 1.5f + 0.75f), size.height),
+                        listOf(c1, c2, c1),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height),
                     ),
                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
                 )
