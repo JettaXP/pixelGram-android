@@ -233,7 +233,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val snapshot by graph.store.snapshot.collectAsState()
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
-    val repliesChat = privateUserId == RepliesUserId
+    val repliesChat = privateUserId == RepliesUserId || snapshot.users[privateUserId]?.username == "replies"
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
     var viewer by remember { mutableStateOf<Pair<List<UiMessage>, Int>?>(null) }
     var menuFor by remember { mutableStateOf<UiMessage?>(null) }
@@ -595,19 +595,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     val joinsAbove = older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
                     val joinsBelow = newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
                     Column(Modifier.animateItem()) {
-                        if (ui.unreadAnchor != 0L && message.id <= ui.unreadAnchor && newer != null && !newer.outgoing && newer.id > ui.unreadAnchor && !newer.service) {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-                                WavyRow {
-                                    SuggestionChip(
-                                        onClick = {},
-                                        label = { Text(stringResource(R.string.chat_unread_divider), maxLines = 1) },
-                                        shape = androidx.compose.foundation.shape.CircleShape,
-                                        border = null,
-                                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    )
-                                }
-                            }
-                        }
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
                             ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
@@ -791,6 +778,19 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 }
                             }
                         }
+                        if (ui.unreadAnchor != 0L && message.id <= ui.unreadAnchor && newer != null && !newer.outgoing && newer.id > ui.unreadAnchor && !newer.service) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                WavyRow {
+                                    SuggestionChip(
+                                        onClick = {},
+                                        label = { Text(stringResource(R.string.chat_unread_divider), maxLines = 1) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        border = null,
+                                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (ui.loading) {
@@ -828,11 +828,19 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     Text(dayHeader(shown), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                 }
             }
+            var scrolledToRead by remember { mutableStateOf(false) }
             LaunchedEffect(ui.unreadAnchor) {
                 androidx.compose.runtime.snapshotFlow {
-                    val anchor = ui.unreadAnchor
-                    if (anchor == 0L) emptyList() else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.filter { id -> id > anchor && ui.messages.any { it.id == id && !it.outgoing && !it.service } }
+                    if (!scrolledToRead || ui.unreadAnchor == 0L) emptyList() else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.filter { id -> id > ui.unreadAnchor && ui.messages.any { it.id == id && !it.outgoing && !it.service } }
                 }.collect { controller.view(it) }
+            }
+            LaunchedEffect(ui.messages, ui.unreadAnchor, scrolledToRead) {
+                if (scrolledToRead || ui.unreadAnchor == 0L) return@LaunchedEffect
+                val anchorIndex = ui.messages.indexOfFirst { it.id <= ui.unreadAnchor && !it.service }
+                if (anchorIndex <= 0 || listState.layoutInfo.totalItemsCount <= anchorIndex) return@LaunchedEffect
+                val shift = if (appearance.typingBubble) 1 else 0
+                listState.scrollToItem((anchorIndex - 1) + shift)
+                scrolledToRead = true
             }
             val unreadBadge by remember { derivedStateOf {
                 val anchor = ui.unreadAnchor
