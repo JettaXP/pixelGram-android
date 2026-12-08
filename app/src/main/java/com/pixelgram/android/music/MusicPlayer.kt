@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
@@ -450,7 +453,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                     kotlinx.coroutines.withTimeoutOrNull(ArtworkWaitMs) { art.found.first { key in it }[key] }
                 }
             }
-            val path = runCatching { td.send(TdApi.DownloadFile(audio.audio.id, 32, 0, 0, true)).local.path }.getOrNull()
+            val path = playablePath(audio.audio.id)
             val coverPath = external ?: kotlinx.coroutines.withTimeoutOrNull(ArtworkWaitMs) { coverJob.await() }
             if (path.isNullOrEmpty()) {
                 stateFlow.update { it.copy(loading = false) }
@@ -490,7 +493,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                     stateFlow.update { it.copy(duration = cast.duration.takeIf { d -> d > 0 } ?: it.duration) }
                 } else {
                     val now = exo.currentPosition
-                    val stuck = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED && now == lastTick && fadeJob?.isActive != true
+                    val stuck = exo.playWhenReady && exo.playbackState == Player.STATE_READY && exo.playerError == null && now == lastTick && fadeJob?.isActive != true
                     stalledTicks = if (stuck) stalledTicks + 1 else 0
                     lastTick = now
                     if (stalledTicks >= StallTicks) {
@@ -559,6 +562,18 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     private var lastTick = -1L
     private var stalledTicks = 0
 
+    private suspend fun playablePath(fileId: Int): String? {
+        val file = runCatching { td.send(TdApi.DownloadFile(fileId, 32, 0, 0, false)) }.getOrNull() ?: return null
+        val local = file.local
+        if (local.isDownloadingCompleted) return local.path.takeIf { it.isNotEmpty() }
+        if (local.downloadedSize > StreamLeadBytes && local.path.isNotEmpty()) return local.path
+        return kotlinx.coroutines.withTimeoutOrNull(StreamWaitMs) {
+            td.updates.mapNotNull { update -> (update as? TdApi.UpdateFile)?.file?.takeIf { it.id == fileId }?.local }
+                .firstOrNull { it.isDownloadingCompleted || (it.downloadedSize > StreamLeadBytes && it.path.isNotEmpty()) }
+                ?.path?.takeIf { it.isNotEmpty() }
+        }
+    }
+
     private fun recover(position: Long) {
         val path = currentPath ?: return
         val audio = stateFlow.value.audio ?: return
@@ -587,6 +602,8 @@ private const val ArtworkWaitMs = 3_000L
 private const val FadeTickMs = 16
 private const val CastSettleMs = 2_000L
 private const val StallTicks = 8
+private const val StreamLeadBytes = 256 * 1024
+private const val StreamWaitMs = 30_000L
 private const val DuckVolume = 0.25f
 
 fun TdApi.Audio.profileKeys(): List<String> = listOfNotNull(
