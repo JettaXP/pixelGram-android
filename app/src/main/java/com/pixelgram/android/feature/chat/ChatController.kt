@@ -170,9 +170,18 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val list = page?.messages.orEmpty()
             for (message in list) messages[message.id] = message
             ui.value = ui.value.copy(loading = false)
-            if (list.isEmpty()) loadMore() else {
+            if (list.isEmpty()) {
+                loadMore()
+            } else {
                 publish()
                 if (list.size <= unread) loadMore()
+                val newest = runCatching {
+                    if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, 0, 0, 60)) else graph.td.send(TdApi.GetChatHistory(chatId, 0, 0, 60, false))
+                }.getOrNull()?.messages.orEmpty()
+                if (newest.isNotEmpty()) {
+                    for (message in newest) messages[message.id] = message
+                    publish()
+                }
             }
         }
     }

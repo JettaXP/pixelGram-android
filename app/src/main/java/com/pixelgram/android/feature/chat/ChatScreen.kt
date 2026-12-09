@@ -2407,11 +2407,14 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                 draft = RichDraft()
             }
             sendDraftHolder.value = sendDraft
-            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
+            var inputHeight by remember { mutableStateOf(0) }
+            val baseButton = if (telegramStyle) 48.dp else 56.dp
+            val buttonSize = maxOf(baseButton, with(androidx.compose.ui.platform.LocalDensity.current) { inputHeight.toDp() })
+            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
                 Surface(
                     shape = if (telegramStyle) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
                     color = if (telegramStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.weight(1f).heightIn(min = if (telegramStyle) 48.dp else 56.dp).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+                    modifier = Modifier.weight(1f).heightIn(min = baseButton).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).onSizeChanged { inputHeight = it.height }
                         .graphicsLayer {
                             val eaten = if (voice.active && !voice.locked) (-voice.drag - EatStart.toPx()).coerceAtLeast(0f) else 0f
                             if (eaten > 0f) {
@@ -2610,7 +2613,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                     if (showVoice) VoiceButton(
                         recorder = voice,
                         video = videoMode,
-                        size = if (telegramStyle) 48.dp else 56.dp,
+                        size = buttonSize,
                         telegram = telegramStyle,
                         hasPermission = {
                             val mic = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -2624,7 +2627,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                         },
                     ) else Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(if (telegramStyle) 48.dp else 56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).combinedClickable(
+                        modifier = Modifier.size(buttonSize).clip(CircleShape).background(MaterialTheme.colorScheme.primary).combinedClickable(
                             enabled = ready,
                             onLongClick = if (editing == null) ({
                                 sendHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
