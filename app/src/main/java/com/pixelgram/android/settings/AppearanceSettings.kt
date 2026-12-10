@@ -69,6 +69,7 @@ data class AppearanceSettings(
     val playerCoverColors: Boolean = true,
     val snow: Boolean = false,
     val translator: Boolean = true,
+    val channelButton: String = "notifications",
     val aiProvider: String = "OpenAI",
     val aiProviders: String = "OpenAI;https://api.openai.com/v1|Gemini;https://generativelanguage.googleapis.com/v1beta/openai|Groq;https://api.groq.com/openai/v1|OpenRouter;https://openrouter.ai/api/v1|Mistral;https://api.mistral.ai/v1|DeepSeek;https://api.deepseek.com/v1|xAI;https://api.x.ai/v1|Together;https://api.together.xyz/v1",
     val aiModel: String = "",
@@ -151,6 +152,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_aiApiKey = stringPreferencesKey("ai_api_key")
         val K_aiPrompt = stringPreferencesKey("ai_prompt")
         val K_aiTarget = stringPreferencesKey("ai_target")
+        val K_channelButton = stringPreferencesKey("channel_button")
         val K_bottomBar = booleanPreferencesKey("show_bottom_bar")
         val K_bubbleRadius = intPreferencesKey("bubble_radius")
         val K_bubbleTailRadius = intPreferencesKey("bubble_tail")
@@ -179,7 +181,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
         val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget)
+        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -255,6 +257,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         aiApiKey = p[Keys.K_aiApiKey] ?: "",
         aiPrompt = p[Keys.K_aiPrompt] ?: "",
         aiTarget = p[Keys.K_aiTarget] ?: "",
+        channelButton = p[Keys.K_channelButton] ?: "notifications",
         showBottomBar = p[Keys.K_bottomBar] ?: true,
         bubbleRadius = p[Keys.K_bubbleRadius] ?: 18,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
@@ -331,6 +334,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_aiApiKey] = next.aiApiKey
                 p[Keys.K_aiPrompt] = next.aiPrompt
                 p[Keys.K_aiTarget] = next.aiTarget
+                p[Keys.K_channelButton] = next.channelButton
                 p[Keys.K_bottomBar] = next.showBottomBar
                 p[Keys.K_bubbleRadius] = next.bubbleRadius
                 p[Keys.K_bubbleTailRadius] = next.bubbleTailRadius

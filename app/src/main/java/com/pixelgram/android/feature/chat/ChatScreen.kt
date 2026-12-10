@@ -4308,12 +4308,15 @@ private fun ChannelBar(graph: com.pixelgram.android.AppGraph, chatId: Long, link
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
     val muted = (chat?.notificationSettings?.muteFor ?: 0) > 0
     val scope = rememberCoroutineScope()
+    val prefs = com.pixelgram.android.ui.theme.LocalAppearance.current.channelButton
+    if (prefs == "hide") return
+    val discussion = prefs == "discussion" && linkedChatId != 0L
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            androidx.compose.material3.FilledTonalButton(
+            if (!discussion) androidx.compose.material3.FilledTonalButton(
                 onClick = {
                     scope.launch {
                         runCatching {
@@ -4337,7 +4340,7 @@ private fun ChannelBar(graph: com.pixelgram.android.AppGraph, chatId: Long, link
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(if (muted) R.string.chat_unmute else R.string.chat_mute), style = MaterialTheme.typography.titleMedium)
             }
-            if (linkedChatId != 0L) {
+            if (discussion) {
                 androidx.compose.material3.FilledTonalButton(
                     onClick = { onOpenChat(linkedChatId) },
                     shapes = androidx.compose.material3.ButtonDefaults.shapes(),

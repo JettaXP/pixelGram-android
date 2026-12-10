@@ -1610,4 +1610,9 @@
     <string name="chat_jump_missing">Повідомлення не знайдено</string>
     <string name="service_left_plain">Покинув(а) групу</string>
     <string name="chat_view_in_chat">Відкрити в чаті</string>
+    <string name="pixel_channel_button">Кнопка в каналах</string>
+    <string name="channel_button_notifications">Сповіщення</string>
+    <string name="channel_button_discussion">Обговорення</string>
+    <string name="channel_button_hide">Сховати</string>
+    <string name="pixel_channel_button_sub">Вибір нижньої кнопки в каналах: сповіщення, обговорення (якщо є) або сховати панель</string>
 </resources>

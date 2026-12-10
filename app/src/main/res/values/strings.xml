@@ -1554,4 +1554,9 @@
     <string name="chat_jump_missing">Message doesn’t exist</string>
     <string name="service_left_plain">Left the chat</string>
     <string name="chat_view_in_chat">View in chat</string>
+    <string name="pixel_channel_button">Channel bottom button</string>
+    <string name="channel_button_notifications">Notifications</string>
+    <string name="channel_button_discussion">Discussion</string>
+    <string name="channel_button_hide">Hide</string>
+    <string name="pixel_channel_button_sub">Pick the bottom bar button in channels: notifications, discussion when available, or hide the bar</string>
 </resources>

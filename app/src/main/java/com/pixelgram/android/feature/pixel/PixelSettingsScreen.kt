@@ -38,6 +38,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SmartButton
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Chat
@@ -284,6 +288,33 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
             Icons.Rounded.AutoAwesome,
             link = "pg://pixel/translation",
             onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("translation")) },
+        )
+    }
+    var channelMenu by remember { mutableStateOf(false) }
+    val channelLabel = when (settings.channelButton) {
+        "hide" -> stringResource(R.string.channel_button_hide)
+        "discussion" -> stringResource(R.string.channel_button_discussion)
+        else -> stringResource(R.string.channel_button_notifications)
+    }
+    Box {
+        androidx.compose.material3.DropdownMenuPopup(expanded = channelMenu, onDismissRequest = { channelMenu = false }) {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.width(260.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
+                    com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.channel_button_notifications), segment(0), checked = settings.channelButton == "notifications") { update { it.copy(channelButton = "notifications") }; channelMenu = false }
+                    com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_button_discussion), segment(1), checked = settings.channelButton == "discussion") { update { it.copy(channelButton = "discussion") }; channelMenu = false }
+                    com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.channel_button_hide), segment(2), checked = settings.channelButton == "hide") { update { it.copy(channelButton = "hide") }; channelMenu = false }
+                }
+            }
+        }
+        SettingsItem(
+            stringResource(R.string.pixel_channel_button),
+            SegmentPosition.Single,
+            channelLabel,
+            Icons.Rounded.SmartButton,
+            trailing = {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            onClick = { channelMenu = true },
         )
     }
     val sample = listOf(

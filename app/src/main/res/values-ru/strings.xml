@@ -1613,4 +1613,9 @@
     <string name="chat_jump_missing">Сообщение не найдено</string>
     <string name="service_left_plain">Покинул(а) группу</string>
     <string name="chat_view_in_chat">Открыть в чате</string>
+    <string name="pixel_channel_button">Кнопка в каналах</string>
+    <string name="channel_button_notifications">Уведомления</string>
+    <string name="channel_button_discussion">Обсуждение</string>
+    <string name="channel_button_hide">Скрыть</string>
+    <string name="pixel_channel_button_sub">Выбор нижней кнопки в каналах: уведомления, обсуждение (если есть) или скрыть панель</string>
 </resources>
