@@ -3289,7 +3289,6 @@ private fun MenuGroup(count: Int, content: @Composable (segment: (Int) -> androi
     }
 }
 
-@Composable
 internal fun saveFileToDownloads(context: android.content.Context, file: java.io.File, name: String): Boolean = runCatching {
     val values = android.content.ContentValues().apply {
         put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
@@ -3340,6 +3339,7 @@ private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progres
     }
 }
 
+@Composable
 private fun MenuEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
