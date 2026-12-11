@@ -235,8 +235,8 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
             SegmentPosition.Bottom,
             "GitHub",
             androidx.compose.material.icons.Icons.Rounded.Code,
-            iconTint = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onSurface,
+            iconBackground = MaterialTheme.colorScheme.surfaceContainerHighest,
             onClick = { uri.openUri("https://github.com/JettaXP/pixelGram-android") },
         )
     }
@@ -293,6 +293,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
             onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("translation")) },
         )
     }
+    SettingsGroup {
     var channelMenu by remember { mutableStateOf(false) }
     val channelLabel = when (settings.channelButton) {
         "hide" -> stringResource(R.string.channel_button_hide)
@@ -341,6 +342,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
             },
             onClick = { swipeMenu = true },
         )
+    }
     }
     val sample = listOf(
         FolderTab(0, stringResource(R.string.folder_all), "All", 15, 3),
@@ -1571,7 +1573,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                     { value -> update { it.copy(aiPrompt = value) } },
                     label = { Text(stringResource(R.string.ai_prompt)) },
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 140.dp),
                 )
             }
             SettingsGroup {

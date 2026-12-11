@@ -1619,4 +1619,7 @@
     <string name="channel_swipe_reply">Відповісти</string>
     <string name="channel_swipe_forward">Переслати</string>
     <string name="pixel_channel_swipe_sub">Свайп по допису в каналі: відповідь або пересилання</string>
+    <string name="chat_delete_text">Назавжди видалити чат з %1$s?</string>
+    <string name="action_save_downloads">Зберегти в завантаження</string>
+    <string name="file_saved_downloads">Файл збережено в завантаження</string>
 </resources>

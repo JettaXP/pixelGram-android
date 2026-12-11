@@ -1622,4 +1622,7 @@
     <string name="channel_swipe_reply">Ответ</string>
     <string name="channel_swipe_forward">Переслать</string>
     <string name="pixel_channel_swipe_sub">Свайп по посту в канале: ответ или пересылка</string>
+    <string name="chat_delete_text">Навсегда удалить чат с %1$s?</string>
+    <string name="action_save_downloads">Сохранить в загрузки</string>
+    <string name="file_saved_downloads">Файл сохранён в загрузки</string>
 </resources>

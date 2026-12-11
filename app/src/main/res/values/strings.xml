@@ -1563,4 +1563,7 @@
     <string name="channel_swipe_reply">Reply</string>
     <string name="channel_swipe_forward">Forward</string>
     <string name="pixel_channel_swipe_sub">Swipe a post in a channel to reply or forward it</string>
+    <string name="chat_delete_text">Permanently delete the chat with %1$s?</string>
+    <string name="action_save_downloads">Save to Downloads</string>
+    <string name="file_saved_downloads">File saved to Downloads</string>
 </resources>

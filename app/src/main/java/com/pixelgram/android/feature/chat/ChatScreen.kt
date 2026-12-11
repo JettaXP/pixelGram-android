@@ -234,6 +234,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
     val repliesChat = privateUserId == RepliesUserId || snapshot.users[privateUserId]?.username == "replies"
+    val deletedUser = !saved && privateUserId != 0L && snapshot.users[privateUserId]?.deleted == true
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
     var viewer by remember { mutableStateOf<Pair<List<UiMessage>, Int>?>(null) }
     var menuFor by remember { mutableStateOf<UiMessage?>(null) }
@@ -477,14 +478,39 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     onForward = { forwardingAll = selected },
                 )
             } else if (snapshot.users[privateUserId]?.deleted == true) {
+                var confirmDelete by remember { mutableStateOf(false) }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.chat_deleted_input),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(vertical = 18.dp),
-                    )
+                    androidx.compose.material3.Button(
+                        onClick = { confirmDelete = true },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
+                    ) {
+                        Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.titleMedium)
+                    }
                 }
+                if (confirmDelete) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                    icon = { Icon(Icons.Rounded.Delete, null) },
+                    title = { Text(stringResource(R.string.chat_delete_title)) },
+                    text = { Text(stringResource(R.string.chat_delete_text, snapshot.users[privateUserId]?.name ?: stringResource(R.string.chat_deleted_account))) },
+                    confirmButton = {
+                        androidx.compose.material3.Button(
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                            onClick = {
+                                confirmDelete = false
+                                jumpScope.launch {
+                                    runCatching { graph.td.send(TdApi.DeleteChatHistory(chatId, true, false)) }
+                                    navigator.back()
+                                }
+                            },
+                        ) { Text(stringResource(R.string.chat_delete)) }
+                    },
+                    dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+                )
             } else if (ui.needsJoin) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     var joining by remember { mutableStateOf(false) }
@@ -600,7 +626,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
-                            SwipeToReply(onReply = swipeReply, enabled = ui.canSend) {
+                            SwipeToReply(onReply = swipeReply, enabled = ui.canSend && !deletedUser) {
                                 val reply = message.replyToId.takeIf { it != 0L }?.let { id ->
                                     ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id]
                                 }
@@ -666,9 +692,23 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     files = snapshot.files,
                                     onNeedFile = graph.store::requestFileAsync,
                                     onOpenPhoto = { list, index -> viewer = list to index },
-                                    reply = if (repliesChat) null else reply,
-                                    replySender = if (repliesChat) null else reply?.let { snapshot.users[it.senderId]?.name ?: graph.store.chat(it.senderId)?.title.orEmpty() },
-                                    onReplyClick = { jumpTo(message.replyToId) },
+                                    reply = reply,
+                                    replySender = reply?.let { snapshot.users[it.senderId]?.name ?: graph.store.chat(it.senderId)?.title.orEmpty() },
+                                    onReplyClick = if (repliesChat) {
+                                        {
+                                            jumpScope.launch {
+                                                if (message.forwardChatId == 0L || message.forwardMessageId == 0L) {
+                                                    com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                                } else {
+                                                    val mine = runCatching { graph.td.send(TdApi.GetRepliedMessage(message.forwardChatId, message.forwardMessageId)) }.getOrNull()
+                                                    if (mine != null) {
+                                                        navigator.open(ChatKey(mine.chatId))
+                                                        com.pixelgram.android.nav.PendingNav.jump = mine.chatId to mine.id
+                                                    } else com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                                }
+                                            }
+                                        }
+                                    } else ({ jumpTo(message.replyToId) }),
                                     hideForward = repliesChat,
                                     squareMedia = repliesChat,
                                     onOpenUser = { userId -> navigator.open(ProfileKey(userId)) },
@@ -695,9 +735,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                         }
                                     },
                                     onLongPress = {
-                                        dragBase = selected
-                                        dragAnchor = message.id
-                                        toggleSelected(message)
+                                        if (deletedUser) {
+                                            menuAnchor = androidx.compose.ui.geometry.Rect.Zero
+                                            menuFor = message
+                                        } else {
+                                            dragBase = selected
+                                            dragAnchor = message.id
+                                            toggleSelected(message)
+                                        }
                                     },
                                     onSelectDrag = { y -> dragY = y },
                                     selected = selected.any { it.id == message.id } && message.parts.size < 2,
@@ -730,52 +775,18 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     },
                                 )
                             }
-                            if (repliesChat && !message.service) {
-                                val quoted = message.replyToId.takeIf { it != 0L }?.let { id -> ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id] }
-                                if (quoted != null) {
-                                    val quoteChat = graph.store.chat(quoted.chatId)
-                                    Surface(
-                                        onClick = {
-                                            navigator.open(ChatKey(quoted.chatId))
-                                            com.pixelgram.android.nav.PendingNav.jump = quoted.chatId to quoted.id
-                                        },
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.fillMaxWidth(0.9f).padding(top = 4.dp),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        ) {
-                                            Avatar(
-                                                title = quoteChat?.title.orEmpty(),
-                                                seed = quoted.chatId,
-                                                path = quoteChat?.photo?.small?.id?.let { snapshot.files[it] },
-                                                minithumb = quoteChat?.photo?.minithumbnail?.data,
-                                                size = 26.dp,
-                                                onNeedFile = { quoteChat?.photo?.small?.id?.let(graph.store::requestFileAsync) },
-                                            )
-                                            Column {
-                                                Text(snapshot.users[snapshot.meId]?.name.orEmpty(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(quoted.text.ifBlank { quoteChat?.title.orEmpty() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                }
-                                if (message.forwardChatId != 0L && message.forwardMessageId != 0L) {
-                                    androidx.compose.material3.FilledTonalButton(
-                                        onClick = {
-                                            navigator.open(ChatKey(message.forwardChatId))
-                                            com.pixelgram.android.nav.PendingNav.jump = message.forwardChatId to message.forwardMessageId
-                                        },
-                                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                                        modifier = Modifier.fillMaxWidth(0.6f).padding(top = 6.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.Forum, null, Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(stringResource(R.string.chat_view_in_chat), style = MaterialTheme.typography.titleSmall)
-                                    }
+                            if (repliesChat && !message.service && message.forwardChatId != 0L && message.forwardMessageId != 0L) {
+                                androidx.compose.material3.FilledTonalButton(
+                                    onClick = {
+                                        navigator.open(ChatKey(message.forwardChatId))
+                                        com.pixelgram.android.nav.PendingNav.jump = message.forwardChatId to message.forwardMessageId
+                                    },
+                                    shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(top = 6.dp).height(40.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.chat_view_in_chat), style = MaterialTheme.typography.titleSmall)
                                 }
                             }
                         }
@@ -922,7 +933,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             quick = listOf(appearance.doubleTapEmoji) + QuickReactions.filter { it != appearance.doubleTapEmoji },
             onDismiss = { menuFor = null },
             onForward = { forwarding = message },
-            onDelete = { deleting = listOf(message) }.takeIf { ui.moderator || (privateUserId != 0L || saved) },
+            onDelete = { deleting = listOf(message) }.takeIf { (privateUserId != 0L || saved) || ui.moderator },
+            restrict = deletedUser,
             onSelect = { selecting = message },
             onShot = { shooting = listOf(message) },
             onMultiSelect = { toggleSelected(message) },
@@ -3026,6 +3038,7 @@ private fun MessageMenu(
     onDismiss: () -> Unit,
     onForward: () -> Unit,
     onDelete: (() -> Unit)?,
+    restrict: Boolean = false,
     onSelect: () -> Unit,
     onShot: () -> Unit,
     onMultiSelect: () -> Unit,
@@ -3121,26 +3134,71 @@ private fun MessageMenu(
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.8f),
                 ) {
                     val props = menuProps
+                    val graphHere = com.pixelgram.android.LocalGraph.current
+                    val document = message.content as? TdApi.MessageDocument
+                    val photo = message.content as? TdApi.MessagePhoto
+                    var docSaving by remember { mutableStateOf(false) }
+                    var docSaved by remember { mutableStateOf(false) }
+                    var gallerySaved by remember { mutableStateOf(false) }
+                    val savedToast = stringResource(R.string.file_saved_downloads)
+                    val galleryToast = stringResource(R.string.viewer_saved)
+                    val docFile = document?.document?.document
+                    val docProgress = docFile?.let { graphHere.store.snapshot.collectAsState().value.progress[it.id] }
+                    val docPath = docFile?.let { f -> graphHere.store.snapshot.collectAsState().value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted } }
+                    LaunchedEffect(docSaving, docProgress) {
+                        val doc = document ?: return@LaunchedEffect
+                        if (docSaving && docPath != null) {
+                            if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
+                                docSaved = true
+                                com.pixelgram.android.ui.components.Notice.show(savedToast)
+                            }
+                            docSaving = false
+                        }
+                    }
+                    val saveDoc: () -> Unit = {
+                        val doc = document ?: return@saveDoc
+                        if (docPath != null) {
+                            if (docSaved) openDownloadsFolder(context)
+                            else if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
+                                docSaved = true
+                                com.pixelgram.android.ui.components.Notice.show(savedToast)
+                            }
+                        } else {
+                            docFile?.let { graphHere.td.fire(TdApi.DownloadFile(it.id, 32, 0, 0, false)) }
+                            docSaving = true
+                        }
+                    }
+                    val savePic: () -> Unit = {
+                        val pic = photo ?: return@savePic
+                        val f = pic.photo.sizes.lastOrNull()?.photo ?: return@savePic
+                        val path = graphHere.store.snapshot.value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted }
+                        if (path != null && saveToGallery(context, java.io.File(path))) {
+                            gallerySaved = true
+                            com.pixelgram.android.ui.components.Notice.show(galleryToast)
+                        }
+                    }
                     val primary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
-                        if (props?.canBeReplied != false) add(Triple(Icons.AutoMirrored.Rounded.Reply, context.getString(R.string.action_reply)) { close { controller.reply(message) } })
+                        if (!restrict && props?.canBeReplied != false) add(Triple(Icons.AutoMirrored.Rounded.Reply, context.getString(R.string.action_reply)) { close { controller.reply(message) } })
                         if (message.text.isNotBlank()) {
                             add(Triple(Icons.Rounded.ContentCopy, context.getString(R.string.action_copy)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text)) } })
                             add(Triple(Icons.Rounded.Translate, context.getString(R.string.action_translate)) { close { MessageTranslation.ask(message, controller, context) } })
                         }
-                        link?.let { url -> add(Triple(Icons.Rounded.Link, context.getString(R.string.action_copy_link)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)) } }) }
+                        if (!restrict) link?.let { url -> add(Triple(Icons.Rounded.Link, context.getString(R.string.action_copy_link)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)) } }) }
                     }
                     val secondary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
-                        if (sticker != null) {
+                        if (!restrict && sticker != null) {
                             add(Triple(Icons.Rounded.Star, context.getString(if (faved) R.string.sticker_unfave else R.string.sticker_fave)) { close { controller.faveSticker(sticker, !faved) } })
                             if (sticker.setId != 0L) add(Triple(Icons.Rounded.GridView, context.getString(R.string.sticker_view_set)) { close { EmojiPreview.pack = sticker.setId } })
                         }
+                        if (photo != null) add(Triple(Icons.Rounded.Image, context.getString(R.string.viewer_save)) { close(savePic) })
                         if (props?.canBeForwarded != false) add(Triple(Icons.AutoMirrored.Rounded.Forward, context.getString(R.string.action_forward)) { close(onForward) })
-                        if (props?.canBePinned == true) {
+                        if (!restrict && props?.canBePinned == true) {
                             if (pinned) add(Triple(Icons.Rounded.PushPin, context.getString(R.string.action_unpin)) { close { controller.unpin(message) } })
                             else add(Triple(Icons.Rounded.PushPin, context.getString(R.string.action_pin)) { close { onPin() } })
                         }
-                        if (canEdit) add(Triple(Icons.Rounded.Edit, context.getString(R.string.action_edit)) { close { controller.startEdit(message) } })
-                        add(Triple(Icons.Rounded.CheckCircle, context.getString(R.string.action_select)) { close(onMultiSelect) })
+                        if (!restrict && canEdit) add(Triple(Icons.Rounded.Edit, context.getString(R.string.action_edit)) { close { controller.startEdit(message) } })
+                        if (restrict && message.senderId > 0) add(Triple(Icons.Rounded.Block, context.getString(R.string.profile_block)) { close { scope.launch { runCatching { graphHere.td.send(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(message.senderId), TdApi.BlockListMain())) } } } })
+                        if (!restrict) add(Triple(Icons.Rounded.CheckCircle, context.getString(R.string.action_select)) { close(onMultiSelect) })
                     }
                     val canDelete = props?.let { it.canBeDeletedOnlyForSelf || it.canBeDeletedForAllUsers } ?: false
                     Column(Modifier.width(MenuWidth), verticalArrangement = Arrangement.spacedBy(MenuGap)) {
@@ -3161,6 +3219,16 @@ private fun MessageMenu(
                         }
                         if (secondary.isNotEmpty()) MenuGroup(secondary.size) { segment ->
                             secondary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, segment(i), action) }
+                        }
+                        if (document != null) MenuGroup(1) { segment ->
+                            MenuDocEntry(
+                                context.getString(R.string.action_save_downloads),
+                                docSaving,
+                                docSaved,
+                                docProgress,
+                                segment(0),
+                                saveDoc,
+                            )
                         }
                         if (canDelete && onDelete != null) MenuGroup(1) { segment ->
                             MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, segment(0)) { close { onDelete() } }
@@ -3218,6 +3286,57 @@ private fun MenuGroup(count: Int, content: @Composable (segment: (Int) -> androi
 }
 
 @Composable
+internal fun saveToDownloads(context: android.content.Context, file: java.io.File, name: String): Boolean = runCatching {
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+        put(android.provider.MediaStore.Downloads.MIME_TYPE, "*/*")
+        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/pixelGram")
+    }
+    val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+    context.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+    true
+}.getOrDefault(false)
+
+internal fun saveToGallery(context: android.content.Context, file: java.io.File): Boolean = runCatching {
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "pixelgram-" + System.currentTimeMillis() + ".jpg")
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/pixelGram")
+    }
+    val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    context.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+    true
+}.getOrDefault(false)
+
+internal fun openDownloadsFolder(context: android.content.Context) {
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents", "downloads"), android.provider.DocumentsContract.Root.MIME_TYPE_ITEM)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    }
+}
+
+@Composable
+private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progress: com.pixelgram.android.td.FileProgress?, shape: androidx.compose.ui.Shape, onClick: () -> Unit) {
+    val tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(if (saved) Icons.Rounded.CheckCircle else Icons.Rounded.Download, null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
+        if (saving) androidx.compose.material3.LinearWavyProgressIndicator(
+            progress = { if (progress != null && progress.total > 0) (progress.downloaded.toFloat() / progress.total).coerceIn(0f, 1f) else 0f },
+            modifier = Modifier.width(72.dp).height(10.dp),
+            stroke = androidx.compose.ui.unit.Dp(2f),
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+    }
+}
+
 private fun MenuEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
