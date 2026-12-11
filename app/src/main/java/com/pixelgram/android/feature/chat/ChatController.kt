@@ -79,6 +79,7 @@ data class ChatUi(
     val linkedChatId: Long = 0,
     val unreadAnchor: Long = 0,
     val unreadCount: Int = 0,
+    val moderator: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,6 +127,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             (chat?.type as? TdApi.ChatTypeBasicGroup)?.let { type ->
                 val status = runCatching { graph.td.send(TdApi.GetBasicGroup(type.basicGroupId)).status }.getOrNull()
                 val admin = status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator
+                ui.value = ui.value.copy(moderator = admin)
                 if (!admin) ui.value = ui.value.copy(permissions = chat.permissions, canSend = chat.permissions.canSendBasicMessages)
             }
             (chat?.type as? TdApi.ChatTypeSupergroup)?.let { type ->
@@ -149,6 +151,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 ui.value = ui.value.copy(
                     canSend = canPost,
                     needsJoin = outside && !discussion,
+                    moderator = type.isChannel && canPost || !type.isChannel && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator),
                     permissions = permissions,
                     restrictedUntil = (status as? TdApi.ChatMemberStatusRestricted)?.restrictedUntilDate ?: 0,
                     linkedChatId = if (type.isChannel) full?.linkedChatId ?: 0 else 0,

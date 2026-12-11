@@ -599,7 +599,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         if (message.service) {
                             ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
                         } else {
-                            SwipeToReply(onReply = { controller.reply(message) }) {
+                            val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
+                            SwipeToReply(onReply = swipeReply, enabled = ui.canSend) {
                                 val reply = message.replyToId.takeIf { it != 0L }?.let { id ->
                                     ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id]
                                 }
@@ -921,7 +922,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             quick = listOf(appearance.doubleTapEmoji) + QuickReactions.filter { it != appearance.doubleTapEmoji },
             onDismiss = { menuFor = null },
             onForward = { forwarding = message },
-            onDelete = { deleting = listOf(message) },
+            onDelete = { deleting = listOf(message) }.takeIf { ui.moderator || (privateUserId != 0L || saved) },
             onSelect = { selecting = message },
             onShot = { shooting = listOf(message) },
             onMultiSelect = { toggleSelected(message) },
@@ -1115,7 +1116,11 @@ private fun ServiceMessage(message: UiMessage, sender: String, name: (Long) -> S
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SwipeToReply(onReply: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -3020,7 +3025,7 @@ private fun MessageMenu(
     quick: List<String>,
     onDismiss: () -> Unit,
     onForward: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onSelect: () -> Unit,
     onShot: () -> Unit,
     onMultiSelect: () -> Unit,
@@ -3157,8 +3162,8 @@ private fun MessageMenu(
                         if (secondary.isNotEmpty()) MenuGroup(secondary.size) { segment ->
                             secondary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, segment(i), action) }
                         }
-                        if (canDelete) MenuGroup(1) { segment ->
-                            MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, segment(0)) { close(onDelete) }
+                        if (canDelete && onDelete != null) MenuGroup(1) { segment ->
+                            MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, segment(0)) { close { onDelete() } }
                         }
                     }
                 }
@@ -3286,6 +3291,8 @@ private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 
 @Composable
 private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, privateUserId: Long, snapshot: StoreSnapshot, onDone: (Boolean) -> Unit) {
+    val channel by controller.state.collectAsState()
+    val channelPost = channel.channel
     val canEveryone by androidx.compose.runtime.produceState(false, messages.map { it.id }) {
         value = messages.isNotEmpty() && messages.all { controller.canDeleteForEveryone(it) }
     }
@@ -3302,7 +3309,9 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
         },
         text = {
             androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 220.dp, max = 280.dp).heightIn(min = 48.dp).animateContentSize(androidx.compose.animation.core.tween(220))) {
-            if (canEveryone) {
+            if (channelPost) {
+                Text(stringResource(R.string.delete_text))
+            } else if (canEveryone) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { everyone = !everyone },
                     verticalAlignment = Alignment.CenterVertically,
@@ -3320,7 +3329,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             androidx.compose.material3.Button(
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 onClick = {
-                    controller.deleteAll(messages, canEveryone && everyone)
+                    controller.deleteAll(messages, channelPost || (canEveryone && everyone))
                     onDone(true)
                 },
             ) { Text(stringResource(R.string.action_delete)) }

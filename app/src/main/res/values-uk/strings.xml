@@ -1615,4 +1615,8 @@
     <string name="channel_button_discussion">Обговорення</string>
     <string name="channel_button_hide">Сховати</string>
     <string name="pixel_channel_button_sub">Вибір нижньої кнопки в каналах: сповіщення, обговорення (якщо є) або сховати панель</string>
+    <string name="pixel_channel_swipe">Свайп у каналах</string>
+    <string name="channel_swipe_reply">Відповісти</string>
+    <string name="channel_swipe_forward">Переслати</string>
+    <string name="pixel_channel_swipe_sub">Свайп по допису в каналі: відповідь або пересилання</string>
 </resources>

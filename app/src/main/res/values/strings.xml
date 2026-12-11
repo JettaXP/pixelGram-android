@@ -1559,4 +1559,8 @@
     <string name="channel_button_discussion">Discussion</string>
     <string name="channel_button_hide">Hide</string>
     <string name="pixel_channel_button_sub">Pick the bottom bar button in channels: notifications, discussion when available, or hide the bar</string>
+    <string name="pixel_channel_swipe">Channel swipe action</string>
+    <string name="channel_swipe_reply">Reply</string>
+    <string name="channel_swipe_forward">Forward</string>
+    <string name="pixel_channel_swipe_sub">Swipe a post in a channel to reply or forward it</string>
 </resources>

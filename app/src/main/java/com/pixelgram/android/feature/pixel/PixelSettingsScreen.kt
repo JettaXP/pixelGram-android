@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SmartButton
+import androidx.compose.material.icons.rounded.SwipeRight
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.automirrored.rounded.Shortcut
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -315,6 +318,28 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             onClick = { channelMenu = true },
+        )
+    }
+    var swipeMenu by remember { mutableStateOf(false) }
+    val swipeLabel = if (settings.channelSwipe == "forward") stringResource(R.string.channel_swipe_forward) else stringResource(R.string.channel_swipe_reply)
+    Box {
+        androidx.compose.material3.DropdownMenuPopup(expanded = swipeMenu, onDismissRequest = { swipeMenu = false }) {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.width(260.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                com.pixelgram.android.feature.player.PlayerMenuGroup(2) { segment ->
+                    com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.channel_swipe_reply), segment(0), checked = settings.channelSwipe != "forward") { update { it.copy(channelSwipe = "reply") }; swipeMenu = false }
+                    com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Shortcut, stringResource(R.string.channel_swipe_forward), segment(1), checked = settings.channelSwipe == "forward") { update { it.copy(channelSwipe = "forward") }; swipeMenu = false }
+                }
+            }
+        }
+        SettingsItem(
+            stringResource(R.string.pixel_channel_swipe),
+            SegmentPosition.Single,
+            swipeLabel,
+            Icons.Rounded.SwipeRight,
+            trailing = {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            onClick = { swipeMenu = true },
         )
     }
     val sample = listOf(
