@@ -1939,6 +1939,7 @@ private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFi
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { if (onPick != null) onPick(photo) else onOpen(photos, start + i) },
                         )
+                        com.pixelgram.android.feature.chat.TransferOverlay(photo.mediaFileId, Modifier.matchParentSize().padding(inset.coerceAtLeast(0.dp)))
                         if (onPick != null) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
@@ -2512,7 +2513,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                 capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
                             ),
-                            modifier = Modifier.weight(1f).heightIn(max = 176.dp).verticalScroll(fieldScroll).padding(vertical = if (telegramStyle) 12.dp else 16.dp).then(Modifier.bringIntoViewRequester(caretRequester)).focusRequester(focus).onFocusChanged { fieldFocused = it.isFocused },
+                            modifier = Modifier.weight(1f).heightIn(max = if (telegramStyle) 48.dp else 176.dp).verticalScroll(fieldScroll).padding(vertical = if (telegramStyle) 12.dp else 16.dp).then(Modifier.bringIntoViewRequester(caretRequester)).focusRequester(focus).onFocusChanged { fieldFocused = it.isFocused },
                             decorationBox = { inner ->
                                 Box {
                                     if (text.isEmpty() && price > 0L) Row(verticalAlignment = Alignment.CenterVertically) {

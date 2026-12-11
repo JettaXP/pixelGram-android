@@ -191,6 +191,7 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(model = thumb?.let(::File) ?: video.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        TransferOverlay(video.video.id)
         Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
         }
@@ -771,6 +772,33 @@ private fun ChecklistView(list: TdApi.Checklist, content: Color) {
         }
         val done = list.tasks.count { it.completedBy != null }
         Text(stringResource(R.string.content_checklist_done, done, list.tasks.size), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f))
+    }
+}
+
+@Composable
+internal fun TransferOverlay(fileId: Int, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    if (fileId == 0) return
+    val graph = com.pixelgram.android.LocalGraph.current
+    val state = graph.store.snapshot.collectAsState().value.progress[fileId] ?: return
+    if (!state.active || state.done || state.total <= 0L) return
+    val label = "%.1f / %.1f MB".format(state.downloaded / 1_000_000f, state.total / 1_000_000f)
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            contentColor = androidx.compose.ui.graphics.Color.White,
+            modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(6.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, modifier = androidx.compose.ui.Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+        }
+        if (state.uploaded) {
+            androidx.compose.material3.CircularProgressIndicator(
+                progress = { (state.downloaded.toFloat() / state.total).coerceIn(0f, 1f) },
+                color = androidx.compose.ui.graphics.Color.White,
+                trackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.3f),
+                modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center).size(36.dp),
+            )
+        }
     }
 }
 

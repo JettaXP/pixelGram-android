@@ -90,7 +90,7 @@ data class StoryOwner(val chatId: Long, val storyIds: List<Int>, val maxRead: In
 }
 
 @Immutable
-data class FileProgress(val downloaded: Long, val total: Long, val active: Boolean, val done: Boolean)
+data class FileProgress(val downloaded: Long, val total: Long, val active: Boolean, val done: Boolean, val uploaded: Boolean = false)
 
 @Immutable
 data class StoreSnapshot(
@@ -223,7 +223,11 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateUserStatus -> users[update.userId]?.status = update.status
             is TdApi.UpdateFile -> {
                 val file = update.file
-                progress[file.id] = FileProgress(file.local.downloadedSize, maxOf(file.size, file.expectedSize), file.local.isDownloadingActive, file.local.isDownloadingCompleted)
+                progress[file.id] = if (file.remote.isUploadingActive) {
+                    FileProgress(file.remote.uploadedSize, maxOf(file.size, file.expectedSize), true, false, uploaded = true)
+                } else {
+                    FileProgress(file.local.downloadedSize, maxOf(file.size, file.expectedSize), file.local.isDownloadingActive, file.local.isDownloadingCompleted)
+                }
                 if (file.local.isDownloadingCompleted) files[file.id] = file.local.path else files.remove(file.id)
             }
             is TdApi.UpdateChatFolders -> folders = update.chatFolders.map {
