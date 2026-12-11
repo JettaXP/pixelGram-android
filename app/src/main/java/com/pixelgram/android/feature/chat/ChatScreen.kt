@@ -3148,7 +3148,7 @@ private fun MessageMenu(
                     LaunchedEffect(docSaving, docProgress) {
                         val doc = document ?: return@LaunchedEffect
                         if (docSaving && docPath != null) {
-                            if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
+                            if (saveFileToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
                                 docSaved = true
                                 com.pixelgram.android.ui.components.Notice.show(savedToast)
                             }
@@ -3160,7 +3160,7 @@ private fun MessageMenu(
                         if (doc != null) {
                             if (docPath != null) {
                                 if (docSaved) openDownloadsFolder(context)
-                                else if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
+                                else if (saveFileToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
                                     docSaved = true
                                     com.pixelgram.android.ui.components.Notice.show(savedToast)
                                 }
@@ -3175,7 +3175,7 @@ private fun MessageMenu(
                         val f = pic?.photo?.sizes?.lastOrNull()?.photo
                         if (pic != null && f != null) {
                             val path = graphHere.store.snapshot.value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted }
-                            if (path != null && saveToGallery(context, java.io.File(path))) {
+                            if (path != null && savePhotoToGallery(context, java.io.File(path))) {
                                 gallerySaved = true
                                 com.pixelgram.android.ui.components.Notice.show(galleryToast)
                             }
@@ -3290,7 +3290,7 @@ private fun MenuGroup(count: Int, content: @Composable (segment: (Int) -> androi
 }
 
 @Composable
-internal fun saveToDownloads(context: android.content.Context, file: java.io.File, name: String): Boolean = runCatching {
+internal fun saveFileToDownloads(context: android.content.Context, file: java.io.File, name: String): Boolean = runCatching {
     val values = android.content.ContentValues().apply {
         put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
         put(android.provider.MediaStore.Downloads.MIME_TYPE, "*/*")
@@ -3301,7 +3301,7 @@ internal fun saveToDownloads(context: android.content.Context, file: java.io.Fil
     true
 }.getOrDefault(false)
 
-internal fun saveToGallery(context: android.content.Context, file: java.io.File): Boolean = runCatching {
+internal fun savePhotoToGallery(context: android.content.Context, file: java.io.File): Boolean = runCatching {
     val values = android.content.ContentValues().apply {
         put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "pixelgram-" + System.currentTimeMillis() + ".jpg")
         put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
