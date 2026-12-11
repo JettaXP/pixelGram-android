@@ -234,8 +234,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
     val repliesChat = privateUserId == RepliesUserId || snapshot.users[privateUserId]?.username == "replies"
-    val deletedUser = !saved && privateUserId != 0L && snapshot.users[privateUserId]?.deleted == true
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
+    val deletedUser = !saved && privateUserId != 0L && snapshot.users[privateUserId]?.deleted == true
     var viewer by remember { mutableStateOf<Pair<List<UiMessage>, Int>?>(null) }
     var menuFor by remember { mutableStateOf<UiMessage?>(null) }
     var menuAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -3156,25 +3156,29 @@ private fun MessageMenu(
                         }
                     }
                     val saveDoc: () -> Unit = {
-                        val doc = document ?: return@saveDoc
-                        if (docPath != null) {
-                            if (docSaved) openDownloadsFolder(context)
-                            else if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
-                                docSaved = true
-                                com.pixelgram.android.ui.components.Notice.show(savedToast)
+                        val doc = document
+                        if (doc != null) {
+                            if (docPath != null) {
+                                if (docSaved) openDownloadsFolder(context)
+                                else if (saveToDownloads(context, java.io.File(docPath), doc.document.fileName)) {
+                                    docSaved = true
+                                    com.pixelgram.android.ui.components.Notice.show(savedToast)
+                                }
+                            } else {
+                                docFile?.let { graphHere.td.fire(TdApi.DownloadFile(it.id, 32, 0, 0, false)) }
+                                docSaving = true
                             }
-                        } else {
-                            docFile?.let { graphHere.td.fire(TdApi.DownloadFile(it.id, 32, 0, 0, false)) }
-                            docSaving = true
                         }
                     }
                     val savePic: () -> Unit = {
-                        val pic = photo ?: return@savePic
-                        val f = pic.photo.sizes.lastOrNull()?.photo ?: return@savePic
-                        val path = graphHere.store.snapshot.value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted }
-                        if (path != null && saveToGallery(context, java.io.File(path))) {
-                            gallerySaved = true
-                            com.pixelgram.android.ui.components.Notice.show(galleryToast)
+                        val pic = photo
+                        val f = pic?.photo?.sizes?.lastOrNull()?.photo
+                        if (pic != null && f != null) {
+                            val path = graphHere.store.snapshot.value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted }
+                            if (path != null && saveToGallery(context, java.io.File(path))) {
+                                gallerySaved = true
+                                com.pixelgram.android.ui.components.Notice.show(galleryToast)
+                            }
                         }
                     }
                     val primary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
@@ -3319,7 +3323,7 @@ internal fun openDownloadsFolder(context: android.content.Context) {
 }
 
 @Composable
-private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progress: com.pixelgram.android.td.FileProgress?, shape: androidx.compose.ui.Shape, onClick: () -> Unit) {
+private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progress: com.pixelgram.android.td.FileProgress?, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     val tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -3330,8 +3334,7 @@ private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progres
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
         if (saving) androidx.compose.material3.LinearWavyProgressIndicator(
             progress = { if (progress != null && progress.total > 0) (progress.downloaded.toFloat() / progress.total).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.width(72.dp).height(10.dp),
-            stroke = androidx.compose.ui.unit.Dp(2f),
+            modifier = Modifier.width(72.dp).height(8.dp),
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
