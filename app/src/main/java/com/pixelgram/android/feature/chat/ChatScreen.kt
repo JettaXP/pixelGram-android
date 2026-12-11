@@ -2427,7 +2427,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             sendDraftHolder.value = sendDraft
             var inputHeight by remember { mutableStateOf(0) }
             val baseButton = if (telegramStyle) 48.dp else 56.dp
-            val buttonSize = maxOf(baseButton, with(androidx.compose.ui.platform.LocalDensity.current) { inputHeight.toDp() })
+            val buttonSize = if (telegramStyle) maxOf(baseButton, with(androidx.compose.ui.platform.LocalDensity.current) { inputHeight.toDp() }) else baseButton
             Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
                 Surface(
                     shape = if (telegramStyle) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
