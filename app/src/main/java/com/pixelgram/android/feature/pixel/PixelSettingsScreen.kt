@@ -641,6 +641,10 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                     }
                 }
             }
+            val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+            val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
             androidx.compose.material3.Button(
                 onClick = { if (kept) navigator.back() else update { it.copy(customIcon = true) } },
                 shapes = androidx.compose.material3.ButtonDefaults.shapes(),
@@ -653,10 +657,10 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                 androidx.compose.animation.AnimatedContent(
                     targetState = kept,
                     transitionSpec = {
-                        (androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                            androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.92f)) togetherWith
-                            androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) using
-                            androidx.compose.animation.SizeTransform(clip = false) { _, _ -> MaterialTheme.motionScheme.defaultSpatialSpec() }
+                        (androidx.compose.animation.fadeIn(fadeInSpec) +
+                            androidx.compose.animation.scaleIn(scaleSpec, initialScale = 0.92f)) togetherWith
+                            androidx.compose.animation.fadeOut(fadeOutSpec) using
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ -> sizeSpec }
                     },
                     label = "icon-select",
                 ) { keep ->
