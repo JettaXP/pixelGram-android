@@ -409,15 +409,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
-    if (!ready) return
-    androidx.compose.animation.AnimatedVisibility(
-        ready,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(280)) { it / 16 } + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(280)),
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-    ) {
-        Column {
+    Column {
     FontSettings(settings, update)
     EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
@@ -469,15 +461,6 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             Icons.Rounded.Contrast,
         )
         SettingsSwitch(
-            stringResource(R.string.pixel_dynamic_icon),
-            settings.dynamicIcon,
-            { value -> update { it.copy(dynamicIcon = value) } },
-            SegmentPosition.Middle,
-            stringResource(R.string.pixel_dynamic_icon_sub),
-            Icons.Rounded.Palette,
-            enabled = android.os.Build.VERSION.SDK_INT >= 31,
-        )
-        SettingsSwitch(
             stringResource(R.string.pixel_snow),
             settings.snow,
             { value -> update { it.copy(snow = value) } },
@@ -486,6 +469,55 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             Icons.Rounded.AcUnit,
             link = "pg://pixel/appearance",
         )
+    }
+    SettingsGroup(stringResource(R.string.pixel_app_icon)) {
+        SettingsSwitch(
+            stringResource(R.string.pixel_dynamic_icon),
+            settings.dynamicIcon,
+            { value -> update { it.copy(dynamicIcon = value) } },
+            if (settings.dynamicIcon) SegmentPosition.Single else SegmentPosition.Top,
+            stringResource(R.string.pixel_dynamic_icon_sub),
+            Icons.Rounded.Palette,
+            enabled = android.os.Build.VERSION.SDK_INT >= 31,
+        )
+        androidx.compose.animation.AnimatedVisibility(
+            !settings.dynamicIcon,
+            enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            androidx.compose.material3.Card(
+                shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(1, 2).shape,
+                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.padding(top = androidx.compose.material3.ListItemDefaults.SegmentedGap),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(72.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                            .background(androidx.compose.ui.graphics.Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_launcher_google), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize())
+                        if (settings.customIcon) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text(stringResource(R.string.pixel_custom_icon), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.pixel_custom_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { update { it.copy(customIcon = true) } },
+                        enabled = !settings.customIcon,
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.pixel_icon_apply)) }
+                }
+            }
+        }
     }
     SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
@@ -601,7 +633,6 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             stringResource(R.string.pixel_hide_phone_sub),
             Icons.Rounded.Phone,
         )
-    }
     }
     }
 }
