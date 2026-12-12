@@ -1594,7 +1594,13 @@
     <string name="community_chats_in">Чати, у яких ви є</string>
     <string name="community_chats_view">Чати, які можна переглядати</string>
     <string name="community_search_hint">Пошук</string>
-    <string name="community_no_results">Нічого не знайдено</string>
+        <string name="community_title">Спільнота</string>
+    <string name="community_view">Відкрити</string>
+    <string name="community_added_channel">цей канал додано до спільноти «%1$s»</string>
+    <string name="community_added_group">цю групу додано до спільноти «%1$s»</string>
+    <string name="community_hidden_chats">Приховані чати</string>
+    <string name="community_profile_sub">Спільнота · %1$s</string>
+<string name="community_no_results">Нічого не знайдено</string>
     <plurals name="community_subscribers">
         <item quantity="one">%1$d підписник</item>
         <item quantity="few">%1$d підписники</item>
@@ -1606,6 +1612,12 @@
         <item quantity="few">%1$d учасники</item>
         <item quantity="many">%1$d учасників</item>
         <item quantity="other">%1$d учасників</item>
+    </plurals>
+    <plurals name="community_chats_count">
+        <item quantity="one">%1$d чат</item>
+        <item quantity="few">%1$d чати</item>
+        <item quantity="many">%1$d чатів</item>
+        <item quantity="other">%1$d чату</item>
     </plurals>
     <string name="changelog_title">Що нового в %1$s</string>
     <string name="update_notification_text">Завантажую оновлення у фоні</string>

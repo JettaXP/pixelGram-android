@@ -1597,7 +1597,13 @@
     <string name="community_chats_in">Чаты, в которых вы состоите</string>
     <string name="community_chats_view">Чаты, которые можно посмотреть</string>
     <string name="community_search_hint">Поиск</string>
-    <string name="community_no_results">Ничего не найдено</string>
+        <string name="community_title">Сообщество</string>
+    <string name="community_view">Открыть</string>
+    <string name="community_added_channel">этот канал добавлен в сообщество «%1$s»</string>
+    <string name="community_added_group">эта группа добавлена в сообщество «%1$s»</string>
+    <string name="community_hidden_chats">Скрытые чаты</string>
+    <string name="community_profile_sub">Сообщество · %1$s</string>
+<string name="community_no_results">Ничего не найдено</string>
     <plurals name="community_subscribers">
         <item quantity="one">%1$d подписчик</item>
         <item quantity="few">%1$d подписчика</item>
@@ -1609,6 +1615,12 @@
         <item quantity="few">%1$d участника</item>
         <item quantity="many">%1$d участников</item>
         <item quantity="other">%1$d участников</item>
+    </plurals>
+    <plurals name="community_chats_count">
+        <item quantity="one">%1$d чат</item>
+        <item quantity="few">%1$d чата</item>
+        <item quantity="many">%1$d чатов</item>
+        <item quantity="other">%1$d чата</item>
     </plurals>
     <string name="changelog_title">Что нового в %1$s</string>
     <string name="update_notification_text">Скачиваю обновление в фоне</string>

@@ -623,7 +623,12 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     Column(Modifier.animateItem()) {
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
-                            ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
+                            val addedToCommunity = message.content as? TdApi.MessageChatAddedToCommunity
+                            if (addedToCommunity != null && chat != null) {
+                                CommunityAddedCard(chat, message, addedToCommunity.communityId)
+                            } else {
+                                ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
+                            }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
                             SwipeToReply(onReply = swipeReply, enabled = ui.canSend && !deletedUser) {
@@ -1068,6 +1073,55 @@ private fun DayChip(date: Int, onClick: () -> Unit = {}) {
             border = null,
             colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         )
+        }
+    }
+}
+
+@Composable
+private fun CommunityAddedCard(chat: TdApi.Chat, message: UiMessage, communityId: Long) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    val snapshot by graph.store.snapshot.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(communityId) { graph.store.ensureChatCommunity(chat.id) }
+    val info = snapshot.communities[communityId]
+    val name = info?.name ?: stringResource(R.string.community_title)
+    val photoPath = info?.photoFileId?.takeIf { it != 0 }?.let { snapshot.files[it] }
+    val isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            DayChip(message.date)
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.padding(top = 4.dp).widthIn(max = 320.dp),
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    com.pixelgram.android.ui.components.Avatar(
+                        title = name,
+                        seed = communityId,
+                        path = photoPath,
+                        minithumb = null,
+                        size = 72.dp,
+                        icon = androidx.compose.material.icons.Icons.Rounded.Groups,
+                        onNeedFile = if (info?.photoFileId != 0) ({ graph.store.requestFileAsync(info?.photoFileId ?: 0) }) else null,
+                    )
+                    Text(
+                        stringResource(if (isChannel) R.string.community_added_channel else R.string.community_added_group, name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { com.pixelgram.android.feature.community.TdCommunityWindows.open = communityId },
+                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.community_view)) }
+                }
+            }
         }
     }
 }

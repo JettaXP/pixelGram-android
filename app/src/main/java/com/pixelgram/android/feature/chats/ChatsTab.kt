@@ -760,6 +760,25 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                             .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                } else if (row.communityId != 0L) {
+                    val graph = com.pixelgram.android.LocalGraph.current
+                    val snapshot by graph.store.snapshot.collectAsState()
+                    val communityName = snapshot.communities[row.communityId]?.name
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(20.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.CircleShape)
+                            .padding(2.dp)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.CircleShape)
+                            .clickable { com.pixelgram.android.feature.community.TdCommunityWindows.open = row.communityId },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Rounded.ExpandMore,
+                            communityName,
+                            Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 } else if (row.online && row.kind != ChatKind.Saved && row.userId != 777000L) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(16.dp)
@@ -767,6 +786,9 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                             .padding(2.5.dp)
                             .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
                     )
+                }
+                if (row.communityId == 0L && (row.kind == ChatKind.Channel || row.kind == ChatKind.Group)) {
+                    androidx.compose.runtime.LaunchedEffect(row.id) { com.pixelgram.android.LocalGraph.current.store.ensureChatCommunity(row.id) }
                 }
             }
         },

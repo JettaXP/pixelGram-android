@@ -42,7 +42,11 @@ data class ChatRow(
     val fake: Boolean = false,
     val forum: Boolean = false,
     val official: Boolean = false,
+    val communityId: Long = 0L,
 )
+
+@Immutable
+data class CommunityInfo(val id: Long, val name: String, val photoFileId: Int = 0)
 
 @Immutable
 data class FolderInfo(val id: Int, val title: String, val icon: String?, val colorId: Int = -1, val shareable: Boolean = false, val hasLinks: Boolean = false)
@@ -102,6 +106,8 @@ data class StoreSnapshot(
     val unread: Map<String, UnreadInfo> = emptyMap(),
     val stories: List<StoryOwner> = emptyList(),
     val progress: Map<Int, FileProgress> = emptyMap(),
+    val communities: Map<Long, CommunityInfo> = emptyMap(),
+    val chatCommunities: Map<Long, Long> = emptyMap(),
 )
 
 private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
@@ -167,6 +173,9 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val progress = HashMap<Int, FileProgress>()
     private val supergroups = HashMap<Long, TdApi.Supergroup>()
     private val typing = HashMap<Long, HashMap<Long, Long>>()
+    private val communities = HashMap<Long, TdApi.Community>()
+    private val supergroupCommunity = HashMap<Long, Long>()
+    private val supergroupRequests = HashSet<Long>()
 
     private val dirty = MutableStateFlow(0L)
     private val snapshotFlow = MutableStateFlow(StoreSnapshot())
@@ -220,6 +229,8 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             }
             is TdApi.UpdateUnconfirmedSession -> unconfirmedSession.value = update.session
             is TdApi.UpdateSupergroup -> supergroups[update.supergroup.id] = update.supergroup
+            is TdApi.UpdateCommunity -> communities[update.community.id] = update.community
+            is TdApi.UpdateSupergroupFullInfo -> supergroupCommunity[update.supergroupId] = update.supergroupFullInfo.communityId
             is TdApi.UpdateUserStatus -> users[update.userId]?.status = update.status
             is TdApi.UpdateFile -> {
                 val file = update.file
@@ -295,7 +306,15 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         }
 
         val storyRow = stories.values.filter { !it.archived }.sortedWith(compareByDescending<StoryOwner> { it.chatId == meId }.thenByDescending { it.order })
-        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress))
+        val communityInfos = communities.mapValues { (_, c) -> CommunityInfo(c.id, c.name, c.photo?.small?.id ?: 0) }
+        val chatCommunities = HashMap<Long, Long>()
+        for (chat in chats.values) {
+            val supergroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: continue
+            val communityId = supergroupCommunity[supergroupId] ?: continue
+            if (communityId != 0L) chatCommunities[chat.id] = communityId
+        }
+        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities)
+        for (community in communityInfos.values) if (community.photoFileId != 0) requestFile(community.photoFileId)
         for (owner in storyRow.take(20)) chats[owner.chatId]?.photo?.small?.id?.let { requestFile(it) }
         val wanted = sorted[LIST_MAIN].orEmpty().take(60).mapNotNull { it.photoFileId.takeIf { id -> id != 0 } }
         for (id in wanted) requestFile(id)
@@ -353,6 +372,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             deleted = user?.type is TdApi.UserTypeDeleted,
             forum = (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.isForum } == true,
             official = isOfficial(chat.id),
+            communityId = (type as? TdApi.ChatTypeSupergroup)?.let { supergroupCommunity[it.supergroupId] } ?: 0L,
         )
     }
 
@@ -379,6 +399,18 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         val id = (chats[chatId]?.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return false
         if (id in OfficialSupergroupIds) return true
         return supergroups[id]?.usernames?.activeUsernames?.any { it.equals(OfficialChannel, ignoreCase = true) } == true
+    }
+
+    fun ensureChatCommunity(chatId: Long) {
+        val chat = chats[chatId] ?: return
+        val supergroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return
+        if (supergroupId in supergroupCommunity || supergroupId in supergroupRequests) return
+        supergroupRequests.add(supergroupId)
+        scope.launch(worker) {
+            val full = runCatching { td.send(TdApi.GetSupergroupFullInfo(supergroupId)) }.getOrNull() as? TdApi.SupergroupFullInfo
+            if (full == null) supergroupRequests.remove(supergroupId) else supergroupCommunity[supergroupId] = full.communityId
+            touch()
+        }
     }
 
     fun download(fileId: Int) {

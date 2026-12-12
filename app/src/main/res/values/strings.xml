@@ -1542,7 +1542,13 @@
     <string name="community_chats_in">Chats you are in</string>
     <string name="community_chats_view">Chats you can view</string>
     <string name="community_search_hint">Search</string>
-    <string name="community_no_results">Nothing found</string>
+        <string name="community_title">Community</string>
+    <string name="community_view">View</string>
+    <string name="community_added_channel">this channel was added to the %1$s community.</string>
+    <string name="community_added_group">this group was added to the %1$s community.</string>
+    <string name="community_hidden_chats">Hidden chats</string>
+    <string name="community_profile_sub">Community · %1$s</string>
+<string name="community_no_results">Nothing found</string>
     <plurals name="community_subscribers">
         <item quantity="one">%1$d subscriber</item>
         <item quantity="other">%1$d subscribers</item>
@@ -1550,6 +1556,10 @@
     <plurals name="community_members">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="community_chats_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
     </plurals>
     <string name="changelog_title">What’s new in %1$s</string>
     <string name="update_notification_text">Downloading update in the background</string>

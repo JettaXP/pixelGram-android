@@ -418,6 +418,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     }
                 }
             }
+            CommunityProfileCard(graph, chatId)
             full?.rating?.takeIf { !self || it.level > 0 }?.let { rating ->
                 if (ratingOpen) RatingSheet(rating, user?.firstName.orEmpty()) { ratingOpen = false }
             }
@@ -538,6 +539,50 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
         )
     }
     groupQr?.let { name -> ProfileQrSheet(name) { groupQr = null } }
+}
+
+@Composable
+private fun CommunityProfileCard(graph: AppGraph, chatId: Long) {
+    val snapshot by graph.store.snapshot.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(chatId) { graph.store.ensureChatCommunity(chatId) }
+    val communityId = snapshot.chatCommunities[chatId] ?: return
+    val info = snapshot.communities[communityId] ?: return
+    val chats by androidx.compose.runtime.produceState<Int?>(null, communityId) {
+        value = runCatching { graph.td.send(TdApi.GetCommunityFullInfo(communityId)) }.getOrNull()?.chats?.size
+    }
+    androidx.compose.material3.Surface(
+        onClick = { com.pixelgram.android.feature.community.TdCommunityWindows.open = communityId },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            com.pixelgram.android.ui.components.Avatar(
+                title = info.name,
+                seed = communityId,
+                path = info.photoFileId.takeIf { it != 0 }?.let { snapshot.files[it] },
+                minithumb = null,
+                size = 44.dp,
+                icon = androidx.compose.material.icons.Icons.Rounded.Groups,
+                onNeedFile = if (info.photoFileId != 0) ({ graph.store.requestFileAsync(info.photoFileId) }) else null,
+            )
+            Column {
+                Text(info.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    chats?.let { count ->
+                        androidx.compose.ui.res.stringResource(R.string.community_profile_sub, androidx.compose.ui.res.pluralStringResource(R.plurals.community_chats_count, count, count))
+                    } ?: androidx.compose.ui.res.stringResource(R.string.community_title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
