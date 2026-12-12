@@ -34,6 +34,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.InsertDriveFile
@@ -788,7 +789,8 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                     )
                 }
                 if (row.communityId == 0L && (row.kind == ChatKind.Channel || row.kind == ChatKind.Group)) {
-                    androidx.compose.runtime.LaunchedEffect(row.id) { com.pixelgram.android.LocalGraph.current.store.ensureChatCommunity(row.id) }
+                    val store = com.pixelgram.android.LocalGraph.current.store
+                    androidx.compose.runtime.LaunchedEffect(row.id) { store.ensureChatCommunity(row.id) }
                 }
             }
         },
