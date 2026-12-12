@@ -146,6 +146,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val title = when (page) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
+        "icons" -> stringResource(R.string.pixel_app_icon)
         "chats" -> stringResource(R.string.pixel_chats)
         "translation" -> stringResource(R.string.ai_translation)
         "translation-language" -> stringResource(R.string.ai_target)
@@ -166,7 +167,8 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             Column {
                 when (page) {
-                    "appearance" -> AppearancePage(appearance) { change -> graph.appearance.update(change) }
+                    "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
+                    "icons" -> IconsPage(appearance) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -408,10 +410,10 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
     Column {
-    FontSettings(settings, update)
-    EmojiStyleSettings(settings, update)
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -470,55 +472,20 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             link = "pg://pixel/appearance",
         )
     }
-    SettingsGroup(stringResource(R.string.pixel_app_icon)) {
-        SettingsSwitch(
-            stringResource(R.string.pixel_dynamic_icon),
-            settings.dynamicIcon,
-            { value -> update { it.copy(dynamicIcon = value) } },
-            if (settings.dynamicIcon) SegmentPosition.Single else SegmentPosition.Top,
-            stringResource(R.string.pixel_dynamic_icon_sub),
+    if (ready) FontSettings(settings, update)
+    if (ready) EmojiStyleSettings(settings, update)
+    if (ready) SettingsGroup {
+        SettingsItem(
+            stringResource(R.string.pixel_app_icon),
+            SegmentPosition.Single,
+            stringResource(R.string.pixel_app_icon_sub),
             Icons.Rounded.Palette,
-            enabled = android.os.Build.VERSION.SDK_INT >= 31,
+            link = "pg://pixel/icons",
+            onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("icons")) },
+            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
-        androidx.compose.animation.AnimatedVisibility(
-            !settings.dynamicIcon,
-            enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-        ) {
-            androidx.compose.material3.Card(
-                shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(1, 2).shape,
-                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier = Modifier.padding(top = androidx.compose.material3.ListItemDefaults.SegmentedGap),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(72.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                            .background(androidx.compose.ui.graphics.Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_launcher_google), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize())
-                        if (settings.customIcon) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
-                        }
-                    }
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text(stringResource(R.string.pixel_custom_icon), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.pixel_custom_icon_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { update { it.copy(customIcon = true) } },
-                        enabled = !settings.customIcon,
-                        shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                    ) { Text(stringResource(R.string.pixel_icon_apply)) }
-                }
-            }
-        }
     }
+    if (ready) {
     SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -634,6 +601,72 @@ internal fun AppearancePage(settings: AppearanceSettings, update: ((AppearanceSe
             Icons.Rounded.Phone,
         )
     }
+    }
+    }
+}
+
+@Composable
+internal fun IconsPage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    SettingsGroup {
+        SettingsSwitch(
+            stringResource(R.string.pixel_dynamic_icon),
+            settings.dynamicIcon,
+            { value -> update { it.copy(dynamicIcon = value) } },
+            SegmentPosition.Single,
+            stringResource(R.string.pixel_dynamic_icon_sub),
+            Icons.Rounded.Palette,
+            enabled = android.os.Build.VERSION.SDK_INT >= 31,
+        )
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        !settings.dynamicIcon,
+        enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+    ) {
+        SettingsGroup(stringResource(R.string.pixel_icons)) {
+            IconVariants.entries.forEachIndexed { index, variant ->
+                IconVariantCard(variant, settings, index == IconVariants.entries.lastIndex) { shape -> update { it.copy(customIcon = shape) } }
+            }
+        }
+    }
+}
+
+internal enum class IconVariants(val label: Int, val sub: Int, val icon: Int) {
+    Google(R.string.pixel_icon_google, R.string.pixel_custom_icon_sub, R.drawable.ic_launcher_google),
+}
+
+@Composable
+private fun IconVariantCard(variant: IconVariants, settings: AppearanceSettings, last: Boolean, onApply: (Boolean) -> Unit) {
+    androidx.compose.material3.Card(
+        shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(if (last) 0 else 1, IconVariants.entries.size).shape,
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .background(androidx.compose.ui.graphics.Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize())
+                if (settings.customIcon) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Text(stringResource(variant.label), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(variant.sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { onApply(true) },
+                enabled = !settings.customIcon,
+                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.pixel_icon_apply)) }
+        }
     }
 }
 

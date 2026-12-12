@@ -135,6 +135,9 @@
     <string name="tab_profile">Profile</string>
     <string name="pixel_dynamic_icon">Dynamic app icon</string>
     <string name="pixel_dynamic_icon_sub">Launcher icon follows your wallpaper colors</string>
+    <string name="pixel_app_icon_sub">Alternative launcher icons</string>
+    <string name="pixel_icons">Icons</string>
+    <string name="pixel_icon_google">Google</string>
     <string name="pixel_app_icon">App icon</string>
     <string name="pixel_custom_icon">Google icon</string>
     <string name="pixel_custom_icon_sub">Alternative pixelGram icon in Google colors</string>

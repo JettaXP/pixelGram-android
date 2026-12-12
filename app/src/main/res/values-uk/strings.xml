@@ -134,6 +134,9 @@
     <string name="tab_profile">Профіль</string>
     <string name="pixel_dynamic_icon">Динамічна іконка застосунку</string>
     <string name="pixel_dynamic_icon_sub">Іконка в лаунчері підлаштовується під кольори шпалер</string>
+    <string name="pixel_app_icon_sub">Інші іконки застосунку</string>
+    <string name="pixel_icons">Іконки</string>
+    <string name="pixel_icon_google">Google</string>
     <string name="pixel_app_icon">Іконка застосунку</string>
     <string name="pixel_custom_icon">Іконка Google</string>
     <string name="pixel_custom_icon_sub">Альтернативна іконка pixelGram у кольорах Google</string>
