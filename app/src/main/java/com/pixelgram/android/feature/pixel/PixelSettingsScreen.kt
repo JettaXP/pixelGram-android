@@ -693,30 +693,32 @@ private fun IconVariantRow(variant: IconVariants, selected: Boolean, position: S
                 MaterialTheme.motionScheme.defaultEffectsSpec(),
                 label = "icon-highlight",
             )
-            Box {
-                Box(
-                    Modifier
-                        .size(64.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
-                        .background(highlight)
-                        .padding(6.dp),
-                ) {
-                    Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    selected,
-                    enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                    exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                    modifier = Modifier.padding(start = 54.dp),
-                ) {
-                    Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .background(highlight)
+                            .padding(6.dp),
+                    ) {
+                        Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        selected,
+                        enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                        exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        modifier = Modifier.padding(start = 54.dp),
+                    ) {
+                        Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                        }
                     }
                 }
+                Text(stringResource(variant.label), style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
         },
     ) {
-        Text(stringResource(variant.label))
     }
 }
 
