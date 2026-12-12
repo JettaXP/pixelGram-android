@@ -394,11 +394,11 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Surface(onClick = { iconPicker = true }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(56.dp)) {
+                Surface(onClick = { iconPicker = true }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(64.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(folderIcon(icon ?: "Custom", true), null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
                 }
                 Spacer(Modifier.width(12.dp))
-                OutlinedTextField(name, { name = it.take(12) }, label = { Text(stringResource(R.string.folders_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(name, { name = it.take(12) }, label = { Text(stringResource(R.string.folders_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(64.dp))
             }
             SettingsGroup(stringResource(R.string.folders_included)) {
                 val types = listOf(R.string.folders_contacts, R.string.folders_non_contacts, R.string.folders_groups, R.string.folders_channels, R.string.folders_bots)

@@ -242,7 +242,7 @@ fun ProfileHeader(
                         contentAlignment = Alignment.Center,
                     ) {
                         gift.model?.sticker?.let { sticker ->
-                            com.pixelgram.android.feature.chat.StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(24.dp), video = false)
+                            com.pixelgram.android.feature.chat.StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(24.dp), video = false, still = true)
                         }
                     }
                 }

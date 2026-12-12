@@ -169,12 +169,15 @@ fun FullPlayerOverlay(graph: AppGraph) {
         }
     }
     var back by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = FullPlayer.open) { progress ->
+    var backGesture by remember { mutableStateOf(false) }
+    PredictiveBackHandler(enabled = FullPlayer.open || backGesture) { progress ->
+        backGesture = true
         try {
             progress.collect { back = it.progress }
             FullPlayer.open = false
         } catch (_: CancellationException) {
         } finally {
+            backGesture = false
             back = 0f
         }
     }

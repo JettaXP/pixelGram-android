@@ -291,9 +291,12 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     }
     val jumpScope = rememberCoroutineScope()
     var highlighted by remember { mutableStateOf<Long?>(null) }
+    var jumping by remember { mutableStateOf(false) }
     val jumpMissing = stringResource(R.string.chat_jump_missing)
     val jumpTo: (Long) -> Unit = { id ->
         jumpScope.launch {
+            jumping = true
+            try {
             fun position() = ui.messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
             if (position() < 0) controller.reveal(id)
             fun target() = controller.state.value.messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
@@ -309,6 +312,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 highlighted = controller.state.value.messages[index].id
                 kotlinx.coroutines.delay(HighlightMs)
                 highlighted = null
+            }
+            } finally {
+                jumping = false
             }
         }
     }
@@ -852,7 +858,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     if (!scrolledToRead || ui.unreadAnchor == 0L) emptyList() else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.filter { id -> id > ui.unreadAnchor && ui.messages.any { it.id == id && !it.outgoing && !it.service } }
                 }.collect { controller.view(it) }
             }
-            LaunchedEffect(ui.messages, ui.unreadAnchor, scrolledToRead) {
+            LaunchedEffect(ui.messages, ui.unreadAnchor, scrolledToRead, jumping) {
+                if (jumping) {
+                    scrolledToRead = true
+                    return@LaunchedEffect
+                }
                 if (scrolledToRead || ui.unreadAnchor == 0L) return@LaunchedEffect
                 val anchorIndex = ui.messages.indexOfFirst { it.id <= ui.unreadAnchor && !it.service }
                 if (anchorIndex <= 0 || listState.layoutInfo.totalItemsCount <= anchorIndex) return@LaunchedEffect
@@ -1687,6 +1697,7 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     val current = state.track?.fileId == audio.audio.id
     val playing = current && state.playing
     val scheme = MaterialTheme.colorScheme
+    Box {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1737,6 +1748,8 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
+    }
+    com.pixelgram.android.feature.chat.DownloadBadge(audio.audio.id, Modifier.align(Alignment.BottomEnd).padding(4.dp))
     }
 }
 

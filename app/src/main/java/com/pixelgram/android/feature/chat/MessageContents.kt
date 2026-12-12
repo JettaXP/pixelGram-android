@@ -802,6 +802,25 @@ internal fun TransferOverlay(fileId: Int, modifier: androidx.compose.ui.Modifier
     }
 }
 
+@Composable
+internal fun DownloadBadge(fileId: Int, modifier: Modifier = Modifier) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    val state = graph.store.snapshot.collectAsState().value.progress[fileId] ?: return
+    if (!state.active || state.done || state.total <= 0L) return
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+        contentColor = androidx.compose.ui.graphics.Color.White,
+        modifier = modifier,
+    ) {
+        Text(
+            "%.0f%%".format(state.downloaded * 100f / state.total),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
 internal fun serviceText(context: Context, content: TdApi.MessageContent, sender: String, name: (Long) -> String): String? {
     fun s(id: Int, vararg args: Any) = context.getString(id, *args)
     return when (content) {

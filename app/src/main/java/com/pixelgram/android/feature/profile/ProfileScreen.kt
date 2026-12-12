@@ -252,6 +252,8 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
         ) {
             val status = user?.let { com.pixelgram.android.ui.components.statusLine(it) } ?: channelSubtitle
             val serverName = if (userId != 0L) graph.store.originalName(userId) ?: (if (graph.store.localName(userId) != null) graph.store.rawName(userId) else null) else null
+            val selfNick = if (userId != 0L) graph.store.snapshot.value.users[userId]?.usernames?.firstOrNull()?.let { "@$it" } else null
+            val alternate = listOfNotNull(serverName, selfNick).firstOrNull { it != title }
             var showServerName by remember(userId) { mutableStateOf(false) }
             val orbitGifts by androidx.compose.runtime.produceState(emptyList<TdApi.UpgradedGift>(), userId) {
                 if (userId == 0L) return@produceState
@@ -269,8 +271,8 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             ProfileHeader(
                 graph = graph,
                 userId = if (userId != 0L) userId else chatId,
-                title = if (showServerName && serverName != null) serverName else title,
-                onTitleClick = serverName?.takeIf { it != title }?.let { { showServerName = !showServerName } },
+                title = if (showServerName && alternate != null) alternate else title,
+                onTitleClick = alternate?.let { { showServerName = !showServerName } },
                 subtitleLeading = full?.rating?.takeIf { !self || it.level > 0 }?.let { r -> { LevelBadge(r.level) { ratingOpen = true } } },
                 belowSubtitle = full?.tonWalletCard?.let { card -> { BalanceChip(card, title, self) } },
                 orbit = orbitGifts,
@@ -705,7 +707,12 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.22f }.then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(28.dp) else Modifier),
                 )
             }
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier
+                    .padding(14.dp)
+                    .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
                         Modifier.size(72.dp).clip(androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()).background(content.copy(alpha = 0.15f)),
@@ -737,6 +744,7 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                     )
                 }
             }
+            com.pixelgram.android.feature.chat.DownloadBadge(audio.audio.id, Modifier.align(Alignment.BottomEnd).padding(12.dp))
         }
     }
 }
