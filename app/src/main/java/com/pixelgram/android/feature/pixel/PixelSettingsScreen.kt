@@ -209,7 +209,18 @@ private fun PixelLogo(size: androidx.compose.ui.unit.Dp) {
 @Composable
 internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSettings, open: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        PixelLogo(104.dp)
+        if (settings.customIcon && !settings.dynamicIcon) {
+            androidx.compose.foundation.Image(
+                painterResource(R.drawable.ic_launcher_google),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .size(104.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+            )
+        } else {
+            PixelLogo(104.dp)
+        }
         Spacer(Modifier.height(16.dp))
         Text("pixelGram", style = MaterialTheme.typography.headlineMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
         Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
