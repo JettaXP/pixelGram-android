@@ -6,7 +6,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.asComposePath
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
@@ -80,8 +82,9 @@ class MorphShape(private val morph: androidx.graphics.shapes.Morph, private val 
         morph.toPath(progress, path)
         val matrix = android.graphics.Matrix().apply { setScale(size.width, size.height) }
         path.transform(matrix)
-        val bounds = path.bounds
-        path.translate(size.center.x - bounds.centerX(), size.center.y - bounds.centerY())
+        val bounds = android.graphics.RectF()
+        path.computeBounds(bounds, true)
+        path.offset(size.center.x - bounds.centerX(), size.center.y - bounds.centerY())
         return androidx.compose.ui.graphics.Outline.Generic(path.asComposePath())
     }
 }
