@@ -294,6 +294,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
 
     fun update(change: (AppearanceSettings) -> AppearanceSettings) {
         scope.launch {
+            var pending: AppearanceSettings? = null
             context.store.edit { p ->
                 val next = change(read(p))
                 p[Keys.Theme] = next.themeMode.name
@@ -369,8 +370,9 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.C_cursorWidth] = next.cursorWidth
                 p[Keys.C_blinkCycle] = next.blinkCycle
                 p[Keys.C_blinkSmoothness] = next.blinkSmoothness
+                pending = next
             }
-            applyLauncherIcon(state.value.dynamicIcon, state.value.customIcon)
+            pending?.let { applyLauncherIcon(it.dynamicIcon, it.customIcon) }
         }
     }
 
@@ -379,7 +381,10 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         fun set(alias: String, enabled: Boolean) {
             val component = ComponentName(context, "com.pixelgram.android.$alias")
             val wanted = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            if (pm.getComponentEnabledSetting(component) != wanted) pm.setComponentEnabledSetting(component, wanted, PackageManager.DONT_KILL_APP)
+            if (pm.getComponentEnabledSetting(component) != wanted) {
+                val flags = if (enabled) PackageManager.DONT_KILL_APP else 0
+                pm.setComponentEnabledSetting(component, wanted, flags)
+            }
         }
         set("LauncherDynamic", dynamic)
         set("LauncherGoogle", !dynamic && custom)

@@ -165,7 +165,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(padding).let { if (page == "icons") it else it.verticalScroll(rememberScrollState()) }) {
             Column {
                 when (page) {
                     "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -612,35 +612,40 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
 
 @Composable
 internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    SettingsGroup {
-        SettingsSwitch(
-            stringResource(R.string.pixel_dynamic_icon),
-            settings.dynamicIcon,
-            { value -> update { it.copy(dynamicIcon = value) } },
-            SegmentPosition.Single,
-            stringResource(R.string.pixel_dynamic_icon_sub),
-            Icons.Rounded.Palette,
-            enabled = android.os.Build.VERSION.SDK_INT >= 31,
-        )
-    }
-    androidx.compose.animation.AnimatedVisibility(
-        !settings.dynamicIcon,
-        enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-        exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-    ) {
-        val applied = if (settings.customIcon) IconVariants.Google else null
-        var picked by remember { mutableStateOf(IconVariants.Google) }
-        val kept = applied != null && picked == applied
-        Column {
-            SettingsGroup(stringResource(R.string.pixel_icons)) {
-                IconVariants.entries.chunked(MaxIconTilesPerRow).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { variant ->
-                            IconVariantTile(variant, picked == variant, Modifier.weight(1f)) { picked = variant }
-                        }
+    val applied = if (settings.customIcon) IconVariants.Google else null
+    var picked by remember(applied) { mutableStateOf(applied ?: IconVariants.Google) }
+    val kept = applied != null && picked == applied
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            SettingsGroup {
+                SettingsSwitch(
+                    stringResource(R.string.pixel_dynamic_icon),
+                    settings.dynamicIcon,
+                    { value -> update { it.copy(dynamicIcon = value) } },
+                    SegmentPosition.Single,
+                    stringResource(R.string.pixel_dynamic_icon_sub),
+                    Icons.Rounded.Palette,
+                    enabled = android.os.Build.VERSION.SDK_INT >= 31,
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                !settings.dynamicIcon,
+                enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) {
+                SettingsGroup(stringResource(R.string.pixel_icons)) {
+                    IconVariants.entries.forEachIndexed { index, variant ->
+                        IconVariantRow(variant, picked == variant, segmentPosition(index, IconVariants.entries.size)) { picked = variant }
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            !settings.dynamicIcon,
+            enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) + androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+        ) {
             val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -652,7 +657,7 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(52.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(56.dp),
             ) {
                 androidx.compose.animation.AnimatedContent(
                     targetState = kept,
@@ -667,46 +672,51 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                     Text(stringResource(if (keep) R.string.pixel_icon_keep else R.string.pixel_icon_select))
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
-
-private const val MaxIconTilesPerRow = 4
 
 internal enum class IconVariants(val label: Int, val icon: Int) {
     Google(R.string.pixel_icon_google, R.drawable.ic_launcher_google),
 }
 
 @Composable
-private fun IconVariantTile(variant: IconVariants, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
-    val tile by androidx.compose.animation.animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "icon-tile",
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .background(tile)
-            .clickable { onPick() }
-            .padding(vertical = 12.dp),
-    ) {
-        Box {
-            Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)))
-            androidx.compose.animation.AnimatedVisibility(
-                selected,
-                enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                modifier = Modifier.align(Alignment.TopEnd),
-            ) {
-                Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+private fun IconVariantRow(variant: IconVariants, selected: Boolean, position: SegmentPosition, onPick: () -> Unit) {
+    val (index, count) = position.index()
+    androidx.compose.material3.SegmentedListItem(
+        shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count),
+        colors = com.pixelgram.android.ui.components.segmentedColors(),
+        modifier = Modifier.clickable { onPick() },
+        leadingContent = {
+            val highlight by androidx.compose.animation.animateColorAsState(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                MaterialTheme.motionScheme.defaultEffectsSpec(),
+                label = "icon-highlight",
+            )
+            Box {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                        .background(highlight)
+                        .padding(6.dp),
+                ) {
+                    Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    selected,
+                    enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    modifier = Modifier.padding(start = 54.dp),
+                ) {
+                    Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                    }
                 }
             }
-        }
-        Text(stringResource(variant.label), style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        },
+    ) {
+        Text(stringResource(variant.label))
     }
 }
 
