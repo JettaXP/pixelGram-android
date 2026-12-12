@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.rounded.Phone
@@ -640,7 +641,7 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                     }
                 }
             }
-            Button(
+            androidx.compose.material3.Button(
                 onClick = { if (kept) navigator.back() else update { it.copy(customIcon = true) } },
                 shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
