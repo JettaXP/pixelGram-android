@@ -140,7 +140,8 @@
     <string name="pixel_app_icon">Іконка застосунку</string>
     <string name="pixel_custom_icon">Іконка Google</string>
     <string name="pixel_custom_icon_sub">Альтернативна іконка pixelGram у кольорах Google</string>
-    <string name="pixel_icon_apply">Застосувати</string>
+    <string name="pixel_icon_select">Вибрати</string>
+    <string name="pixel_icon_keep">Залишити цю</string>
     <string name="pixel_snow">Сніг</string>
     <string name="pixel_snow_sub">Падаючий сніг поверх усього застосунку</string>
     <string name="ai_translation">AI-переклад</string>

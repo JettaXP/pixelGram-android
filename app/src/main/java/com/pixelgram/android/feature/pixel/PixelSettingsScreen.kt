@@ -168,7 +168,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             Column {
                 when (page) {
                     "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
-                    "icons" -> IconsPage(appearance) { change -> graph.appearance.update(change) }
+                    "icons" -> IconsPage(appearance, navigator) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -411,8 +411,8 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
+    var stage by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (stage < 4) { androidx.compose.runtime.withFrameNanos { }; stage++ } }
     Column {
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
@@ -472,9 +472,9 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             link = "pg://pixel/appearance",
         )
     }
-    if (ready) FontSettings(settings, update)
-    if (ready) EmojiStyleSettings(settings, update)
-    if (ready) SettingsGroup {
+    if (stage >= 1) FontSettings(settings, update)
+    if (stage >= 1) EmojiStyleSettings(settings, update)
+    if (stage >= 1) SettingsGroup {
         SettingsItem(
             stringResource(R.string.pixel_app_icon),
             SegmentPosition.Single,
@@ -485,7 +485,7 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
     }
-    if (ready) {
+    if (stage >= 2) {
     SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -541,6 +541,8 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
         }
     }
+    }
+    if (stage >= 3) {
     SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
         NavTabsEditor(settings.navTabs, settings.navOrder) { tabs, order -> update { it.copy(navTabs = tabs, navOrder = order) } }
     }
@@ -556,6 +558,8 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             CapsuleSlider(stringResource(R.string.pixel_capsule_height), settings.capsuleHeight, 56..80, SegmentPosition.Bottom, default = SliderDefaults.capsuleHeight) { v -> update { it.copy(capsuleHeight = v) } }
         }
     }
+    }
+    if (stage >= 4) {
     SettingsGroup(stringResource(R.string.pixel_avatars)) {
         var kind by remember { mutableStateOf<com.pixelgram.android.td.ChatKind?>(null) }
         val current = kind?.let { settings.kindShapes[it.name] } ?: settings.avatarShape
@@ -606,7 +610,7 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
 }
 
 @Composable
-internal fun IconsPage(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup {
         SettingsSwitch(
             stringResource(R.string.pixel_dynamic_icon),
@@ -623,50 +627,81 @@ internal fun IconsPage(settings: AppearanceSettings, update: ((AppearanceSetting
         enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
         exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
     ) {
-        SettingsGroup(stringResource(R.string.pixel_icons)) {
-            IconVariants.entries.forEachIndexed { index, variant ->
-                IconVariantCard(variant, settings, index == IconVariants.entries.lastIndex) { shape -> update { it.copy(customIcon = shape) } }
+        val applied = if (settings.customIcon) IconVariants.Google else null
+        var picked by remember { mutableStateOf(IconVariants.Google) }
+        val kept = applied != null && picked == applied
+        Column {
+            SettingsGroup(stringResource(R.string.pixel_icons)) {
+                IconVariants.entries.chunked(MaxIconTilesPerRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { variant ->
+                            IconVariantTile(variant, picked == variant, Modifier.weight(1f)) { picked = variant }
+                        }
+                    }
+                }
             }
+            Button(
+                onClick = { if (kept) navigator.back() else update { it.copy(customIcon = true) } },
+                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(52.dp),
+            ) {
+                androidx.compose.animation.AnimatedContent(
+                    targetState = kept,
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                            androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.92f)) togetherWith
+                            androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) using
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ -> MaterialTheme.motionScheme.defaultSpatialSpec() }
+                    },
+                    label = "icon-select",
+                ) { keep ->
+                    Text(stringResource(if (keep) R.string.pixel_icon_keep else R.string.pixel_icon_select))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
-internal enum class IconVariants(val label: Int, val sub: Int, val icon: Int) {
-    Google(R.string.pixel_icon_google, R.string.pixel_custom_icon_sub, R.drawable.ic_launcher_google),
+private const val MaxIconTilesPerRow = 4
+
+internal enum class IconVariants(val label: Int, val icon: Int) {
+    Google(R.string.pixel_icon_google, R.drawable.ic_launcher_google),
 }
 
 @Composable
-private fun IconVariantCard(variant: IconVariants, settings: AppearanceSettings, last: Boolean, onApply: (Boolean) -> Unit) {
-    androidx.compose.material3.Card(
-        shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(if (last) 0 else 1, IconVariants.entries.size).shape,
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+private fun IconVariantTile(variant: IconVariants, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val tile by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "icon-tile",
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(tile)
+            .clickable { onPick() }
+            .padding(vertical = 12.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                    .background(androidx.compose.ui.graphics.Color.White),
-                contentAlignment = Alignment.Center,
+        Box {
+            Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)))
+            androidx.compose.animation.AnimatedVisibility(
+                selected,
+                enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier.align(Alignment.TopEnd),
             ) {
-                Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize())
-                if (settings.customIcon) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
+                Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Text(stringResource(variant.label), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(variant.sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.FilledTonalButton(
-                onClick = { onApply(true) },
-                enabled = !settings.customIcon,
-                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-            ) { Text(stringResource(R.string.pixel_icon_apply)) }
         }
+        Text(stringResource(variant.label), style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

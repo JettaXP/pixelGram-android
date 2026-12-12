@@ -92,15 +92,12 @@ class MorphShape(private val morph: androidx.graphics.shapes.Morph, private val 
 @Composable
 fun rememberMorphingShape(target: AvatarShape, cornerPercent: Int): Shape {
     val holder = remember { ShapeMorphHolder() }
-    val key = target to cornerPercent
     val previous = holder.settled
-    holder.settled = key
-    if (previous != key) {
-        holder.morph = if (previous != null && previous.first != target) {
-            androidx.graphics.shapes.Morph(previous.first.morphPolygon(previous.second), target.morphPolygon(cornerPercent))
-        } else {
-            null
-        }
+    holder.settled = target
+    if (previous != target) {
+        val from = previous?.polygon
+        val to = target.polygon
+        holder.morph = if (from != null && to != null) androidx.graphics.shapes.Morph(from, to) else null
     }
     val morph = holder.morph
     val progress = remember(morph) { androidx.compose.animation.core.Animatable(if (morph == null) 1f else 0f) }
@@ -108,10 +105,10 @@ fun rememberMorphingShape(target: AvatarShape, cornerPercent: Int): Shape {
         morph ?: return@LaunchedEffect
         progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
     }
-    return if (morph == null) target.shape(cornerPercent) else MorphShape(morph, progress.value)
+    return if (morph == null || progress.value >= 1f) target.shape(cornerPercent) else MorphShape(morph, progress.value)
 }
 
 private class ShapeMorphHolder {
-    var settled: Pair<AvatarShape, Int>? = null
+    var settled: AvatarShape? = null
     var morph: androidx.graphics.shapes.Morph? = null
 }

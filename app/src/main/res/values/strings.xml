@@ -141,7 +141,8 @@
     <string name="pixel_app_icon">App icon</string>
     <string name="pixel_custom_icon">Google icon</string>
     <string name="pixel_custom_icon_sub">Alternative pixelGram icon in Google colors</string>
-    <string name="pixel_icon_apply">Apply</string>
+    <string name="pixel_icon_select">Select</string>
+    <string name="pixel_icon_keep">Keep this one</string>
     <string name="pixel_snow">Snow</string>
     <string name="pixel_snow_sub">Falling snow over the whole app</string>
     <string name="ai_translation">AI Translation</string>
