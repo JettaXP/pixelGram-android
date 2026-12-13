@@ -1517,6 +1517,7 @@ internal fun MessageBubble(
                                 Icon(Icons.Rounded.Visibility, stringResource(R.string.message_views), Modifier.size(13.dp), tint = tint)
                                 Text(compactCount(message.views, prefs.exactNumbers), style = MaterialTheme.typography.labelSmall, color = tint, modifier = Modifier.padding(end = 4.dp))
                             }
+                            if (message.authorSignature.isNotBlank()) Text(message.authorSignature, style = MaterialTheme.typography.labelSmall, color = tint, modifier = Modifier.padding(end = 4.dp))
                             if (message.edited) Text(stringResource(R.string.message_edited), style = MaterialTheme.typography.labelSmall, color = tint)
                             Text(messageTime(message.date, prefs.messageSeconds), style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tint)
                             if (message.outgoing) {
