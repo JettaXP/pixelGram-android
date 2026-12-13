@@ -250,7 +250,9 @@ fun FoldersSection(graph: AppGraph) {
                     title = title,
                     subtitle = subtitle,
                     position = segmentPosition(index, order.size),
-                    icon = folderIcon(icon, true),
+                    icon = if (icon == "Airplane") null else folderIcon(icon, true),
+                    painter = if (icon == "Airplane") androidx.compose.ui.res.painterResource(com.pixelgram.android.R.drawable.ic_pixelgram) else null,
+                    iconBackground = if (icon == "Airplane") androidx.compose.ui.graphics.Color.Transparent else (tint ?: MaterialTheme.colorScheme.secondaryContainer),
                     iconTint = tint ?: MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = when (id) {
                         0 -> ({ graph.appearance.update { it.copy(hideAllChats = !it.hideAllChats) } })
@@ -297,7 +299,9 @@ fun FoldersSection(graph: AppGraph) {
                     title = item.folder.name.text.text,
                     subtitle = item.description,
                     position = segmentPosition(index, total),
-                    icon = folderIcon(item.folder.icon?.name ?: "Custom", true),
+                    icon = if (item.folder.icon?.name == "Airplane") null else folderIcon(item.folder.icon?.name ?: "Custom", true),
+                    painter = if (item.folder.icon?.name == "Airplane") androidx.compose.ui.res.painterResource(com.pixelgram.android.R.drawable.ic_pixelgram) else null,
+                    iconBackground = if (item.folder.icon?.name == "Airplane") androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Button(onClick = { scope.launch { runCatching { graph.td.send(TdApi.CreateChatFolder(item.folder)) } } }) { Text(stringResource(R.string.folders_add)) }
                 }
@@ -395,7 +399,7 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Surface(onClick = { iconPicker = true }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(64.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(folderIcon(icon ?: "Custom", true), null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                    Box(contentAlignment = Alignment.Center) { com.pixelgram.android.ui.components.FolderIconView(icon ?: "Custom", true, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(if ((icon ?: "Custom") == "Airplane") 34.dp else 26.dp)) }
                 }
                 Spacer(Modifier.width(12.dp))
                 OutlinedTextField(name, { name = it.take(12) }, label = { Text(stringResource(R.string.folders_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(64.dp))
@@ -485,12 +489,23 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
             ) {
                 EditorIcons.forEach { name ->
                     val selected = (icon ?: "Custom") == name
-                    Surface(
-                        onClick = { icon = name; iconPicker = false },
-                        shape = RoundedCornerShape(if (selected) 18.dp else 14.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(52.dp),
-                    ) { Box(contentAlignment = Alignment.Center) { Icon(folderIcon(name, selected), null) } }
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            onClick = { icon = name; iconPicker = false },
+                            shape = if (name == "Airplane") androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape() else RoundedCornerShape(if (selected) 18.dp else 14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(52.dp),
+                        ) { Box(contentAlignment = androidx.compose.ui.Alignment.Center) { com.pixelgram.android.ui.components.FolderIconView(name, selected, modifier = Modifier.size(if (name == "Airplane") 28.dp else 24.dp)) } }
+                        Text(
+                            if (name == "Airplane") stringResource(com.pixelgram.android.R.string.app_name) else name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -532,7 +547,7 @@ private fun FolderLinksSheet(graph: AppGraph, info: FolderInfo, onDismiss: () ->
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp),
         ) {
             Box(Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(folderIcon(info.icon ?: "Custom", true), null, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                com.pixelgram.android.ui.components.FolderIconView(info.icon ?: "Custom", true, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(if ((info.icon ?: "Custom") == "Airplane") 40.dp else 38.dp))
             }
             Text(stringResource(R.string.folders_share_title, info.title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.folders_share_about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

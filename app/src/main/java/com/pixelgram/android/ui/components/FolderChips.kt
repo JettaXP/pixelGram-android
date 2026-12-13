@@ -194,7 +194,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showIcon) Icon(folderIcon(tab.icon, selected), contentDescription = tab.title, modifier = Modifier.size(18.dp))
+            if (showIcon) FolderIconView(tab.icon, selected, modifier = Modifier.size(if (tab.icon == "Airplane") 20.dp else 18.dp))
             if (showName) {
                 Text(tab.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
             }
@@ -229,6 +229,22 @@ private val PillHeight = 36.dp
 private val ChipGap = 6.dp
 private const val SwitchMs = 220
 private const val DipAlpha = 0.45f
+
+@androidx.compose.runtime.Composable
+fun FolderIconView(name: String, filled: Boolean, tint: androidx.compose.ui.graphics.Color? = null, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    if (name == "Airplane") {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.pixelgram.android.R.drawable.ic_pixelgram),
+            null,
+            modifier,
+            colorFilter = tint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) },
+        )
+    } else {
+        val icon = folderIcon(name, filled)
+        if (tint != null) androidx.compose.material3.Icon(icon, null, modifier, tint = tint)
+        else androidx.compose.material3.Icon(icon, null, modifier)
+    }
+}
 
 fun folderIcon(name: String, filled: Boolean): ImageVector {
     val pair = FolderIcons[name] ?: FolderIcons.getValue("Custom")
