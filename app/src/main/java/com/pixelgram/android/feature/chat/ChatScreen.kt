@@ -2194,6 +2194,7 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
         var dragY by remember { mutableFloatStateOf(0f) }
         val density = androidx.compose.ui.platform.LocalDensity.current
         val dismissLimit = with(density) { 220.dp.toPx() }
+        val dismissSlop = with(density) { 12.dp.toPx() }
         val progress = (kotlin.math.abs(dragY) / dismissLimit).coerceIn(0f, 1f)
         val settle: (Boolean) -> Unit = { dismiss ->
             scope.launch {
@@ -2253,11 +2254,15 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                                             event.changes.forEach { it.consume() }
                                         }
                                     } else if (!event.changes.any { it.isConsumed }) {
-                                        val dy = event.changes.sumOf { it.positionChange().y }
-                                        val dx = event.changes.sumOf { it.positionChange().x }
+                                        var dy = 0f
+                                        var dx = 0f
+                                        for (change in event.changes) {
+                                            dy += change.positionChange().y
+                                            dx += change.positionChange().x
+                                        }
                                         totalY += dy
                                         totalX += dx
-                                        if (!dragging && kotlin.math.abs(totalY) > viewConfiguration.pointerSlop * 2f && kotlin.math.abs(totalY) > kotlin.math.abs(totalX)) dragging = true
+                                        if (!dragging && kotlin.math.abs(totalY) > dismissSlop && kotlin.math.abs(totalY) > kotlin.math.abs(totalX)) dragging = true
                                         if (dragging) {
                                             dragY += dy
                                             event.changes.forEach { it.consume() }
