@@ -226,6 +226,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     }
     val externalOpener = rememberLinkOpener(graph, navigator)
     LinkConfirmHost { externalOpener.url(it) }
+    if (com.pixelgram.android.nav.PendingShare.active()) com.pixelgram.android.nav.ShareSheet { }
     androidx.compose.runtime.LaunchedEffect(PendingNav.external) {
         PendingNav.external?.let { url ->
             PendingNav.external = null

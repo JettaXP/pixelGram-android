@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -771,7 +772,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     },
                                     onReact = { emoji -> controller.react(message, emoji) },
                                     onPlayAudio = { audio ->
-                                        val all = ui.messages.reversed().mapNotNull { (it.content as? TdApi.MessageAudio)?.audio }
+                                        val all = ui.messages.reversed().mapNotNull { m -> (m.content as? TdApi.MessageAudio)?.audio ?: musicDocument(m.content) }
                                         val start = all.indexOfFirst { it.audio.id == audio.audio.id }.coerceAtLeast(0)
                                         if (graph.music.state.value.track?.fileId == audio.audio.id) graph.music.toggle()
                                         else graph.music.play(all.ifEmpty { listOf(audio) }, start, ui.title)
@@ -1564,7 +1565,10 @@ internal fun MessageBubble(
                     val metaInside = message.content is TdApi.MessageVoiceNote && message.text.isBlank() && message.reactions.isEmpty()
                     if (isRichContent(message.content)) RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = if (metaInside) ({ meta(onContainer.copy(alpha = 0.7f)) }) else null)
                     (message.content as? TdApi.MessageText)?.linkPreview?.let { preview -> LinkPreviewCard(preview, files, onNeedFile, onContainer) }
-                    (message.content as? TdApi.MessageDocument)?.let { DocumentRow(it.document, onContainer) }
+                    (message.content as? TdApi.MessageDocument)?.let {
+                        val music = musicDocument(message.content)
+                        if (music != null) AudioRow(music, message.outgoing) { onPlayAudio(music) } else DocumentRow(it.document, onContainer)
+                    }
                     (message.content as? TdApi.MessageAudio)?.let { AudioRow(it.audio, message.outgoing) { onPlayAudio(it.audio) } }
                     if (bigEmoji != null && !zalgo) {
                         val size = BigEmojiSizes.getOrElse(bigEmoji.size - 1) { BigEmojiSizes.last() }
@@ -1761,6 +1765,8 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
     val context = LocalContext.current
     val backup = com.pixelgram.android.settings.Backup.isBackup(document.fileName)
     val apk = document.fileName.endsWith(".apk", ignoreCase = true)
+    val themeFile = document.fileName.endsWith(".atttheme", ignoreCase = true) || document.fileName.endsWith(".attheme", ignoreCase = true)
+    var themePreview by remember { mutableStateOf<File?>(null) }
     var importing by remember { mutableStateOf<File?>(null) }
     val snapshot by graph.store.snapshot.collectAsState()
     val fileId = document.document.id
@@ -1772,6 +1778,7 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
     val noApp = stringResource(R.string.file_no_app)
     val open: (String) -> Unit = { file ->
         when {
+            themeFile -> themePreview = File(file)
             backup -> importing = File(file)
             DocumentViewer.accepts(document.fileName) -> DocumentViewer.path = file
             else -> runCatching {
@@ -1845,6 +1852,7 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
                         }
                         else -> Icon(
                             when {
+                                themeFile -> Icons.Rounded.Palette
                                 backup -> Icons.Rounded.Settings
                                 apk -> Icons.Rounded.Android
                                 else -> Icons.AutoMirrored.Rounded.InsertDriveFile
@@ -1867,6 +1875,85 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
             importing = null
             if (result != null) android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_SHORT).show()
         }
+    }
+    themePreview?.let { file ->
+        ThemePreviewSheet(document.fileName.substringBeforeLast('.'), file) { themePreview = null }
+    }
+}
+
+@Composable
+private fun ThemePreviewSheet(name: String, file: File, onClose: () -> Unit) {
+    val colors = remember(file) {
+        val map = HashMap<String, Long>()
+        file.readLines().forEach { line ->
+            val key = line.substringBefore('=').trim()
+            val value = line.substringAfter('=', "").trim().removePrefix("#")
+            val argb = when (value.length) {
+                6 -> value.toLongOrNull(16)?.let { 0xFF000000L or it }
+                8 -> value.toLongOrNull(16)
+                else -> null
+            }
+            if (key.isNotEmpty() && argb != null) map[key] = argb
+        }
+        map
+    }
+    val desktop = stringResource(R.string.theme_desktop)
+    val bg = colors["chat_bg"] ?: colors["chat_msg_bg"] ?: colors["background"] ?: colors["bg"] ?: 0xFF161C21L
+    val inBubble = colors["in_bubble_bg"] ?: colors["in_bubble"] ?: 0xFF212B31L
+    val outBubble = colors["out_bubble_bg"] ?: colors["out_bubble"] ?: 0xFF2B5278L
+    val accent = colors["accent"] ?: colors["in_bubble_text"] ?: 0xFF5AA9E6L
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(stringResource(R.string.theme_preview_title)) },
+        text = {
+            Column {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).background(Color(bg)),
+                ) {
+                    listOf(
+                        Triple("Eva Summer", "Reminds me of a Chinese proverb…", false),
+                        Triple("Mike Apple", "hey, I've updated the source code.", true),
+                    ).forEach { (author, text2, out) ->
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = if (out) Arrangement.End else Arrangement.Start) {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(if (out) outBubble else inBubble)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Column {
+                                    Text(author, style = MaterialTheme.typography.labelSmall, color = Color(accent))
+                                    Text(text2, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFFFFFL))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = {
+                com.pixelgram.android.ui.components.Notice.show(desktop)
+                onClose()
+            }) { Text(stringResource(R.string.action_apply)) }
+        },
+        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+internal fun musicDocument(content: TdApi.MessageContent): TdApi.Audio? {
+    if (content !is TdApi.MessageDocument) return null
+    val document = content.document
+    val ext = document.fileName.substringAfterLast('.', "").lowercase()
+    val music = document.mimeType.startsWith("audio/") || ext in setOf("opus", "mp3", "m4a", "ogg", "flac", "wav")
+    if (!music) return null
+    return TdApi.Audio().apply {
+        duration = 0
+        title = document.fileName.substringBeforeLast('.')
+        performer = ""
+        this.fileName = document.fileName
+        mimeType = document.mimeType
+        this.audio = document.document
     }
 }
 

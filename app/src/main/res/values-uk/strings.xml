@@ -1642,4 +1642,9 @@
     <string name="chat_delete_text">Назавжди видалити чат з %1$s?</string>
     <string name="action_save_downloads">Зберегти в завантаження</string>
     <string name="file_saved_downloads">Файл збережено в завантаження</string>
+    <string name="action_apply">Застосувати</string>
+    <string name="theme_preview_title">Превʼю теми</string>
+    <string name="theme_desktop">Це тема для Telegram Desktop</string>
+    <string name="share_title">Поділитися в</string>
+    <string name="share_done">Надіслано</string>
 </resources>
