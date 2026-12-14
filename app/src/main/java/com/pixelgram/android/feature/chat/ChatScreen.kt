@@ -942,6 +942,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     )
     }
     MessageTranslationHost()
+    val saveVoice = rememberVoiceSaver(graph)
     menuFor?.let { message ->
         MessageMenu(
             message = message,
@@ -950,6 +951,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             quick = listOf(appearance.doubleTapEmoji) + QuickReactions.filter { it != appearance.doubleTapEmoji },
             onDismiss = { menuFor = null },
             onForward = { forwarding = message },
+            onSaveVoice = { saveVoice(message) },
             onDelete = { deleting = listOf(message) }.takeIf { (privateUserId != 0L || saved) || ui.moderator },
             restrict = deletedUser,
             onSelect = { selecting = message },
@@ -1760,7 +1762,7 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DocumentRow(document: TdApi.Document, tint: Color) {
+internal fun DocumentRow(document: TdApi.Document, tint: Color) {
     val graph = com.pixelgram.android.LocalGraph.current
     val context = LocalContext.current
     val backup = com.pixelgram.android.settings.Backup.isBackup(document.fileName)
@@ -1770,6 +1772,23 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
     var importing by remember { mutableStateOf<File?>(null) }
     val snapshot by graph.store.snapshot.collectAsState()
     val fileId = document.document.id
+    val iconPack = document.fileName.endsWith(".icons", ignoreCase = true)
+    var pendingPack by remember(fileId) { mutableStateOf(false) }
+    var packUri by remember(fileId) { mutableStateOf<android.net.Uri?>(null) }
+    LaunchedEffect(fileId, pendingPack) {
+        if (!pendingPack) return@LaunchedEffect
+        try {
+            val file = graph.td.send(TdApi.DownloadFile(fileId, 32, 0, 0, true))
+            check(file.local.isDownloadingCompleted && file.local.path.isNotEmpty())
+            packUri = android.net.Uri.fromFile(File(file.local.path))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.pixel_import_icons_failed))
+        } finally {
+            pendingPack = false
+        }
+    }
     val progress = snapshot.progress[fileId]
     val path = snapshot.files[fileId] ?: document.document.local.path.takeIf { document.document.local.isDownloadingCompleted && it.isNotEmpty() }
     val downloading = path == null && progress?.active == true
@@ -1778,6 +1797,7 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
     val noApp = stringResource(R.string.file_no_app)
     val open: (String) -> Unit = { file ->
         when {
+            iconPack -> packUri = android.net.Uri.fromFile(File(file))
             themeFile -> themePreview = File(file)
             backup -> importing = File(file)
             DocumentViewer.accepts(document.fileName) -> DocumentViewer.path = file
@@ -1792,17 +1812,23 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
     ListItem(
         modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).clickable {
             when {
+                packUri != null -> Unit
+                pendingPack -> {
+                    pendingPack = false
+                    graph.store.cancelDownload(fileId)
+                }
                 path != null -> open(path)
                 downloading -> graph.store.cancelDownload(fileId)
+                iconPack -> pendingPack = true
                 else -> graph.store.download(fileId)
             }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = tint, supportingColor = tint.copy(alpha = 0.7f)),
         leadingContent = {
-            val thumbFile = document.thumbnail?.file
+            val thumbFile = document.thumbnail?.file.takeUnless { iconPack }
             val thumbPath = thumbFile?.let { f -> snapshot.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted && it.isNotEmpty() } }
             if (thumbFile != null && thumbPath == null) LaunchedEffect(thumbFile.id) { graph.store.requestFileAsync(thumbFile.id) }
-            val hasThumb = thumbFile != null || document.minithumbnail != null
+            val hasThumb = !iconPack && (thumbFile != null || document.minithumbnail != null)
             Box(Modifier.size(if (hasThumb) 56.dp else 46.dp).clip(if (hasThumb) RoundedCornerShape(12.dp) else CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                 if (hasThumb) {
                     AsyncImage(model = thumbPath?.let(::File) ?: document.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -1813,7 +1839,8 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
                 val swapScale = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
                 androidx.compose.animation.AnimatedContent(
                     targetState = when {
-                        downloading -> 1
+                        downloading || pendingPack -> 1
+                        iconPack -> 3
                         path == null -> 0
                         else -> 2
                     },
@@ -1850,6 +1877,7 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
                             )
                             Icon(Icons.Rounded.ArrowDownward, null, tint = onPrimary, modifier = Modifier.size(20.dp))
                         }
+                        3 -> androidx.compose.material3.Icon(Icons.Rounded.Interests, null, tint = onPrimary)
                         else -> Icon(
                             when {
                                 themeFile -> Icons.Rounded.Palette
@@ -1870,6 +1898,7 @@ private fun DocumentRow(document: TdApi.Document, tint: Color) {
             Text(if (downloading) "${android.text.format.Formatter.formatShortFileSize(context, done)} / $size" else size)
         },
     )
+    packUri?.let { uri -> com.pixelgram.android.ui.components.IconPackInstaller(uri) { packUri = null } }
     importing?.let { file ->
         com.pixelgram.android.ui.components.BackupImportDialog(file) { result ->
             importing = null
@@ -1945,6 +1974,7 @@ internal fun musicDocument(content: TdApi.MessageContent): TdApi.Audio? {
     if (content !is TdApi.MessageDocument) return null
     val document = content.document
     val ext = document.fileName.substringAfterLast('.', "").lowercase()
+    if (ext == "icons") return null
     val music = document.mimeType.startsWith("audio/") || ext in setOf("opus", "mp3", "m4a", "ogg", "flac", "wav")
     if (!music) return null
     return TdApi.Audio().apply {
@@ -2572,6 +2602,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             val composerPrefs = com.pixelgram.android.ui.theme.LocalAppearance.current
             val slots = remember(composerPrefs.composerStyle, composerPrefs.composerLeft, composerPrefs.composerRight, composerPrefs.composerExtra) { ComposerSlots.of(composerPrefs) }
             val telegramStyle = composerPrefs.composerStyle == "telegram"
+            val customIcons = com.pixelgram.android.ui.components.currentCustomIcons()
             val toggleEmoji: () -> Unit = {
                 if (emoji) {
                     emoji = false
@@ -2586,11 +2617,13 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
             val slot: @Composable (String) -> Unit = { kind ->
                 when (kind) {
                     ComposerSlots.Emoji -> IconButton(onClick = toggleEmoji, modifier = Modifier.padding(vertical = slotPad)) {
-                        if (telegramStyle) TgEmojiIcon(emoji, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(30.dp))
-                        else Icon(if (emoji) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions, stringResource(R.string.chat_emoji))
+                        val face = if (emoji) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions
+                        if (telegramStyle && customIcons == null) TgEmojiIcon(emoji, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(30.dp))
+                        else Icon(face, stringResource(R.string.chat_emoji))
                     }
                     ComposerSlots.Attach -> IconButton(onClick = { attach = true }, modifier = Modifier.padding(vertical = slotPad)) {
-                        if (telegramStyle) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_input_attach), stringResource(R.string.chat_attach), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (customIcons != null) Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach))
+                        else if (telegramStyle) Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_input_attach), stringResource(R.string.chat_attach), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         else Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach), Modifier.graphicsLayer { rotationZ = 45f })
                     }
                     ComposerSlots.Gallery -> IconButton(
@@ -2900,7 +2933,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                             Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_stars), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
                             Text(price.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1)
                         }
-                        else if (telegramStyle && editing == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram), stringResource(R.string.action_send), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        else if (telegramStyle && editing == null && customIcons == null) Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram), stringResource(R.string.action_send), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onPrimary)
                         else Icon(if (editing != null) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_send), tint = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
@@ -3299,6 +3332,7 @@ private fun MessageMenu(
     quick: List<String>,
     onDismiss: () -> Unit,
     onForward: () -> Unit,
+    onSaveVoice: () -> Unit,
     onDelete: (() -> Unit)?,
     restrict: Boolean = false,
     onSelect: () -> Unit,
@@ -3457,6 +3491,9 @@ private fun MessageMenu(
                             if (sticker.setId != 0L) add(Triple(Icons.Rounded.GridView, context.getString(R.string.sticker_view_set)) { close { EmojiPreview.pack = sticker.setId } })
                         }
                         if (photo != null) add(Triple(Icons.Rounded.Image, context.getString(R.string.viewer_save)) { close(savePic) })
+                        if (message.content is TdApi.MessageVoiceNote && props?.canBeSaved == true) {
+                            add(Triple(Icons.Rounded.Download, context.getString(R.string.action_save)) { close(onSaveVoice) })
+                        }
                         if (props?.canBeForwarded != false) add(Triple(Icons.AutoMirrored.Rounded.Forward, context.getString(R.string.action_forward)) { close(onForward) })
                         if (!restrict && props?.canBePinned == true) {
                             if (pinned) add(Triple(Icons.Rounded.PushPin, context.getString(R.string.action_unpin)) { close { controller.unpin(message) } })
@@ -3550,17 +3587,6 @@ private fun MenuGroup(count: Int, content: @Composable (segment: (Int) -> androi
         }
     }
 }
-
-internal fun saveFileToDownloads(context: android.content.Context, file: java.io.File, name: String): Boolean = runCatching {
-    val values = android.content.ContentValues().apply {
-        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-        put(android.provider.MediaStore.Downloads.MIME_TYPE, "*/*")
-        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/pixelGram")
-    }
-    val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-    context.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-    true
-}.getOrDefault(false)
 
 internal fun savePhotoToGallery(context: android.content.Context, file: java.io.File): Boolean = runCatching {
     val values = android.content.ContentValues().apply {

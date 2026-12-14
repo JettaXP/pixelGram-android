@@ -19,10 +19,20 @@ import com.pixelgram.android.ui.theme.LocalAppearance
 import java.util.concurrent.ConcurrentHashMap
 
 @Composable
+internal fun currentCustomIcons() = LocalAppearance.current.customIconPack?.let {
+    com.pixelgram.android.LocalGraph.current.iconPacks.installed[it]
+}
+
+@Composable
 fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
     val pack = LocalAppearance.current.iconPack
+    val custom = currentCustomIcons()
     val context = LocalContext.current
-    val shown = if (pack == IconPack.Material) imageVector else remember(pack, imageVector) { IconPacks.icon(context, pack, imageVector) }
+    val shown = when {
+        custom != null -> remember(custom, imageVector) { custom.icon(imageVector) ?: imageVector }
+        pack == IconPack.Material -> imageVector
+        else -> remember(pack, imageVector) { IconPacks.icon(context, pack, imageVector) }
+    }
     androidx.compose.material3.Icon(shown, contentDescription, modifier, tint)
 }
 

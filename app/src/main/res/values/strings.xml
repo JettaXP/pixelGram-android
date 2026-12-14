@@ -338,6 +338,14 @@
     <string name="stories_post">Post story</string>
     <string name="new_message">New message</string>
     <string name="pixel_icon_pack">Icon pack</string>
+    <string name="pixel_custom_packs">Custom icon packs</string>
+    <string name="pixel_import_icons">Choose an .icons file</string>
+    <string name="pixel_import_icons_failed">Couldn’t load the pack. Choose a compatible .icons file up to 16 MB.</string>
+    <string name="pixel_icons_installed">Icon pack installed</string>
+    <string name="pixel_icons_duplicate">This icon pack is already installed</string>
+    <string name="pixel_icons_incomplete">Some icons are missing. Material icons will be used in their place.</string>
+    <string name="pixel_remove_icons">Remove “%1$s”?</string>
+    <string name="pixel_remove_icons_failed">Couldn’t remove the pack. Try again.</string>
     <string name="auth_keys_title">Telegram API keys</string>
     <string name="auth_keys_text">This build has no API keys. Enter your API ID and API hash from my.telegram.org, they stay on this device.</string>
     <string name="auth_keys_save">Continue</string>
@@ -1583,6 +1591,8 @@
     <string name="pixel_channel_swipe_sub">Swipe a post in a channel to reply or forward it</string>
     <string name="chat_delete_text">Permanently delete the chat with %1$s?</string>
     <string name="action_save_downloads">Save to Downloads</string>
+    <string name="voice_saved">Saved to Downloads/pixelGram</string>
+    <string name="voice_save_failed">Couldn’t save the voice message</string>
     <string name="file_saved_downloads">File saved to Downloads</string>
     <string name="action_apply">Apply</string>
     <string name="theme_preview_title">Theme preview</string>

@@ -219,7 +219,13 @@ private fun RecordIcon(video: Boolean, locked: Boolean) {
             Icon(Icons.Rounded.Lock, null, Modifier.align(Alignment.BottomEnd).size(12.dp), tint = tint)
         }
     } else {
-        Icon(if (video) Icons.Rounded.Videocam else Icons.Rounded.GraphicEq, stringResource(R.string.voice_record), Modifier.size(26.dp), tint = tint)
+        val custom = com.pixelgram.android.ui.components.currentCustomIcons()
+        val icon = when {
+            video -> Icons.Rounded.Videocam
+            custom != null -> Icons.Rounded.Mic
+            else -> Icons.Rounded.GraphicEq
+        }
+        Icon(icon, stringResource(R.string.voice_record), Modifier.size(26.dp), tint = tint)
     }
 }
 

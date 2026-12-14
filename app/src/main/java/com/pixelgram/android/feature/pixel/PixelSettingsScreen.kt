@@ -19,6 +19,7 @@ import com.pixelgram.android.settings.DrawerEntry
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -229,7 +230,7 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
         SettingsItem(stringResource(R.string.pixel_general), SegmentPosition.Top, stringResource(R.string.pixel_general_sub), Icons.Rounded.Tune, onClick = { open("general") }, link = "pg://pixel/general")
         SettingsItem(stringResource(R.string.pixel_appearance), SegmentPosition.Middle, stringResource(R.string.pixel_appearance_sub), Icons.Rounded.Palette, onClick = { open("appearance") }, link = "pg://pixel/appearance")
         SettingsItem(stringResource(R.string.pixel_chats), SegmentPosition.Middle, stringResource(R.string.pixel_chats_sub), Icons.Rounded.Chat, onClick = { open("chats") }, link = "pg://pixel/chats")
-        val otherIcon = if (settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
+        val otherIcon = if (settings.customIconPack == null && settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
         SettingsItem(stringResource(R.string.pixel_other), SegmentPosition.Bottom, stringResource(R.string.pixel_other_sub), otherIcon, onClick = { open("about") }, link = "pg://pixel/about")
     }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
@@ -519,31 +520,41 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
         SettingsSwitch(stringResource(R.string.pixel_show_drawer), settings.showDrawer, { v -> update { it.copy(showDrawer = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_show_drawer_sub), enabled = settings.showBottomBar || !settings.showDrawer)
         SettingsSwitch(stringResource(R.string.pixel_show_bottom_bar), settings.showBottomBar, { v -> update { it.copy(showBottomBar = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_show_bottom_bar_sub), enabled = settings.showDrawer || !settings.showBottomBar)
     }
+    val customPacks = com.pixelgram.android.LocalGraph.current.iconPacks
+    val selectedPack = settings.customIconPack?.let { customPacks.installed[it] }
     SettingsGroup(stringResource(R.string.pixel_icon_pack)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
-            val packs = com.pixelgram.android.settings.IconPack.entries
-            packs.forEachIndexed { index, pack ->
-                ToggleButton(
-                    checked = settings.iconPack == pack,
-                    onCheckedChange = { update { it.copy(iconPack = pack) } },
-                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        packs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(pack.name, maxLines = 1)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val minWidth = 70.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale + 14.dp
+            val columns = when {
+                maxWidth >= minWidth * 4 -> 4
+                maxWidth >= minWidth * 2 -> 2
+                else -> 1
+            }
+            Column {
+                com.pixelgram.android.settings.IconPack.entries.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                        row.forEachIndexed { index, pack ->
+                            ToggleButton(
+                                checked = selectedPack == null && settings.iconPack == pack,
+                                onCheckedChange = { update { it.copy(iconPack = pack, customIconPack = null) } },
+                                colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                                shapes = when {
+                                    row.size == 1 -> androidx.compose.material3.ToggleButtonDefaults.shapesFor(androidx.compose.material3.ToggleButtonDefaults.size)
+                                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    index == row.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) { Text(pack.name) }
+                        }
+                    }
                 }
             }
         }
     }
     androidx.compose.animation.AnimatedVisibility(
-        settings.iconPack == com.pixelgram.android.settings.IconPack.Material,
+        selectedPack == null && settings.iconPack == com.pixelgram.android.settings.IconPack.Material,
         enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
         exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
     ) {
@@ -551,6 +562,7 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
         }
     }
+    CustomIconPackSection(customPacks, selectedPack) { id -> update { it.copy(customIconPack = id) } }
     }
     if (stage >= 3) {
     SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {

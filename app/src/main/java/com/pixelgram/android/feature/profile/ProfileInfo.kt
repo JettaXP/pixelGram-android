@@ -490,7 +490,7 @@ private fun RegDateTip(graph: AppGraph, userId: Long, user: UserInfo?, self: Boo
                         Modifier.size(40.dp).clip(androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Cake, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Cake, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
                     }
                     androidx.compose.foundation.layout.Column(Modifier.padding(start = 12.dp)) {
                         Text(stringResource(R.string.profile_regdate), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -568,7 +568,7 @@ private fun BusinessHoursRow(hours: TdApi.BusinessOpeningHours, position: com.pi
             if (always) {
                 Text(stringResource(R.string.hours_always), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
             } else {
-                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ExpandMore, null, Modifier.graphicsLayer { rotationZ = rotation })
+                Icon(Icons.Rounded.ExpandMore, null, Modifier.graphicsLayer { rotationZ = rotation })
             }
         },
     )

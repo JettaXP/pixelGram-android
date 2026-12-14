@@ -337,6 +337,14 @@
     <string name="stories_post">Опубликовать</string>
     <string name="new_message">Новое сообщение</string>
     <string name="pixel_icon_pack">Набор иконок</string>
+    <string name="pixel_custom_packs">Свои наборы иконок</string>
+    <string name="pixel_import_icons">Выбрать файл .icons</string>
+    <string name="pixel_import_icons_failed">Не удалось загрузить набор. Выберите совместимый файл .icons размером до 16 МБ.</string>
+    <string name="pixel_icons_installed">Набор иконок установлен</string>
+    <string name="pixel_icons_duplicate">Этот набор иконок уже установлен</string>
+    <string name="pixel_icons_incomplete">В наборе есть не все иконки. Вместо недостающих будут использоваться иконки Material.</string>
+    <string name="pixel_remove_icons">Удалить набор «%1$s»?</string>
+    <string name="pixel_remove_icons_failed">Не удалось удалить набор. Попробуйте ещё раз.</string>
     <string name="auth_keys_title">Ключи Telegram API</string>
     <string name="auth_keys_text">В этой сборке нет ключей API. Введите API ID и API hash с my.telegram.org — они останутся только на этом устройстве.</string>
     <string name="auth_keys_save">Продолжить</string>
@@ -1644,6 +1652,8 @@
     <string name="pixel_channel_swipe_sub">Свайп по посту в канале: ответ или пересылка</string>
     <string name="chat_delete_text">Навсегда удалить чат с %1$s?</string>
     <string name="action_save_downloads">Сохранить в загрузки</string>
+    <string name="voice_saved">Сохранено в Загрузки/pixelGram</string>
+    <string name="voice_save_failed">Не удалось сохранить голосовое сообщение</string>
     <string name="file_saved_downloads">Файл сохранён в загрузки</string>
     <string name="action_apply">Применить</string>
     <string name="theme_preview_title">Превью темы</string>

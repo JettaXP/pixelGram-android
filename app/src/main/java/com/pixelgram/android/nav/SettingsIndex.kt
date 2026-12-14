@@ -61,6 +61,8 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "appearance" to R.string.pixel_show_drawer,
     "appearance" to R.string.pixel_show_bottom_bar,
     "appearance" to R.string.pixel_icon_pack,
+    "appearance" to R.string.pixel_custom_packs,
+    "appearance" to R.string.pixel_import_icons,
     "appearance" to R.string.pixel_nav_tabs,
     "appearance" to R.string.pixel_drawer_items,
     "appearance" to R.string.pixel_capsule,

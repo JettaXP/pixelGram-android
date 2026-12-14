@@ -43,6 +43,7 @@ data class AppearanceSettings(
     val phoneDetails: Boolean = true,
     val navBarStyle: NavBarStyle = NavBarStyle.Expressive,
     val iconPack: IconPack = IconPack.Material,
+    val customIconPack: String? = null,
     val materialRounded: Boolean = true,
     val folderTitle: FolderTitle = FolderTitle.NamesAndIcons,
     val capsuleInset: Int = 12,
@@ -122,6 +123,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val PhoneDetails = booleanPreferencesKey("phone_details")
         val NavBar = stringPreferencesKey("nav_bar")
         val Pack = stringPreferencesKey("icon_pack")
+        val CustomPack = stringPreferencesKey("custom_icon_pack")
         val FolderTitleMode = stringPreferencesKey("folder_title")
         val CapsuleInset = intPreferencesKey("capsule_inset")
         val CapsuleSpacing = intPreferencesKey("capsule_spacing")
@@ -189,7 +191,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
     }
 
     suspend fun exportValues(): Map<String, String> =
-        context.store.data.first().asMap().mapKeys { it.key.name }.mapValues { it.value.toString() }
+        context.store.data.first().asMap().filterKeys { it != Keys.CustomPack }.mapKeys { it.key.name }.mapValues { it.value.toString() }
 
     suspend fun importValues(values: Map<String, String>): Boolean {
         var applied = 0
@@ -197,6 +199,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
             for (key in Keys.booleans) values[key.name]?.toBooleanStrictOrNull()?.let { p[key] = it; applied++ }
             for (key in Keys.ints) values[key.name]?.toIntOrNull()?.let { p[key] = it; applied++ }
             for (key in Keys.strings) values[key.name]?.let { p[key] = it; applied++ }
+            if (Keys.Pack.name in values) p.remove(Keys.CustomPack)
         }
         read(context.store.data.first()).let { applyLauncherIcon(it.dynamicIcon, it.customIcon) }
         return applied > 0
@@ -223,6 +226,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         phoneDetails = p[Keys.PhoneDetails] ?: true,
         navBarStyle = NavBarStyle.entries.firstOrNull { it.name == p[Keys.NavBar] } ?: NavBarStyle.Expressive,
         iconPack = IconPack.entries.firstOrNull { it.name == p[Keys.Pack] } ?: IconPack.Material,
+        customIconPack = p[Keys.CustomPack],
         materialRounded = p[Keys.K_materialRounded] ?: true,
         folderTitle = FolderTitle.entries.firstOrNull { it.name == p[Keys.FolderTitleMode] } ?: FolderTitle.NamesAndIcons,
         capsuleInset = p[Keys.CapsuleInset] ?: 12,
@@ -309,6 +313,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.PhoneDetails] = next.phoneDetails
                 p[Keys.NavBar] = next.navBarStyle.name
                 p[Keys.Pack] = next.iconPack.name
+                if (next.customIconPack == null) p.remove(Keys.CustomPack) else p[Keys.CustomPack] = next.customIconPack
                 p[Keys.K_materialRounded] = next.materialRounded
                 p[Keys.FolderTitleMode] = next.folderTitle.name
                 p[Keys.CapsuleInset] = next.capsuleInset

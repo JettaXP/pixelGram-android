@@ -337,6 +337,14 @@
     <string name="stories_post">Апублікаваць гісторыю</string>
     <string name="new_message">Новае паведамленне</string>
     <string name="pixel_icon_pack">Пакет іконак</string>
+    <string name="pixel_custom_packs">Уласныя пакеты іконак</string>
+    <string name="pixel_import_icons">Выбраць файл .icons</string>
+    <string name="pixel_import_icons_failed">Не ўдалося загрузіць пакет. Выберыце сумяшчальны файл .icons памерам да 16 МБ.</string>
+    <string name="pixel_icons_installed">Пакет іконак усталяваны</string>
+    <string name="pixel_icons_duplicate">Гэты пакет іконак ужо ўсталяваны</string>
+    <string name="pixel_icons_incomplete">У пакеце бракуе некаторых іконак. Замест іх будуць выкарыстоўвацца іконкі Material.</string>
+    <string name="pixel_remove_icons">Выдаліць пакет «%1$s»?</string>
+    <string name="pixel_remove_icons_failed">Не ўдалося выдаліць пакет. Паспрабуйце яшчэ раз.</string>
     <string name="auth_keys_title">API-ключы Telegram</string>
     <string name="auth_keys_text">Гэтая зборка не мае API-ключоў. Увядзіце вашы API ID і API hash з my.telegram.org, яны застаюцца на гэтай прыладзе.</string>
     <string name="auth_keys_save">Працягнуць</string>
@@ -1641,6 +1649,8 @@
     <string name="pixel_channel_swipe_sub">Свайп па пасту ў канале: адказ або перасылка</string>
     <string name="chat_delete_text">Назаўсёды выдаліць чат з %1$s?</string>
     <string name="action_save_downloads">Захаваць у загрузкі</string>
+    <string name="voice_saved">Захавана ў Загрузкі/pixelGram</string>
+    <string name="voice_save_failed">Не ўдалося захаваць галасавое паведамленне</string>
     <string name="file_saved_downloads">Файл захаваны ў загрузкі</string>
     <string name="action_apply">Прымяніць</string>
     <string name="theme_preview_title">Прэўю тэмы</string>

@@ -160,7 +160,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                         Modifier.size(CoverSize).clip(RoundedCornerShape(CoverRadius)).background(accent.copy(alpha = if (dark) 0.2f else 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.material3.Icon(Icons.Rounded.MusicNote, null, tint = accent, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.MusicNote, null, tint = accent, modifier = Modifier.size(20.dp))
                         if (image != null) AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                 }
@@ -182,7 +182,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                 val short = state.duration in 1 until LongTrackMs
                 if (short) {
                     Slot(accent, onClick = music::previous) {
-                        androidx.compose.material3.Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), tint = accent, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), tint = accent, modifier = Modifier.size(20.dp))
                     }
                 }
                 Slot(accent, onClick = music::toggle) {
@@ -196,7 +196,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                 val close by animateFloatAsState(if (state.playing) 0f else 1f, spring(dampingRatio = 0.8f, stiffness = 380f), label = "mini-close")
                 val closeColor = lerp(accent, secondary, close)
                 Slot(closeColor, onClick = { if (state.playing) music.next() else music.stop() }) {
-                    androidx.compose.material3.Icon(
+                    Icon(
                         Icons.Rounded.SkipNext,
                         stringResource(R.string.player_next),
                         tint = accent,
@@ -207,7 +207,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                             scaleY = 1f - 0.4f * close
                         },
                     )
-                    androidx.compose.material3.Icon(
+                    Icon(
                         Icons.Rounded.Close,
                         stringResource(R.string.action_close),
                         tint = secondary,

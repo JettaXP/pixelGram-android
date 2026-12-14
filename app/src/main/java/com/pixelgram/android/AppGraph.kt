@@ -13,6 +13,7 @@ class AppGraph(context: Context, offline: Boolean = false) {
     val td = TdClient(context.applicationContext, scope, offline)
     val store = TdStore(td, scope, context.applicationContext)
     val appearance = AppearanceStore(context.applicationContext, scope)
+    internal val iconPacks = com.pixelgram.android.ui.icons.CustomIconPacks(context.applicationContext, scope, appearance)
     val auth = com.pixelgram.android.feature.auth.AuthController(td, scope)
     val remote = com.pixelgram.android.pixel.PixelRemote(context.applicationContext, scope)
     val music = com.pixelgram.android.music.MusicPlayer(context.applicationContext, td)
