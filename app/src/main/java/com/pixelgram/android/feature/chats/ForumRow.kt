@@ -126,8 +126,21 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Tag, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(4.dp))
+                    val communityPhoto = snapshot.communities[row.communityId]?.photoFileId ?: 0
+                    val communityPath = if (communityPhoto != 0) snapshot.files[communityPhoto] else null
+                    if (communityPhoto != 0) LaunchedEffect(communityPhoto) { graph.store.requestFileAsync(communityPhoto) }
+                    if (communityPath != null) {
+                        coil.compose.AsyncImage(
+                            model = java.io.File(communityPath),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    } else {
+                        Icon(Icons.Rounded.Tag, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
                         general?.info?.name.orEmpty(),
                         fontWeight = FontWeight.SemiBold,
