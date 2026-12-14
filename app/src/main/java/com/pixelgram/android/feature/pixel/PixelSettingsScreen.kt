@@ -249,8 +249,6 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
             SegmentPosition.Bottom,
             "GitHub",
             androidx.compose.material.icons.Icons.Rounded.Code,
-            iconTint = MaterialTheme.colorScheme.onSurface,
-            iconBackground = MaterialTheme.colorScheme.surfaceContainerHighest,
             onClick = { uri.openUri("https://github.com/JettaXP/pixelGram-android") },
         )
     }

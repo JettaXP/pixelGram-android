@@ -774,7 +774,7 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Rounded.Groups,
+                            androidx.compose.material.icons.Icons.Rounded.ExpandMore,
                             communityName,
                             Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
