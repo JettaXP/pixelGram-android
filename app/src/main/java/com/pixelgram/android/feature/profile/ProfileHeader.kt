@@ -217,32 +217,35 @@ fun ProfileHeader(
                 )
                 val appear by androidx.compose.animation.core.animateFloatAsState(1f - e * 2.5f, label = "orbit")
                 orbit.take(6).forEachIndexed { i, gift ->
-                    val (cx, cy) = spots[i]
-                    val glow = gift.backdrop?.colors?.let { com.pixelgram.android.feature.chat.giftColor(it.centerColor) } ?: MaterialTheme.colorScheme.primary
-                    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(gift.name) {
-                        kotlinx.coroutines.delay(i * 60L)
-                        enter.animateTo(1f, androidx.compose.animation.core.spring(0.55f, 300f))
-                    }
-                    Box(
-                        Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = cx - 22.5.dp, y = cy - 22.5.dp)
-                            .size(45.dp)
-                            .graphicsLayer {
-                                val v = enter.value * appear.coerceIn(0f, 1f)
-                                alpha = v.coerceIn(0f, 1f)
-                                val sc = 0.5f + 0.5f * v
-                                scaleX = sc
-                                scaleY = sc
+                    androidx.compose.runtime.key(gift.name) {
+                        val (cx, cy) = spots[i]
+                        val glow = gift.backdrop?.colors?.let { com.pixelgram.android.feature.chat.giftColor(it.centerColor) } ?: MaterialTheme.colorScheme.primary
+                        val glowBrush = remember(glow) { Brush.radialGradient(listOf(glow, glow.copy(alpha = 0f))) }
+                        val enter = remember(gift.name) { androidx.compose.animation.core.Animatable(0f) }
+                        LaunchedEffect(gift.name) {
+                            kotlinx.coroutines.delay(i * 60L)
+                            enter.animateTo(1f, androidx.compose.animation.core.spring(0.55f, 300f))
+                        }
+                        Box(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .offset(x = cx - 22.5.dp, y = cy - 22.5.dp)
+                                .size(45.dp)
+                                .graphicsLayer {
+                                    val v = enter.value * appear.coerceIn(0f, 1f)
+                                    alpha = v.coerceIn(0f, 1f)
+                                    val sc = 0.5f + 0.5f * v
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
+                                .background(glowBrush, CircleShape)
+                                .clip(CircleShape)
+                                .clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Unique(gift.name) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            gift.model?.sticker?.let { sticker ->
+                                com.pixelgram.android.feature.chat.StickerView(sticker, Modifier.size(24.dp), video = false, still = true, maxPx = OrbitGiftPx)
                             }
-                            .background(Brush.radialGradient(listOf(glow, glow.copy(alpha = 0f))), androidx.compose.foundation.shape.CircleShape)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Unique(gift.name) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        gift.model?.sticker?.let { sticker ->
-                            com.pixelgram.android.feature.chat.StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(24.dp), video = false, still = true)
                         }
                     }
                 }
@@ -351,6 +354,7 @@ fun ProfileHeader(
 
 private val AvatarSize = 120.dp
 private const val BannerRatio = 3f
+private const val OrbitGiftPx = 128
 
 @Composable
 fun rememberAvatarPicker(graph: AppGraph): () -> Unit {

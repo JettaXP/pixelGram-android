@@ -92,6 +92,7 @@ import com.pixelgram.android.R
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.ui.components.Icon
 import com.pixelgram.android.ui.components.Notice
+import com.pixelgram.android.ui.components.StarText
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -750,7 +751,7 @@ fun PaymentHost() {
                     }
                     when (type) {
                         is TdApi.PaymentFormTypeStars -> {
-                            Text(stringResource(R.string.pay_balance, stars(balance)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            StarText(stringResource(R.string.pay_balance, stars(balance)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val enough = (balance?.starCount ?: 0) >= type.starCount
                             Button(
                                 onClick = {
@@ -770,7 +771,7 @@ fun PaymentHost() {
                                 modifier = Modifier.fillMaxWidth().height(56.dp),
                             ) {
                                 if (busy) LoadingIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
-                                else Text(stringResource(R.string.pay_stars, type.starCount), style = MaterialTheme.typography.titleMedium)
+                                else StarText(stringResource(R.string.pay_stars, type.starCount), style = MaterialTheme.typography.titleMedium)
                             }
                             if (!enough) Text(stringResource(R.string.pay_not_enough), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                         }

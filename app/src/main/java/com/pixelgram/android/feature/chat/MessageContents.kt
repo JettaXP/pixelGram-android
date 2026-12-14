@@ -78,10 +78,13 @@ import androidx.media3.ui.compose.PlayerSurface
 import coil.compose.AsyncImage
 import com.pixelgram.android.R
 import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.components.StarText
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
@@ -161,7 +164,9 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
         }
         Column(Modifier.weight(1f, fill = false)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.7f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                StarText(subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.7f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -614,18 +619,64 @@ internal fun EmojiTapEffect(
 private const val MaxTapEffects = 4
 
 @Composable
+fun rememberFilePath(fileId: Int): String? {
+    if (fileId == 0) return null
+    val flow = com.pixelgram.android.LocalGraph.current.store.snapshot
+    val path by remember(fileId) {
+        flow.map { it.files[fileId] }.distinctUntilChanged()
+    }.collectAsState(flow.value.files[fileId])
+    return path
+}
+
+@Composable
+fun rememberFilePath(file: TdApi.File?): String? {
+    if (file == null) return null
+    val ready = file.local.path.takeIf { file.local.isDownloadingCompleted && it.isNotEmpty() }
+    return rememberFilePath(file.id) ?: ready
+}
+
+private fun isRasterThumbnail(sticker: TdApi.Sticker): Boolean =
+    sticker.thumbnail?.format != null &&
+        sticker.thumbnail?.format !is TdApi.ThumbnailFormatTgs &&
+        sticker.thumbnail?.format !is TdApi.ThumbnailFormatMpeg4
+
+@Composable
+internal fun StickerView(sticker: TdApi.Sticker, modifier: Modifier, video: Boolean = true, still: Boolean = false, maxPx: Int = Int.MAX_VALUE) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    val path = rememberFilePath(sticker.sticker)
+    val thumb = if (isRasterThumbnail(sticker)) rememberFilePath(sticker.thumbnail?.file) else null
+    StickerViewContent(sticker, path, thumb, { graph.store.requestFileAsync(it) }, modifier, video, still, maxPx)
+}
+
+@Composable
 internal fun StickerView(sticker: TdApi.Sticker, files: Map<Int, String>, onNeedFile: (Int) -> Unit, modifier: Modifier, video: Boolean = true, still: Boolean = false, maxPx: Int = Int.MAX_VALUE) {
     val path = localPath(sticker.sticker, files)
+    val thumb = if (isRasterThumbnail(sticker)) localPath(sticker.thumbnail?.file, files) else null
+    StickerViewContent(sticker, path, thumb, onNeedFile, modifier, video, still, maxPx)
+}
+
+@Composable
+private fun StickerViewContent(
+    sticker: TdApi.Sticker,
+    path: String?,
+    thumb: String?,
+    onNeedFile: (Int) -> Unit,
+    modifier: Modifier,
+    video: Boolean,
+    still: Boolean,
+    maxPx: Int,
+) {
     if (path == null) LaunchedEffect(sticker.sticker.id) { onNeedFile(sticker.sticker.id) }
-    val thumb = localPath(sticker.thumbnail?.file, files)
+    val rasterThumb = isRasterThumbnail(sticker)
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             still && thumb != null -> AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-            still && sticker.format !is TdApi.StickerFormatWebp -> LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
-            path != null && sticker.format is TdApi.StickerFormatTgs -> com.pixelgram.android.ui.components.EmojiRenderer.Frame(path, Modifier.fillMaxSize(), null, maxPx)
+            path != null && sticker.format is TdApi.StickerFormatTgs && maxPx > HardwareTgsThresholdPx -> TgsFrame(path, thumb, sticker.emoji, animate = !still, modifier = Modifier.fillMaxSize())
+            path != null && sticker.format is TdApi.StickerFormatTgs -> com.pixelgram.android.ui.components.EmojiRenderer.Frame(path, Modifier.fillMaxSize(), null, maxPx, animate = !still)
+            still && sticker.format !is TdApi.StickerFormatWebp && rasterThumb -> LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
             path != null && sticker.format is TdApi.StickerFormatWebm && !video -> {
                 if (thumb != null) AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-                else LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
+                else if (rasterThumb) LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
             }
             path != null && sticker.format is TdApi.StickerFormatWebm -> VideoPlayer(path, muted = true, loop = true, controls = false, modifier = Modifier.fillMaxSize())
             path != null -> AsyncImage(model = File(path), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
@@ -634,6 +685,38 @@ internal fun StickerView(sticker: TdApi.Sticker, files: Map<Int, String>, onNeed
         }
     }
 }
+
+@Composable
+private fun TgsFrame(path: String, thumb: String?, emoji: String, animate: Boolean, modifier: Modifier) {
+    val cached = remember(path) { com.pixelgram.android.ui.components.EmojiStickers.cachedTgs(path) }
+    val json by androidx.compose.runtime.produceState(cached, path) {
+        if (value == null) value = com.pixelgram.android.ui.components.EmojiStickers.tgs(path)
+    }
+    val text = json
+    if (text == null) {
+        if (thumb != null) AsyncImage(model = File(thumb), contentDescription = emoji, modifier = modifier)
+        return
+    }
+    val composition by com.airbnb.lottie.compose.rememberLottieComposition(
+        com.airbnb.lottie.compose.LottieCompositionSpec.JsonString(text),
+        cacheKey = "tgs:$path",
+    )
+    if (composition == null) {
+        if (thumb != null) AsyncImage(model = File(thumb), contentDescription = emoji, modifier = modifier)
+        return
+    }
+    if (!animate) {
+        com.airbnb.lottie.compose.LottieAnimation(composition = composition, progress = { 0f }, modifier = modifier)
+        return
+    }
+    val progress by com.airbnb.lottie.compose.animateLottieCompositionAsState(
+        composition,
+        iterations = com.airbnb.lottie.compose.LottieConstants.IterateForever,
+    )
+    com.airbnb.lottie.compose.LottieAnimation(composition = composition, progress = { progress }, modifier = modifier)
+}
+
+private const val HardwareTgsThresholdPx = 256
 
 @Composable
 private fun PlaceCard(location: TdApi.Location, title: String?, address: String?, content: Color) {
@@ -948,7 +1031,10 @@ private fun OneShotSticker(
         if (fallback == null && path != null) LaunchedEffect(runs) { delay(1500); onEnd() }
         return
     }
-    val json by androidx.compose.runtime.produceState<String?>(null, path) { value = com.pixelgram.android.ui.components.EmojiStickers.tgs(path) }
+    val cached = remember(path) { com.pixelgram.android.ui.components.EmojiStickers.cachedTgs(path) }
+    val json by androidx.compose.runtime.produceState(cached, path) {
+        if (value == null) value = com.pixelgram.android.ui.components.EmojiStickers.tgs(path)
+    }
     val text = json ?: return
     val composition by com.airbnb.lottie.compose.rememberLottieComposition(com.airbnb.lottie.compose.LottieCompositionSpec.JsonString(text), cacheKey = "tgs:$path")
     val animatable = com.airbnb.lottie.compose.rememberLottieAnimatable()

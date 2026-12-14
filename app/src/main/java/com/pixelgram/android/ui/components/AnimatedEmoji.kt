@@ -56,18 +56,21 @@ object EmojiStickers {
 
     fun cachedTgs(path: String): String? = synchronized(json) { json[path] }
 
-    suspend fun tgs(path: String): String? {
+    fun tgsSync(path: String): String? {
         synchronized(json) { json[path] }?.let { return it }
-        val text = withContext(Dispatchers.IO) {
-            runCatching {
-                val file = File(path)
-                val bytes = file.readBytes()
-                val gzip = bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
-                if (gzip) GZIPInputStream(bytes.inputStream()).bufferedReader().use { it.readText() } else String(bytes)
-            }.getOrNull()
-        } ?: return null
+        val text = runCatching {
+            val file = File(path)
+            val bytes = file.readBytes()
+            val gzip = bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
+            if (gzip) GZIPInputStream(bytes.inputStream()).bufferedReader().use { it.readText() } else String(bytes)
+        }.getOrNull() ?: return null
         synchronized(json) { json[path] = text }
         return text
+    }
+
+    suspend fun tgs(path: String): String? {
+        synchronized(json) { json[path] }?.let { return it }
+        return withContext(Dispatchers.IO) { tgsSync(path) }
     }
 }
 
@@ -131,4 +134,4 @@ private fun Fallback(text: String, size: Dp?) {
 }
 
 private const val FallbackScale = 0.8f
-private const val JsonCacheSize = 48
+private const val JsonCacheSize = 96

@@ -185,6 +185,11 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val connectionFlow = MutableStateFlow<TdApi.ConnectionState>(TdApi.ConnectionStateReady())
     val connection: StateFlow<TdApi.ConnectionState> = connectionFlow.asStateFlow()
     val unconfirmedSession = MutableStateFlow<TdApi.UnconfirmedSession?>(null)
+    @Volatile var giftSellPeriod: Int = DefaultGiftSellPeriod
+        private set
+
+    fun canSellGift(sellStarCount: Long, date: Int): Boolean =
+        sellStarCount > 0 && date > 0 && date.toLong() + giftSellPeriod > System.currentTimeMillis() / 1000L
 
     init {
         EmojiTaps.client = td
@@ -271,8 +276,21 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                     stories[active.chatId] = StoryOwner(active.chatId, active.stories.map { it.storyId }, active.maxReadStoryId, active.order, list is TdApi.StoryListArchive)
                 }
             }
-            is TdApi.UpdateOption -> if (update.name == "my_id") {
-                meId = (update.value as? TdApi.OptionValueInteger)?.value ?: 0
+            is TdApi.UpdateAuthorizationState -> {
+                if (update.authorizationState is TdApi.AuthorizationStateReady) {
+                    scope.launch(worker) {
+                        runCatching {
+                            (td.send(TdApi.GetOption("gift_sell_period")) as? TdApi.OptionValueInteger)?.value?.toInt()?.let {
+                                giftSellPeriod = it
+                            }
+                        }
+                    }
+                }
+                return
+            }
+            is TdApi.UpdateOption -> when (update.name) {
+                "my_id" -> meId = (update.value as? TdApi.OptionValueInteger)?.value ?: 0
+                "gift_sell_period" -> (update.value as? TdApi.OptionValueInteger)?.value?.toInt()?.let { giftSellPeriod = it }
             }
             else -> return
         }
@@ -477,5 +495,6 @@ private fun TdApi.User.info() = UserInfo(
 )
 
 private const val TypingTimeoutMs = 6_000L
+private const val DefaultGiftSellPeriod = 7 * 24 * 60 * 60
 
 private const val ServiceBot = "pixelGramCI_bot"

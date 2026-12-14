@@ -2306,16 +2306,26 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     val price = if (editing == null) paidPrices[controller.chatId] ?: 0L else 0L
     LaunchedEffect(controller.chatId) { com.pixelgram.android.td.PaidMessages.price(controller.chatId) { runCatching { paidGraph.td.send(it) }.getOrNull() } }
     var selectionMenu by remember { mutableStateOf<SelectionMenu?>(null) }
+    var formattingMenu by remember { mutableStateOf(false) }
+    var pendingFormatRange by remember { mutableStateOf<androidx.compose.ui.text.TextRange?>(null) }
     var linking by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var markdown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    val toolbar = remember { SelectionToolbar { selectionMenu = it } }
+    val toolbar = remember {
+        SelectionToolbar { menu ->
+            selectionMenu = menu
+            if (menu == null && !linking && !picking) formattingMenu = false
+        }
+    }
     var attach by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf<List<String>?>(null) }
     var emoji by remember { mutableStateOf(false) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     BackHandler(enabled = emoji) { emoji = false }
+    BackHandler(enabled = selectionMenu != null) {
+        if (formattingMenu) formattingMenu = false else selectionMenu = null
+    }
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible) { if (imeVisible) emoji = false }
@@ -2751,15 +2761,17 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                                         draft.entities.filter { it.type is TdApi.TextEntityTypeCustomEmoji }.forEachIndexed { index, e ->
                                             val type = e.type as TdApi.TextEntityTypeCustomEmoji
                                             val length = layout.layoutInput.text.length
-                                            if (e.offset >= length) return@forEachIndexed
+                                            if (e.length <= 0 || e.offset < 0 || e.offset >= length) return@forEachIndexed
                                             val first = layout.getBoundingBox(e.offset.coerceIn(0, length - 1))
                                             val last = layout.getBoundingBox((e.offset + e.length - 1).coerceIn(0, length - 1))
                                             val side = first.height
                                             val left = if (last.top == first.top) (first.left + last.right) / 2f - side / 2f else first.left
+                                            val start = e.offset.coerceIn(0, draft.text.length)
+                                            val end = (e.offset + e.length).coerceIn(start, draft.text.length)
                                             key(index, type.customEmojiId) {
                                                 com.pixelgram.android.ui.components.CustomEmojiView(
                                                     type.customEmojiId,
-                                                    draft.text.substring(e.offset.coerceIn(0, draft.text.length), (e.offset + e.length).coerceIn(0, draft.text.length)),
+                                                    draft.text.substring(start, end),
                                                     Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), first.top.toInt()) },
                                                     size = with(density) { side.toDp() },
                                                 )
@@ -2774,31 +2786,62 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                         selectionMenu?.let { menu ->
                             FormatPopup(
                                 menu = menu,
+                                formatting = formattingMenu,
+                                onFormattingChange = { formattingMenu = it },
                                 draft = draft,
                                 markdown = markdown,
                                 onFormat = { format ->
-                                    if (format == Format.Link) linking = true else draft = draft.toggle(format)
+                                    if (format == Format.Link) {
+                                        pendingFormatRange = draft.value.selection
+                                        selectionMenu = null
+                                        formattingMenu = false
+                                        linking = true
+                                    } else {
+                                        draft = draft.toggle(format)
+                                    }
                                 },
                                 onBoldItalic = {
                                     val both = draft.has(Format.Bold) && draft.has(Format.Italic)
                                     draft = if (both) draft.toggle(Format.Bold).toggle(Format.Italic) else (if (draft.has(Format.Bold)) draft else draft.toggle(Format.Bold)).let { if (it.has(Format.Italic)) it else it.toggle(Format.Italic) }
                                 },
-                                onDate = { picking = true },
+                                onDate = {
+                                    pendingFormatRange = draft.value.selection
+                                    selectionMenu = null
+                                    formattingMenu = false
+                                    picking = true
+                                },
                                 onMarkdown = { markdown = !markdown },
-                                onClear = { draft = draft.clearFormatting() },
-                                onDismiss = { selectionMenu = null },
+                                onClear = { draft = draft.clearFormatting(markdown) },
+                                onDismiss = {
+                                    formattingMenu = false
+                                    selectionMenu = null
+                                },
                             )
                         }
                         if (picking) {
-                            DateEntityDialog(onDismiss = { picking = false }) { unix ->
+                            DateEntityDialog(onDismiss = {
                                 picking = false
-                                draft = draft.toggle(Format.Date, unix.toString())
+                                pendingFormatRange = null
+                                focus.requestFocus()
+                            }) { unix ->
+                                val targetRange = pendingFormatRange ?: draft.value.selection
+                                picking = false
+                                pendingFormatRange = null
+                                draft = draft.toggle(Format.Date, unix.toString(), targetRange)
+                                focus.requestFocus()
                             }
                         }
                         if (linking) {
-                            LinkDialog(onDismiss = { linking = false }) { url ->
+                            LinkDialog(onDismiss = {
                                 linking = false
-                                draft = draft.toggle(Format.Link, url)
+                                pendingFormatRange = null
+                                focus.requestFocus()
+                            }) { url ->
+                                val targetRange = pendingFormatRange ?: draft.value.selection
+                                linking = false
+                                pendingFormatRange = null
+                                draft = draft.toggle(Format.Link, url, targetRange)
+                                focus.requestFocus()
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(scheduledList.isNotEmpty(), enter = fadeIn() + androidx.compose.animation.expandHorizontally(), exit = fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
@@ -2897,10 +2940,20 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FormatPopup(menu: SelectionMenu, draft: RichDraft, markdown: Boolean, onFormat: (Format) -> Unit, onBoldItalic: () -> Unit, onDate: () -> Unit, onMarkdown: () -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
-    var formatting by remember(menu) { mutableStateOf(false) }
+private fun FormatPopup(
+    menu: SelectionMenu,
+    formatting: Boolean,
+    onFormattingChange: (Boolean) -> Unit,
+    draft: RichDraft,
+    markdown: Boolean,
+    onFormat: (Format) -> Unit,
+    onBoldItalic: () -> Unit,
+    onDate: () -> Unit,
+    onMarkdown: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val gap = with(density) { 8.dp.roundToPx() }
     val provider = remember(menu.rect) {
@@ -2911,55 +2964,59 @@ private fun FormatPopup(menu: SelectionMenu, draft: RichDraft, markdown: Boolean
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 popupContentSize: androidx.compose.ui.unit.IntSize,
             ): androidx.compose.ui.unit.IntOffset {
-                val x = (menu.rect.center.x - popupContentSize.width / 2f).toInt().coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+                val maxX = (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap)
+                val x = (menu.rect.center.x - popupContentSize.width / 2f).toInt().coerceIn(gap, maxX)
+                val maxY = (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap)
                 val above = menu.rect.top.toInt() - popupContentSize.height - gap
-                val y = if (above >= gap) above else menu.rect.bottom.toInt() + gap
+                val below = menu.rect.bottom.toInt() + gap
+                val y = when {
+                    above >= gap -> above
+                    below <= maxY -> below
+                    else -> above.coerceIn(gap, maxY)
+                }
                 return androidx.compose.ui.unit.IntOffset(x, y)
             }
         }
     }
     val selected = !draft.value.selection.collapsed
+    val canClear = remember(draft, markdown) { draft.hasFormatting(markdown) }
     androidx.compose.ui.window.Popup(popupPositionProvider = provider, onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-            val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            androidx.compose.animation.AnimatedContent(
-                formatting,
-                transitionSpec = { (fadeIn(fade) togetherWith fadeOut(fade)).using(androidx.compose.animation.SizeTransform(clip = false)) },
-                label = "format-menu",
-            ) { open ->
-                if (!open) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                        menu.cut?.let { cut -> MenuText(stringResource(R.string.action_cut)) { cut(); onDismiss() } }
-                        menu.copy?.let { copy -> MenuText(stringResource(R.string.action_copy)) { copy(); onDismiss() } }
-                        menu.paste?.let { paste -> MenuText(stringResource(R.string.action_paste)) { paste(); onDismiss() } }
-                        if (selected) MenuText(stringResource(R.string.format_quote)) { onFormat(Format.Quote); onDismiss() }
-                        if (!selected) menu.selectAll?.let { all -> MenuText(stringResource(R.string.action_select_all)) { all() } }
-                        IconButton(onClick = { formatting = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.format_title)) }
-                    }
-                } else {
-                    Column(Modifier.width(IntrinsicSize.Max).padding(vertical = 6.dp)) {
-                        val base = MaterialTheme.typography.bodyLarge
+            if (!formatting) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                    menu.cut?.let { cut -> MenuText(stringResource(R.string.action_cut)) { cut(); onDismiss() } }
+                    menu.copy?.let { copy -> MenuText(stringResource(R.string.action_copy)) { copy(); onDismiss() } }
+                    menu.paste?.let { paste -> MenuText(stringResource(R.string.action_paste)) { paste(); onDismiss() } }
+                    if (selected) MenuText(stringResource(R.string.format_quote)) { onFormat(Format.Quote); onDismiss() }
+                    if (!selected) menu.selectAll?.let { all -> MenuText(stringResource(R.string.action_select_all)) { all() } }
+                    IconButton(onClick = { onFormattingChange(true) }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.format_title)) }
+                }
+            } else {
+                val base = MaterialTheme.typography.bodyLarge
+                val accent = MaterialTheme.colorScheme.primary
+                Box(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.widthIn(max = 280.dp).width(IntrinsicSize.Max).padding(vertical = 6.dp)) {
                         if (selected) {
-                            FormatRow(stringResource(R.string.format_spoiler), base) { onFormat(Format.Spoiler) }
-                            FormatRow(stringResource(R.string.format_bold), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { onFormat(Format.Bold) }
-                            FormatRow(stringResource(R.string.format_italic), base.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { onFormat(Format.Italic) }
-                            FormatRow(stringResource(R.string.format_bold_italic), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), onBoldItalic)
-                            FormatRow(stringResource(R.string.format_mono), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)) { onFormat(Format.Mono) }
-                            FormatRow(stringResource(R.string.format_code), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { onFormat(Format.Code) }
-                            FormatRow(stringResource(R.string.format_strike), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)) { onFormat(Format.Strike) }
-                            FormatRow(stringResource(R.string.format_underline), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { onFormat(Format.Underline) }
-                            FormatRow(stringResource(R.string.format_link), base) { onFormat(Format.Link) }
-                            FormatRow(stringResource(R.string.format_date), base, onDate)
-                            FormatRow(stringResource(R.string.format_clear), base, onClear)
+                            FormatRow(stringResource(R.string.format_spoiler), base, draft.has(Format.Spoiler), accent) { onFormat(Format.Spoiler) }
+                            FormatRow(stringResource(R.string.format_bold), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), draft.has(Format.Bold), accent) { onFormat(Format.Bold) }
+                            FormatRow(stringResource(R.string.format_italic), base.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), draft.has(Format.Italic), accent) { onFormat(Format.Italic) }
+                            FormatRow(stringResource(R.string.format_bold_italic), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), draft.has(Format.Bold) && draft.has(Format.Italic), accent, onBoldItalic)
+                            FormatRow(stringResource(R.string.format_mono), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), draft.has(Format.Mono), accent) { onFormat(Format.Mono) }
+                            FormatRow(stringResource(R.string.format_code), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), draft.has(Format.Code), accent) { onFormat(Format.Code) }
+                            FormatRow(stringResource(R.string.format_strike), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), draft.has(Format.Strike), accent) { onFormat(Format.Strike) }
+                            FormatRow(stringResource(R.string.format_underline), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), draft.has(Format.Underline), accent) { onFormat(Format.Underline) }
+                            FormatRow(stringResource(R.string.format_link), base, draft.has(Format.Link), accent) { onFormat(Format.Link) }
+                            FormatRow(stringResource(R.string.format_date), base, draft.has(Format.Date), accent, onDate)
                         }
-                        FormatRow(stringResource(if (markdown) R.string.format_markdown_off else R.string.format_markdown_on), base, onMarkdown)
+                        if (canClear) FormatRow(stringResource(R.string.format_clear), base, false, accent, onClear)
+                        FormatRow(stringResource(if (markdown) R.string.format_markdown_off else R.string.format_markdown_on), base, false, accent, onMarkdown)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth().clickable { formatting = false }.padding(horizontal = 20.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().clickable { onFormattingChange(false) }.padding(horizontal = 20.dp, vertical = 12.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, modifier = Modifier.size(20.dp))
-                            Text(stringResource(R.string.action_back), style = base)
+                            Text(stringResource(R.string.action_back), style = base, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -2969,8 +3026,14 @@ private fun FormatPopup(menu: SelectionMenu, draft: RichDraft, markdown: Boolean
 }
 
 @Composable
-private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit) {
-    Text(label, style = style, maxLines = 1, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp))
+private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, active: Boolean, accent: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        style = if (active) style.copy(color = accent) else style,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+    )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)

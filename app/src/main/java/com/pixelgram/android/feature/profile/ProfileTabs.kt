@@ -34,13 +34,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.graphics.graphicsLayer
@@ -246,44 +249,74 @@ private fun GiftsGrid(graph: AppGraph, owner: TdApi.MessageSender) {
         }.getOrNull() ?: emptyList()
     }
     val list = gifts ?: return Loading()
-    val store = graph.store.snapshot.collectAsState()
-    val files by remember { androidx.compose.runtime.derivedStateOf { store.value.files } }
-    val users by remember { androidx.compose.runtime.derivedStateOf { store.value.users } }
-    val meId by remember { androidx.compose.runtime.derivedStateOf { store.value.meId } }
+    val meId by remember(graph) {
+        graph.store.snapshot.map { it.meId }.distinctUntilChanged()
+    }.collectAsState(graph.store.snapshot.value.meId)
     val own = (owner as? TdApi.MessageSenderUser)?.userId == meId
     val ordered = remember(list) { list.sortedByDescending { it.isPinned } }
+    val sheetOpen = com.pixelgram.android.feature.chat.GiftSheets.current != null
     val windowView = androidx.compose.ui.platform.LocalView.current
-    Grid(ordered.withIndex().toList()) { (index, gift) ->
-        val shape = cellShape(index, ordered.size, 3)
-        val upgraded = (gift.gift as? TdApi.SentGiftUpgraded)?.gift
-        var visible by remember { mutableStateOf(false) }
-        Box(
-            Modifier.fillMaxSize().onGloballyPositioned {
-                val bounds = it.boundsInWindow()
-                visible = bounds.bottom > 0f && bounds.top < windowView.rootView.height
-            }.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Received(gift, own) },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (upgraded != null) {
-                com.pixelgram.android.feature.chat.UniqueGiftArt(upgraded, Modifier.fillMaxSize(), shape = shape, modelScale = 0.66f, still = !visible, maxPx = GiftCellPx)
-            } else {
-                val sticker = (gift.gift as? TdApi.SentGiftRegular)?.gift?.sticker
-                if (sticker != null) com.pixelgram.android.feature.chat.StickerView(sticker, files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(0.7f), video = false, still = !visible, maxPx = GiftCellPx)
-            }
-            if (gift.isPinned) {
-                Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Black.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PushPin, null, Modifier.size(13.dp).graphicsLayer { rotationZ = 45f }, tint = Color.White)
-                }
-            } else if (upgraded == null) {
-                val sender = (gift.senderId as? TdApi.MessageSenderUser)?.userId
-                if (sender != null) {
-                    val user = users[sender]
-                    Box(Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                        Avatar(user?.name.orEmpty(), sender, user?.photoFileId?.let { files[it] }, user?.minithumb, 22.dp, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
+    val rows = remember(ordered) { ordered.chunked(GiftColumns) }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        rows.forEachIndexed { rowIndex, row ->
+            key(rowIndex) {
+                var visible by remember(rowIndex) { mutableStateOf(rowIndex < InitialVisibleGiftRows) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val screenHeight = windowView.rootView.height
+                        if (screenHeight > 0) {
+                            val bounds = coords.boundsInWindow()
+                            val next = bounds.bottom > 0f && bounds.top < screenHeight
+                            if (visible != next) visible = next
+                        }
+                    },
+                ) {
+                    val still = !visible || sheetOpen
+                    row.forEachIndexed { colIndex, gift ->
+                        val index = rowIndex * GiftColumns + colIndex
+                        val shape = cellShape(index, ordered.size, GiftColumns)
+                        val upgraded = (gift.gift as? TdApi.SentGiftUpgraded)?.gift
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(shape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { com.pixelgram.android.feature.chat.GiftSheets.current = com.pixelgram.android.feature.chat.GiftTarget.Received(gift, own) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (upgraded != null) {
+                                com.pixelgram.android.feature.chat.UniqueGiftArt(upgraded, Modifier.fillMaxSize(), shape = shape, modelScale = 0.66f, still = still, maxPx = GiftCellPx)
+                            } else {
+                                val sticker = (gift.gift as? TdApi.SentGiftRegular)?.gift?.sticker
+                                if (sticker != null) com.pixelgram.android.feature.chat.StickerView(sticker, Modifier.fillMaxSize(0.7f), video = false, still = still, maxPx = GiftCellPx)
+                            }
+                            if (gift.isPinned) {
+                                Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.PushPin, null, Modifier.size(13.dp).graphicsLayer { rotationZ = 45f }, tint = Color.White)
+                                }
+                            } else if (upgraded == null) {
+                                val sender = (gift.senderId as? TdApi.MessageSenderUser)?.userId
+                                if (sender != null) {
+                                    GiftSenderAvatar(graph, sender, Modifier.align(Alignment.TopStart).padding(6.dp))
+                                }
+                            }
+                        }
                     }
+                    repeat(GiftColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GiftSenderAvatar(graph: AppGraph, userId: Long, modifier: Modifier) {
+    val user = com.pixelgram.android.feature.chat.rememberUserInfo(userId)
+    val photo = user?.localPhoto ?: com.pixelgram.android.feature.chat.rememberFilePath(user?.photoFileId ?: 0)
+    Box(modifier) {
+        Avatar(user?.name.orEmpty(), userId, photo, user?.minithumb, 22.dp, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
     }
 }
 
@@ -518,3 +551,5 @@ internal fun SavedMediaTab(graph: AppGraph, navigator: Navigator, chatId: Long, 
 }
 
 private const val GiftCellPx = 160
+private const val GiftColumns = 3
+private const val InitialVisibleGiftRows = 4

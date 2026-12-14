@@ -4,6 +4,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,9 +73,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.pixelgram.android.LocalGraph
 import com.pixelgram.android.R
+import com.pixelgram.android.td.UserInfo
 import com.pixelgram.android.ui.components.Avatar
 import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.components.StarText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
@@ -118,55 +124,89 @@ private const val PatternRings = 2
 private const val PatternPerRing = 8
 private const val PatternAlpha = 0.35f
 private const val SymbolScale = 0.11f
+private const val SymbolCacheSize = 128
+
+private class PatternSlot(val radiusScale: Float, val cos: Float, val sin: Float)
+
+private val PatternSlots = buildList {
+    repeat(PatternRings) { ring ->
+        val radiusScale = 0.3f + ring * 0.14f
+        repeat(PatternPerRing) { index ->
+            val angle = (index + ring * 0.5) * 2 * Math.PI / PatternPerRing
+            add(PatternSlot(radiusScale, cos(angle).toFloat(), sin(angle).toFloat()))
+        }
+    }
+}.toTypedArray()
+
+private val SymbolThumbCache = LruCache<String, ImageBitmap>(SymbolCacheSize)
 
 @Composable
 fun UniqueGiftArt(gift: TdApi.UpgradedGift, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp), modelScale: Float = 0.62f, square: Boolean = true, still: Boolean = false, maxPx: Int = Int.MAX_VALUE) {
-    val graph = LocalGraph.current
-    val store = graph.store.snapshot.collectAsState()
-    val files by remember { androidx.compose.runtime.derivedStateOf { store.value.files } }
     val colors = gift.backdrop?.colors
+    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val fallbackTint = MaterialTheme.colorScheme.onSurfaceVariant
+    val centerColor = remember(colors?.centerColor) { colors?.let { giftColor(it.centerColor) } }
+    val edgeColor = remember(colors?.edgeColor) { colors?.let { giftColor(it.edgeColor) } }
+    val symbolColor = remember(colors?.symbolColor, fallbackTint) { colors?.let { giftColor(it.symbolColor) } ?: fallbackTint }
+    val thumb = gift.symbol?.sticker?.thumbnail?.file
+    val path = rememberFilePath(thumb)
+    if (thumb != null && path == null) {
+        val graph = LocalGraph.current
+        LaunchedEffect(thumb.id) { graph.store.requestFileAsync(thumb.id) }
+    }
+    val cached = remember(path) { path?.let { SymbolThumbCache.get(it) } }
+    val image by produceState(cached, path, still) {
+        if (value != null || path == null || still) return@produceState
+        value = SymbolThumbCache.get(path) ?: withContext(Dispatchers.IO) {
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()?.also {
+                SymbolThumbCache.put(path, it)
+            }
+        }
+    }
     BoxWithConstraints(
         modifier
             .then(if (square) Modifier.aspectRatio(1f) else Modifier)
             .clip(shape)
-            .background(if (colors != null) Brush.radialGradient(listOf(giftColor(colors.centerColor), giftColor(colors.edgeColor))) else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest)),
+            .drawWithCache {
+                val brush = if (centerColor != null && edgeColor != null) {
+                    Brush.radialGradient(listOf(centerColor, edgeColor))
+                } else {
+                    SolidColor(fallbackBg)
+                }
+                val filter = ColorFilter.tint(symbolColor, BlendMode.SrcIn)
+                val box = minOf(size.width, size.height)
+                val mark = (box * SymbolScale).toInt().coerceAtLeast(1)
+                val markSize = IntSize(mark, mark)
+                val halfW = size.width / 2f
+                val halfH = size.height / 2f
+                val halfMark = mark / 2f
+                val offsets = Array(PatternSlots.size) { i ->
+                    val slot = PatternSlots[i]
+                    val radius = box * slot.radiusScale
+                    IntOffset(
+                        (halfW + radius * slot.cos - halfMark).toInt(),
+                        (halfH + radius * slot.sin - halfMark).toInt(),
+                    )
+                }
+                onDrawBehind {
+                    drawRect(brush)
+                    val picture = image ?: return@onDrawBehind
+                    for (offset in offsets) {
+                        drawImage(picture, dstOffset = offset, dstSize = markSize, alpha = PatternAlpha, colorFilter = filter)
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         val side = minOf(maxWidth, maxHeight)
-        val thumb = gift.symbol?.sticker?.thumbnail?.file
-        if (thumb != null) {
-            val path = files[thumb.id]
-            if (path == null) LaunchedEffect(thumb.id) { graph.store.requestFileAsync(thumb.id) }
-            val image by produceState<ImageBitmap?>(null, path, still) {
-                value = if (still) null else path?.let { withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } }
-            }
-            val tint = colors?.let { giftColor(it.symbolColor) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val filter = remember(tint) { ColorFilter.tint(tint, BlendMode.SrcIn) }
-            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                val picture = image ?: return@Canvas
-                val box = minOf(size.width, size.height)
-                val mark = (box * SymbolScale).toInt().coerceAtLeast(1)
-                repeat(PatternRings) { ring ->
-                    val radius = box * (0.3f + ring * 0.14f)
-                    repeat(PatternPerRing) { index ->
-                        val angle = (index + ring * 0.5) * 2 * Math.PI / PatternPerRing
-                        val x = size.width / 2 + radius * cos(angle).toFloat() - mark / 2f
-                        val y = size.height / 2 + radius * sin(angle).toFloat() - mark / 2f
-                        drawImage(picture, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize(mark, mark), alpha = PatternAlpha, colorFilter = filter)
-                    }
-                }
-            }
-        }
         gift.model?.sticker?.let { sticker ->
-            StickerView(sticker, files, { graph.store.requestFileAsync(it) }, Modifier.size(side * modelScale), still = still, maxPx = maxPx)
+            StickerView(sticker, Modifier.size(side * modelScale), still = still, maxPx = maxPx)
         }
     }
 }
 
 @Composable
 internal fun GiftMessageCard(content: TdApi.MessageContent, date: Int, outgoing: Boolean, color: Color) {
-    val graph = LocalGraph.current
-    val snapshot by graph.store.snapshot.collectAsState()
     val sender = when (content) {
         is TdApi.MessageGift -> content.senderId
         is TdApi.MessageUpgradedGift -> content.senderId
@@ -191,7 +231,7 @@ internal fun GiftMessageCard(content: TdApi.MessageContent, date: Int, outgoing:
     ) {
         when (content) {
             is TdApi.MessageUpgradedGift -> UniqueGiftArt(content.gift, Modifier.size(150.dp))
-            is TdApi.MessageGift -> StickerView(content.gift.sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(140.dp))
+            is TdApi.MessageGift -> StickerView(content.gift.sticker, Modifier.size(140.dp))
             else -> Icon(Icons.Rounded.CardGiftcard, null, Modifier.size(64.dp))
         }
         if (senderName != null) {
@@ -214,15 +254,22 @@ internal fun GiftMessageCard(content: TdApi.MessageContent, date: Int, outgoing:
 }
 
 @Composable
+fun rememberUserInfo(userId: Long): UserInfo? {
+    if (userId == 0L) return null
+    val graph = LocalGraph.current
+    val flow = graph.store.snapshot
+    val user by remember(userId) {
+        flow.map { it.users[userId] }.distinctUntilChanged()
+    }.collectAsState(flow.value.users[userId])
+    if (user == null) LaunchedEffect(userId) { runCatching { graph.td.send(TdApi.GetUser(userId)) } }
+    return user
+}
+
+@Composable
 private fun senderTitle(sender: TdApi.MessageSender?): String? {
     val graph = LocalGraph.current
-    val snapshot by graph.store.snapshot.collectAsState()
     return when (sender) {
-        is TdApi.MessageSenderUser -> {
-            val user = snapshot.users[sender.userId]
-            if (user == null) LaunchedEffect(sender.userId) { runCatching { graph.td.send(TdApi.GetUser(sender.userId)) } }
-            user?.name
-        }
+        is TdApi.MessageSenderUser -> rememberUserInfo(sender.userId)?.name
         is TdApi.MessageSenderChat -> graph.store.chat(sender.chatId)?.title
         else -> null
     }
@@ -231,16 +278,18 @@ private fun senderTitle(sender: TdApi.MessageSender?): String? {
 @Composable
 private fun SenderAvatar(sender: TdApi.MessageSender?, size: androidx.compose.ui.unit.Dp) {
     val graph = LocalGraph.current
-    val snapshot by graph.store.snapshot.collectAsState()
     when (sender) {
         is TdApi.MessageSenderUser -> {
-            val user = snapshot.users[sender.userId]
-            Avatar(user?.name.orEmpty(), sender.userId, user?.localPhoto ?: user?.photoFileId?.let { snapshot.files[it] }, user?.minithumb, size, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
+            val user = rememberUserInfo(sender.userId)
+            val photoId = user?.photoFileId ?: 0
+            val photo = user?.localPhoto ?: rememberFilePath(photoId)
+            Avatar(user?.name.orEmpty(), sender.userId, photo, user?.minithumb, size, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
         }
         is TdApi.MessageSenderChat -> {
             val chat = graph.store.chat(sender.chatId)
-            val photo = chat?.photo?.small?.id ?: 0
-            Avatar(chat?.title.orEmpty(), sender.chatId, snapshot.files[photo], chat?.photo?.minithumbnail?.data, size, onNeedFile = { if (photo != 0) graph.store.requestFileAsync(photo) })
+            val photoId = chat?.photo?.small?.id ?: 0
+            val photo = rememberFilePath(photoId)
+            Avatar(chat?.title.orEmpty(), sender.chatId, photo, chat?.photo?.minithumbnail?.data, size, onNeedFile = { if (photoId != 0) graph.store.requestFileAsync(photoId) })
         }
         else -> Unit
     }
@@ -270,16 +319,16 @@ private fun GiftTable(rows: List<GiftRow>) {
 }
 
 @Composable
-private fun ValueText(text: String, pill: String? = null, onPill: (() -> Unit)? = null) {
+private fun ValueText(text: String, pill: String? = null, pillEnabled: Boolean = true, onPill: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        StarText(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (pill != null) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (pillEnabled) 1f else 0.55f),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = if (onPill != null) Modifier.clip(CircleShape).clickable(onClick = onPill) else Modifier,
-            ) { Text(pill, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) }
+                modifier = if (onPill != null) Modifier.clip(CircleShape).clickable(enabled = pillEnabled, onClick = onPill) else Modifier,
+            ) { StarText(pill, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) }
         }
     }
 }
@@ -396,8 +445,7 @@ fun GiftSheetHost() {
                     is GiftTarget.Message -> (target.content as? TdApi.MessageGift)?.gift
                     else -> null
                 }
-                val snapshot by graph.store.snapshot.collectAsState()
-                regular?.sticker?.let { StickerView(it, snapshot.files, { id -> graph.store.requestFileAsync(id) }, Modifier.size(170.dp)) }
+                regular?.sticker?.let { StickerView(it, Modifier.size(170.dp)) }
                 Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val own = when (target) {
                     is GiftTarget.Received -> target.own
@@ -436,19 +484,45 @@ fun GiftSheetHost() {
                     is GiftTarget.Message -> (target.content as? TdApi.MessageGift)?.sellStarCount ?: 0L
                     else -> 0L
                 }
+                val recGift = (target as? GiftTarget.Received)?.gift
+                val msgGift = (target as? GiftTarget.Message)?.content as? TdApi.MessageGift
+                val canSell = own &&
+                    !receivedId.isNullOrBlank() &&
+                    recGift?.wasRefunded != true &&
+                    msgGift?.let { !it.wasConverted && !it.wasUpgraded && !it.wasRefunded } != false &&
+                    graph.store.canSellGift(sellStars, date)
                 var saved by remember(receivedId) { mutableStateOf(initialSaved) }
+                var selling by remember(receivedId) { mutableStateOf(false) }
                 val rows = buildList {
                     if (sender != null) add(GiftRow(stringResource(R.string.gift_from)) { PersonValue(sender) })
                     if (receiver != null && !own) add(GiftRow(stringResource(R.string.gift_to)) { PersonValue(receiver) })
                     if (date > 0) add(GiftRow(stringResource(R.string.gift_date)) { ValueText(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(date * 1000L))) })
-                    regular?.let { g -> add(GiftRow(stringResource(R.string.gift_value)) { ValueText("⭐ ${g.starCount}", if (own && sellStars > 0 && !receivedId.isNullOrBlank()) stringResource(R.string.gift_convert_short, sellStars) else null) {
-                        scope.launch {
-                            runCatching { graph.td.send(TdApi.SellGift("", receivedId!!)) }.onSuccess {
-                                GiftSheets.changed++
-                                dismiss()
-                            }
-                        }
-                    } }) }
+                    regular?.let { g ->
+                        add(
+                            GiftRow(stringResource(R.string.gift_value)) {
+                                ValueText(
+                                    "⭐ ${g.starCount}",
+                                    if (canSell) stringResource(R.string.gift_convert_short, sellStars) else null,
+                                    pillEnabled = !selling,
+                                ) {
+                                    if (selling || receivedId.isNullOrBlank()) return@ValueText
+                                    selling = true
+                                    scope.launch {
+                                        runCatching { graph.td.send(TdApi.SellGift("", receivedId)) }
+                                            .onSuccess {
+                                                GiftSheets.changed++
+                                                dismiss()
+                                            }
+                                            .onFailure { err ->
+                                                selling = false
+                                                val msg = err.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.pay_unavailable)
+                                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                    }
+                                }
+                            },
+                        )
+                    }
                     if (text.isNotBlank()) add(GiftRow(null) { Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) })
                     regular?.let { g -> add(GiftRow("ID") { ValueText(g.id.toString(), stringResource(R.string.action_copy)) { copy(g.id.toString()) } }) }
                 }

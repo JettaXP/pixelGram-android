@@ -44,28 +44,42 @@ data class RichDraft(val value: TextFieldValue = TextFieldValue(), val entities:
                 start < prefix -> start
                 start >= removedEnd -> start + delta
                 else -> prefix
-            }
+            }.coerceIn(0, new.length)
             val newEnd = when {
                 end <= prefix -> end
                 end >= removedEnd -> end + delta
                 else -> prefix
-            }
+            }.coerceIn(newStart, new.length)
             if (newEnd <= newStart) null else TdApi.TextEntity(newStart, newEnd - newStart, e.type)
         }
         return RichDraft(next, moved)
     }
 
     fun has(format: Format, range: TextRange = value.selection): Boolean {
-        if (range.collapsed) return false
-        return entities.any { it.matches(format) && it.offset <= range.min && it.offset + it.length >= range.max }
+        val start = range.min.coerceIn(0, text.length)
+        val end = range.max.coerceIn(start, text.length)
+        if (start == end) return false
+        return entities.any { it.matches(format) && it.offset <= start && it.offset + it.length >= end }
     }
 
-    fun toggle(format: Format, url: String? = null): RichDraft {
-        val range = value.selection
+    fun hasFormatting(markdown: Boolean, range: TextRange = value.selection): Boolean {
+        val start = if (range.collapsed) 0 else range.min.coerceIn(0, text.length)
+        val end = if (range.collapsed) text.length else range.max.coerceIn(start, text.length)
+        if (start == end) return false
+        if (entities.any { it.type !is TdApi.TextEntityTypeCustomEmoji && it.length > 0 && it.offset + it.length > start && it.offset < end }) {
+            return true
+        }
+        if (!markdown) return false
+        val slice = text.substring(start, end)
+        return MarkdownPatterns.any { it.containsMatchIn(slice) }
+    }
+
+    fun toggle(format: Format, url: String? = null, range: TextRange = value.selection): RichDraft {
         if (range.collapsed) return this
-        val start = range.min
-        val end = range.max
-        val active = has(format)
+        val start = range.min.coerceIn(0, value.text.length)
+        val end = range.max.coerceIn(start, value.text.length)
+        if (start == end) return this
+        val active = has(format, TextRange(start, end))
         val rest = mutableListOf<TdApi.TextEntity>()
         for (e in entities) {
             if (!e.matches(format)) {
@@ -85,11 +99,32 @@ data class RichDraft(val value: TextFieldValue = TextFieldValue(), val entities:
         return copy(entities = rest.sortedBy { it.offset })
     }
 
-    fun clearFormatting(): RichDraft {
-        val range = value.selection
-        if (range.collapsed) return this
-        val draft = Format.entries.fold(this) { acc, f -> if (acc.has(f)) acc.toggle(f) else acc }
-        return draft.copy(entities = draft.entities.filter { e -> e.type is TdApi.TextEntityTypeCustomEmoji || e.offset + e.length <= range.min || e.offset >= range.max })
+    fun clearFormatting(markdown: Boolean = false, range: TextRange = value.selection): RichDraft {
+        val start = if (range.collapsed) 0 else range.min.coerceIn(0, value.text.length)
+        val end = if (range.collapsed) value.text.length else range.max.coerceIn(start, value.text.length)
+        if (start == end) return this
+        val clearedEntities = entities.flatMap { e ->
+            if (e.type is TdApi.TextEntityTypeCustomEmoji || e.length <= 0 || e.offset + e.length <= start || e.offset >= end) {
+                listOf(e)
+            } else {
+                buildList {
+                    if (e.offset < start) add(TdApi.TextEntity(e.offset, start - e.offset, e.type))
+                    if (e.offset + e.length > end) add(TdApi.TextEntity(end, e.offset + e.length - end, e.type))
+                }
+            }
+        }
+        val base = copy(entities = clearedEntities)
+        if (!markdown) return base
+        val slice = value.text.substring(start, end)
+        val stripped = stripMarkdown(slice)
+        if (stripped == slice) return base
+        val newText = value.text.replaceRange(start, end, stripped)
+        val newSelection = if (range.collapsed) {
+            TextRange(value.selection.start.coerceIn(0, newText.length))
+        } else {
+            TextRange(start, start + stripped.length)
+        }
+        return base.edit(TextFieldValue(newText, newSelection))
     }
 
     fun insert(piece: String, entity: TdApi.TextEntityType? = null): RichDraft {
@@ -113,6 +148,28 @@ data class RichDraft(val value: TextFieldValue = TextFieldValue(), val entities:
 
     companion object {
         fun of(text: String, entities: List<TdApi.TextEntity>): RichDraft = RichDraft(TextFieldValue(text, TextRange(text.length)), entities)
+    }
+}
+
+private val MarkdownPatterns = listOf(
+    Regex("```([\\s\\S]+?)```"),
+    Regex("`([^`\\n]+)`"),
+    Regex("\\*\\*([^*\\n]+)\\*\\*"),
+    Regex("__([^_\\n]+)__"),
+    Regex("~~([^~\\n]+)~~"),
+    Regex("\\|\\|([^|\\n]+)\\|\\|"),
+    Regex("\\[([^\\]\\n]+)]\\([^)\\s]+\\)"),
+)
+
+private fun stripMarkdown(input: String): String {
+    var current = input
+    while (true) {
+        var next = current
+        for (pattern in MarkdownPatterns) {
+            next = pattern.replace(next) { it.groupValues[1] }
+        }
+        if (next == current) return current
+        current = next
     }
 }
 
