@@ -91,6 +91,18 @@ jobs:
           fi
           if [ -z "$KEYSTORE" ]; then echo "::warning::KEYSTORE secret is missing: APKs are signed with a throwaway key and cannot update each other"; fi
 
+      - name: Configure Firebase messaging
+        if: github.event_name != 'pull_request'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            jq -e 'any(.client[]; .client_info.android_client_info.package_name == "com.pixelgram.android")' app/google-services.json > /dev/null
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON is missing. Building without Firebase messaging."
+          fi
+
       - name: Assemble
         run: ./gradlew --no-daemon -PtargetAbi="${TDLIB_ABIS// /,}" :app:assembleRelease
 

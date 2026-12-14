@@ -1,0 +1,9 @@
+<resources>
+    <string name="chat_rates">Exchange rates in chats</string>
+    <string name="rate_highlight">Highlight foreign amounts</string>
+    <string name="rate_highlight_sub">Tap a price or crypto amount to see its local value.</string>
+    <string name="inline_rates">Currency suggestions</string>
+    <string name="inline_rates_sub">Type 8 UAH= and press Space to insert the conversion.</string>
+    <string name="rate_unavailable">Rate unavailable</string>
+    <string name="rate_loading">Loading rate…</string>
+</resources>

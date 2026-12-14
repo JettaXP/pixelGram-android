@@ -80,8 +80,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.toAndroidRect
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -113,9 +114,7 @@ class VideoActions(
     val onShowInChat: (UiMessage) -> Unit,
 )
 
-object VideoViewer {
-    var message by mutableStateOf<UiMessage?>(null)
-}
+internal val LocalOpenVideo = androidx.compose.runtime.compositionLocalOf<(UiMessage) -> Unit> { {} }
 
 @UnstableApi
 private class TdStreamSource(private val td: TdClient, private val fileId: Int) : BaseDataSource(true) {
@@ -184,9 +183,10 @@ private class TdStreamSource(private val td: TdClient, private val fileId: Int) 
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun streamingPlayer(context: Context, graph: AppGraph, fileId: Int): ExoPlayer {
+internal fun streamingPlayer(context: Context, graph: AppGraph, fileId: Int): ExoPlayer {
     val factory = DataSource.Factory { TdStreamSource(graph.td, fileId) }
     return ExoPlayer.Builder(context).build().apply {
+        setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
         setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri("tdfile://$fileId")))
         prepare()
         playWhenReady = true
@@ -195,32 +195,31 @@ private fun streamingPlayer(context: Context, graph: AppGraph, fileId: Int): Exo
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
-    val message = VideoViewer.message ?: return
-    val video = (message.content as? TdApi.MessageVideo)?.video ?: return
+internal fun VideoActivity.VideoViewerHost(player: ExoPlayer, video: VideoRequest) {
     val graph = LocalGraph.current
     val context = LocalContext.current
-    val close = { VideoViewer.message = null }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val player = remember(video.video.id) { streamingPlayer(context, graph, video.video.id) }
-        DisposableEffect(player) { onDispose { player.release() } }
-        var playing by remember { mutableStateOf(true) }
-        var buffering by remember { mutableStateOf(true) }
+    val close = { finish() }
+    androidx.activity.compose.BackHandler { close() }
+    androidx.compose.runtime.key(player) {
+        var playing by remember { mutableStateOf(player.playWhenReady) }
+        var buffering by remember { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
         var position by remember { mutableLongStateOf(0L) }
         var length by remember { mutableLongStateOf(video.duration * 1000L) }
         var speed by remember { mutableFloatStateOf(1f) }
         var loop by remember { mutableStateOf(false) }
         var chrome by remember { mutableStateOf(true) }
-            var menu by remember { mutableStateOf(false) }
+        var menu by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
+        LaunchedEffect(compact) {
+            menu = false
+            settings = false
+            chrome = !compact
+        }
         DisposableEffect(player) {
             val listener = object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    playing = isPlaying || player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
-                }
-                override fun onPlaybackStateChanged(state: Int) {
-                    buffering = state == Player.STATE_BUFFERING
-                    if (state == Player.STATE_ENDED) playing = false
+                override fun onEvents(player: Player, events: Player.Events) {
+                    buffering = player.playbackState == Player.STATE_BUFFERING
+                    playing = player.playWhenReady && (buffering || player.isPlaying)
                     if (player.duration > 0) length = player.duration
                 }
             }
@@ -239,13 +238,12 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                 if (!menu && !settings) chrome = false
             }
         }
-        val dc by produceState(0, video.video.id) {
-            value = com.pixelgram.android.feature.profile.DataCenters.fromRemoteId(video.video.remote?.id)
-        }
+        val dc = video.dc
         val toggle = {
-            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-            player.playWhenReady = !player.playWhenReady
-            playing = player.playWhenReady
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0)
+                player.play()
+            } else if (playing) player.pause() else player.play()
         }
         val dismissScope = rememberCoroutineScope()
         var dragY by remember { mutableFloatStateOf(0f) }
@@ -290,10 +288,11 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            val ratio = if (video.width > 0 && video.height > 0) video.width.toFloat() / video.height else 16f / 9f
-            PlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(ratio), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
+            PlayerSurface(player, Modifier.aspectRatio(videoRatio).onGloballyPositioned {
+                if (!compact) updateVideoBounds(it.boundsInWindow().toAndroidRect())
+            }, surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
             if (buffering) LoadingIndicator(color = Color.White)
-            AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            if (!compact) AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -305,8 +304,8 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                     ) {
                         IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(title(message), color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(viewerDate(context, message.date) + if (dc > 0) ", DC$dc" else "", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(video.title, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(viewerDate(context, video.date) + if (dc > 0) ", DC$dc" else "", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
@@ -356,24 +355,26 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
                                         com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Download, stringResource(R.string.viewer_save), segment(0)) {
                                             menu = false
-                                            withVideo(graph, video.video.id, context, waiting) { path -> android.widget.Toast.makeText(context, if (saveVideo(context, File(path))) saved else waiting, android.widget.Toast.LENGTH_SHORT).show() }
+                                            withVideo(graph, video.fileId, context, waiting) { path -> android.widget.Toast.makeText(context, if (saveVideo(context, File(path))) saved else waiting, android.widget.Toast.LENGTH_SHORT).show() }
                                         }
                                         com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.viewer_open_in), segment(1)) {
                                             menu = false
-                                            withVideo(graph, video.video.id, context, waiting) { path -> openWith(context, path, Intent.ACTION_VIEW) }
+                                            player.pause()
+                                            withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_VIEW) }
                                         }
                                         com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Share, stringResource(R.string.action_share), segment(2)) {
                                             menu = false
-                                            withVideo(graph, video.video.id, context, waiting) { path -> openWith(context, path, Intent.ACTION_SEND) }
+                                            player.pause()
+                                            withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_SEND) }
                                         }
                                     }
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat), segment(0)) { menu = false; close(); actions.onShowInChat(message) }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), segment(1)) { menu = false; close(); actions.onReply(message) }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward), segment(2)) { menu = false; close(); actions.onForward(message) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat), segment(0)) { complete(VideoAction.Show) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), segment(1)) { complete(VideoAction.Reply) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward), segment(2)) { complete(VideoAction.Forward) }
                                     }
                                     com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.action_delete), segment(0), error = true) { menu = false; close(); actions.onDelete(message) }
+                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.action_delete), segment(0), error = true) { complete(VideoAction.Delete) }
                                     }
                                 }
                             }
@@ -393,7 +394,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             .windowInsetsPadding(WindowInsets.navigationBars)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        if (message.text.isNotBlank()) Text(message.text, color = Color.White, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+                        if (video.caption.isNotBlank()) Text(video.caption, color = Color.White, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             com.pixelgram.android.feature.player.WavySeekBar(
                                 fraction = if (length > 0) (position.toFloat() / length).coerceIn(0f, 1f) else 0f,

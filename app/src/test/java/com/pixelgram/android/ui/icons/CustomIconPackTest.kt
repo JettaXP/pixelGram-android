@@ -37,11 +37,11 @@ class CustomIconPackTest {
 
     @Test fun mapsVariantsOffsetsAndMirroringAndSkipsEmptyIcons() {
         val icons = CustomIconPack.read(temp.iconPack("Example"))
-        val regular = requireNotNull(icons.icon(Icons.Outlined.People))
+        val regular = (icons.icon(Icons.Outlined.People) as PackIcon.Vector).image
         assertEquals(286f, regular.viewportWidth)
         assertEquals(15f, (regular.root[0] as VectorGroup).translationX)
-        assertEquals(256f, icons.icon(Icons.Rounded.People)?.viewportWidth)
-        assertTrue(requireNotNull(icons.icon(Icons.AutoMirrored.Rounded.ArrowBack)).autoMirror)
+        assertEquals(256f, (icons.icon(Icons.Rounded.People) as PackIcon.Vector).image.viewportWidth)
+        assertTrue((icons.icon(Icons.AutoMirrored.Rounded.ArrowBack) as PackIcon.Vector).image.autoMirror)
         assertNull(icons.icon(Icons.Rounded.Search))
         assertEquals(2, icons.preview.size)
     }

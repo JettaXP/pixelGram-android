@@ -63,6 +63,8 @@ internal fun IconPackInstaller(uri: Uri, onClose: () -> Unit) {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: com.pixelgram.android.ui.icons.IconPackTooLarge) {
+            R.string.pixel_icons_too_large
         } catch (_: Exception) {
             R.string.pixel_import_icons_failed
         }
@@ -91,7 +93,7 @@ internal fun IconPackInstaller(uri: Uri, onClose: () -> Unit) {
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Crossfade(index, animationSpec = tween(350), label = "icon-pack-mix") { current ->
-                    androidx.compose.material3.Icon(mix[current], null, Modifier.padding(18.dp).size(52.dp))
+                    Icon(mix[current], null, Modifier.padding(18.dp).size(52.dp))
                 }
             }
             Text(pack.name, style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)

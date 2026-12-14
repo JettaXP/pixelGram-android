@@ -99,6 +99,24 @@ fun videoInfo(path: String): VideoInfo {
 }
 
 @OptIn(UnstableApi::class)
+private fun hasAudioSamples(path: String, aacOnly: Boolean): Boolean {
+    val extractor = android.media.MediaExtractor()
+    try {
+        extractor.setDataSource(path)
+        for (i in 0 until extractor.trackCount) {
+            val mime = extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME) ?: continue
+            if (!mime.startsWith("audio/") || aacOnly && mime != MimeTypes.AUDIO_AAC) continue
+            extractor.selectTrack(i)
+            if (extractor.sampleTime >= 0) return true
+            extractor.unselectTrack(i)
+        }
+        return false
+    } finally {
+        extractor.release()
+    }
+}
+
+@OptIn(UnstableApi::class)
 suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String {
     if (edit.untouched) return path
     val target = File(context.cacheDir, "video-${System.currentTimeMillis()}.mp4")
@@ -120,7 +138,7 @@ suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String
             val b = 1f - (top + side) / info.height * 2f
             effects += androidx.media3.effect.Crop(l, r, b, t)
         }
-        val side = VideoEdit.Heights[edit.quality].takeIf { it > 0 }?.coerceAtMost(640) ?: 480
+        val side = 480
         effects += Presentation.createForWidthAndHeight(side, side, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
     } else {
         val height = VideoEdit.Heights[edit.quality]
@@ -131,6 +149,7 @@ suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String
         suspendCancellableCoroutine { continuation ->
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .apply { if (edit.round && !edit.muted) setAudioMimeType(MimeTypes.AUDIO_AAC) }
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         if (continuation.isActive) continuation.resume(true)
@@ -143,6 +162,15 @@ suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String
                 .build()
             transformer.start(edited, target.absolutePath)
             continuation.invokeOnCancellation { transformer.cancel() }
+        }
+    }
+    if (edit.round) {
+        val valid = withContext(Dispatchers.IO) {
+            ok && target.length() > 0 && (edit.muted || hasAudioSamples(target.absolutePath, true) || !hasAudioSamples(path, false))
+        }
+        if (!valid) {
+            target.delete()
+            error("Video message export failed")
         }
     }
     return if (ok && target.length() > 0) target.absolutePath else path
@@ -193,17 +221,23 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.video_edit_title), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Text("${outW}x$outH, ${clock(end - edit.startMs)}, ~${android.text.format.Formatter.formatShortFileSize(context, estimate)}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.animation.Crossfade(outW to outH, label = "resolution") { (w, h) ->
+                        Text("${w}×$h, ${clock(end - edit.startMs)}, ~${android.text.format.Formatter.formatShortFileSize(context, estimate)}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Spacer(Modifier.size(48.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth().clickable(interactionSource = null, indication = null) { playing = !playing }, contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth().aspectRatio(if (info.height > 0) info.width.toFloat() / info.height else 1f)) {
+                Box(Modifier.aspectRatio(if (info.height > 0 && info.width > 0) info.width.toFloat() / info.height else 1f)) {
                     androidx.media3.ui.compose.PlayerSurface(player, modifier = Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
-                    if (edit.round) RoundCropOverlay(edit) { x, y, size -> edit = edit.copy(cropX = x, cropY = y, cropSize = size) }
+                    androidx.compose.animation.AnimatedVisibility(edit.round, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                        RoundCropOverlay(edit) { x, y, size -> edit = edit.copy(cropX = x, cropY = y, cropSize = size) }
+                    }
                 }
-                if (!playing) Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(36.dp))
+                androidx.compose.animation.AnimatedVisibility(!playing, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f)) {
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(36.dp))
+                    }
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -220,17 +254,21 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                     },
                     valueRange = 0f..duration.toFloat(),
                 )
-                Row(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.video_smaller), color = Color.White, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.video_higher), color = Color.White)
+                androidx.compose.animation.AnimatedVisibility(!edit.round) {
+                    Column {
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.video_smaller), color = Color.White, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.video_higher), color = Color.White)
+                        }
+                        Slider(edit.quality.toFloat(), { edit = edit.copy(quality = it.toInt()) }, valueRange = 0f..3f, steps = 2)
+                    }
                 }
-                Slider(edit.quality.toFloat(), { edit = edit.copy(quality = it.toInt()) }, valueRange = 0f..3f, steps = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(
                         selected = edit.muted,
                         onClick = { edit = edit.copy(muted = !edit.muted) },
-                        label = { Text(stringResource(if (edit.muted) R.string.video_muted else R.string.video_sound)) },
-                        leadingIcon = { Icon(if (edit.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp)) },
+                        label = { androidx.compose.animation.AnimatedContent(edit.muted, label = "sound") { Text(stringResource(if (it) R.string.video_muted else R.string.video_sound)) } },
+                        leadingIcon = { androidx.compose.animation.Crossfade(edit.muted, label = "volume") { Icon(if (it) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp)) } },
                         modifier = Modifier.height48(),
                     )
                     if (allowRound) FilterChip(
@@ -241,7 +279,11 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                         modifier = Modifier.height48(),
                     )
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { playing = !playing }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White) }
+                    IconButton(onClick = { playing = !playing }) {
+                        androidx.compose.animation.Crossfade(playing, label = "playback") {
+                            Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (it) R.string.player_pause else R.string.player_play), tint = Color.White)
+                        }
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -280,14 +322,15 @@ private fun RoundCropOverlay(edit: VideoEdit, onChange: (Float, Float, Float) ->
                 val r = side0 / 2f
                 val handle = androidx.compose.ui.geometry.Offset(cx0 + r * 0.7071f, cy0 + r * 0.7071f)
                 val resizing = (down.position - handle).getDistance() < handleSlop
+                val initialDistance = (down.position - androidx.compose.ui.geometry.Offset(cx0, cy0)).getDistance()
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.changes.none { it.pressed }) break
                     val (cx, cy, side) = geometry(latest.value)
                     if (resizing) {
                         val p = event.changes.first().position
-                        val d = (p - androidx.compose.ui.geometry.Offset(cx, cy)).getDistance()
-                        emit(cx, cy, d / 0.7071f)
+                        val d = (p - androidx.compose.ui.geometry.Offset(cx0, cy0)).getDistance()
+                        emit(cx0, cy0, side0 + 2f * (d - initialDistance))
                     } else {
                         val pan = event.calculatePan()
                         val zoom = event.calculateZoom()

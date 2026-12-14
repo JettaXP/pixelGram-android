@@ -19,6 +19,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +57,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -170,10 +175,16 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
         }
         LaunchedEffect(appearance.navTabs) { if (tab !in appearance.navTabs) tab = MainTab.Chats }
         val density = androidx.compose.ui.platform.LocalDensity.current
-        var barHeight by remember { mutableStateOf(0.dp) }
-        val floating = appearance.navBarStyle == NavBarStyle.Expressive
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            CompositionLocalProvider(LocalBottomBarPadding provides if (floating) barHeight else 0.dp) {
+        MainNavigationLayout(
+            tabs = tabs,
+            selected = tab,
+            onSelect = { tab = it },
+            style = appearance.navBarStyle,
+            visible = appearance.showBottomBar,
+            inset = appearance.capsuleInset,
+            spacing = appearance.capsuleSpacing,
+            height = appearance.capsuleHeight,
+        ) {
                 val order = appearance.navTabs
                 val pager = androidx.compose.foundation.pager.rememberPagerState(order.indexOf(tab).coerceAtLeast(0)) { order.size }
                 var jumping by remember { mutableStateOf(false) }
@@ -230,7 +241,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     key = { order[it].name },
                     beyondViewportPageCount = 0,
                     userScrollEnabled = !(openDrawer != null && tab == MainTab.Chats && pager.settledPage == order.indexOf(MainTab.Chats)) && !drawerMoving,
-                    modifier = Modifier.fillMaxSize().padding(bottom = if (floating) 0.dp else barHeight),
+                    modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val current = order[page]
                     Box(
@@ -257,16 +268,6 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     }
                     }
                 }
-            }
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { with(density) { barHeight = it.height.toDp() } },
-            ) {
-                if (tabs.size > 1 && appearance.showBottomBar) {
-                    MainNavBar(appearance.navBarStyle, tabs, tab, { tab = it }, appearance.capsuleInset, appearance.capsuleSpacing, appearance.capsuleHeight)
-                }
-            }
         }
     }
     val scrimShown = drawer.isOpen || drawer.targetValue == DrawerValue.Open
@@ -300,12 +301,59 @@ internal data class MainTabItem(val tab: MainTab, val selectedIcon: ImageVector,
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: MainTab, onSelect: (MainTab) -> Unit, inset: Int = 12, spacing: Int = 4, height: Int = 64) {
-    val icon: @Composable (MainTabItem) -> Unit = { item ->
-        BadgedBox(badge = { if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) } }) {
-            Icon(if (item.tab == selected) item.selectedIcon else item.icon, contentDescription = null)
+internal fun MainNavigationLayout(
+    tabs: List<MainTabItem>,
+    selected: MainTab,
+    onSelect: (MainTab) -> Unit,
+    style: NavBarStyle,
+    visible: Boolean,
+    inset: Int,
+    spacing: Int,
+    height: Int,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        val show = visible && tabs.size > 1
+        val rail = show && maxWidth >= 600.dp
+        val floating = style == NavBarStyle.Expressive
+        val density = LocalDensity.current
+        var measured by remember { mutableStateOf(0.dp) }
+        val bottom = if (show && !rail) measured else 0.dp
+        Row(Modifier.fillMaxSize()) {
+            if (rail) NavigationRail {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    tabs.forEach { item ->
+                        NavigationRailItem(
+                            selected = item.tab == selected,
+                            onClick = { onSelect(item.tab) },
+                            icon = { MainTabIcon(item, selected) },
+                            label = { Text(item.label) },
+                        )
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                CompositionLocalProvider(LocalBottomBarPadding provides if (floating) bottom else 0.dp) {
+                    Box(Modifier.fillMaxSize().padding(bottom = if (floating) 0.dp else bottom)) { content() }
+                }
+                if (show && !rail) Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { measured = with(density) { it.height.toDp() } }) {
+                    MainNavBar(style, tabs, selected, onSelect, inset, spacing, height)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun MainTabIcon(item: MainTabItem, selected: MainTab) {
+    BadgedBox(badge = { if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) } }) {
+        Icon(if (item.tab == selected) item.selectedIcon else item.icon, contentDescription = null)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: MainTab, onSelect: (MainTab) -> Unit, inset: Int = 12, spacing: Int = 4, height: Int = 64) {
     when (style) {
         NavBarStyle.Expressive -> CapsuleBar(
             items = tabs.map { CapsuleItem(it.tab, it.selectedIcon, it.icon, it.label, it.badge) },
@@ -320,7 +368,7 @@ internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: M
                 NavigationBarItem(
                     selected = item.tab == selected,
                     onClick = { onSelect(item.tab) },
-                    icon = { icon(item) },
+                    icon = { MainTabIcon(item, selected) },
                     label = { Text(item.label) },
                 )
             }

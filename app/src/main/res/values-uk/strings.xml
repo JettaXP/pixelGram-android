@@ -271,7 +271,12 @@
     <string name="chat_delete">Видалити чат</string>
     <string name="chat_leave">Вийти</string>
     <string name="chat_delete_title">Видалити цей чат?</string>
-    <string name="chat_leave_title">Вийти з цього чату?</string>
+    <string name="channel_leave_title">Вийти з цього каналу?</string>
+    <string name="group_leave_title">Вийти з цієї групи?</string>
+    <string name="chat_leave_selected_title">Вийти з вибраних чатів?</string>
+    <string name="chat_delete_selected_title">Видалити вибрані чати?</string>
+    <string name="chat_remove_mixed_title">Вийти з груп і каналів та видалити решту чатів?</string>
+    <string name="chat_remove_mixed">Вийти й видалити</string>
     <string name="forward_to">Переслати до</string>
     <string name="chat_typing">пише…</string>
     <string name="chat_typing_named">%1$s пише…</string>
@@ -339,7 +344,9 @@
     <string name="pixel_icon_pack">Пакет іконок</string>
     <string name="pixel_custom_packs">Власні пакети іконок</string>
     <string name="pixel_import_icons">Вибрати файл .icons</string>
-    <string name="pixel_import_icons_failed">Не вдалося завантажити пакет. Виберіть сумісний файл .icons розміром до 16 МБ.</string>
+    <string name="pixel_import_icons_failed">Не вдалося прочитати пакет. Виберіть сумісний файл .icons.</string>
+    <string name="pixel_icons_too_large">Пакет іконок перевищує 16 МБ.</string>
+    <string name="round_export_failed">Не вдалося підготувати відеоповідомлення. Перевірте відео та звукову доріжку.</string>
     <string name="pixel_icons_installed">Пакет іконок встановлено</string>
     <string name="pixel_icons_duplicate">Цей пакет іконок уже встановлено</string>
     <string name="pixel_icons_incomplete">У пакеті бракує деяких іконок. Замість них використовуватимуться іконки Material.</string>
@@ -536,6 +543,7 @@
     <string name="content_story">Історія</string>
     <string name="content_story_open">Торкніться, щоб переглянути</string>
     <string name="content_call_cancelled">Скасований дзвінок</string>
+    <string name="content_call_declined">Відхилений дзвінок</string>
     <string name="content_call_missed">Пропущений дзвінок</string>
     <string name="content_call_out">Вихідний дзвінок</string>
     <string name="content_call_in">Вхідний дзвінок</string>

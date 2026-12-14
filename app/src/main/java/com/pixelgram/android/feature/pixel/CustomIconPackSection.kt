@@ -90,7 +90,7 @@ internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconP
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (pack.author.isNotBlank()) Text(pack.author, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                pack.preview.forEach { Icon(it, null, Modifier.size(20.dp)) }
+                                pack.preview.forEach { com.pixelgram.android.ui.components.Icon(it, null, Modifier.size(20.dp)) }
                             }
                         }
                     },

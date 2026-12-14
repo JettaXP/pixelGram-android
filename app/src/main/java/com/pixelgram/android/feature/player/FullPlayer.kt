@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -84,7 +86,6 @@ import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -94,7 +95,6 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -419,8 +419,7 @@ private fun BottomRow(state: PlayerState, onSpeed: (Float) -> Unit) {
         containerColor = colors.secondaryContainer.copy(alpha = GroupIdleAlpha),
         contentColor = colors.onSecondaryContainer,
     )
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+    FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 Speeds.forEachIndexed { position, speed ->
                     ToggleButton(
@@ -432,14 +431,13 @@ private fun BottomRow(state: PlayerState, onSpeed: (Float) -> Unit) {
                             else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
                         colors = groupColors,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.height(40.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Text(if (speed == 1.5f) "1.5x" else "${speed.toInt()}x", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 listOf(PlayerView.Lyrics to Icons.Rounded.FormatQuote, PlayerView.Queue to Icons.AutoMirrored.Rounded.QueueMusic).forEachIndexed { position, (view, icon) ->
                     ToggleButton(
@@ -447,14 +445,13 @@ private fun BottomRow(state: PlayerState, onSpeed: (Float) -> Unit) {
                         onCheckedChange = { FullPlayer.view = if (FullPlayer.view == view) PlayerView.Cover else view },
                         shapes = if (position == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
                         colors = groupColors,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        modifier = Modifier.height(40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(icon, stringResource(if (view == PlayerView.Lyrics) R.string.player_lyrics else R.string.player_queue), Modifier.size(20.dp))
                     }
                 }
             }
-        }
     }
 }
 

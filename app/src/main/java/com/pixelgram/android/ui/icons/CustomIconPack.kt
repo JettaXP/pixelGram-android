@@ -1,6 +1,11 @@
 package com.pixelgram.android.ui.icons
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Xml
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.caverock.androidsvg.SVG
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -18,42 +23,61 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 
+internal sealed interface PackIcon {
+    class Vector(val image: ImageVector) : PackIcon
+    class Raster(val image: ImageBitmap, val accents: ImageBitmap?, val originalColors: Boolean) : PackIcon
+}
+
+internal class IconPackTooLarge : java.io.IOException()
+
 internal class CustomIconPack private constructor(
     val id: String,
     val name: String,
     val author: String,
-    private val glyphs: Map<String, SvgIcon>,
+    private val glyphs: Map<String, PackIcon>,
 ) {
-    private val vectors = ConcurrentHashMap<Pair<String, Boolean>, ImageVector>()
+    private val mirrored = ConcurrentHashMap<ImageVector, PackIcon.Vector>()
     val incomplete = directIconNames.any { it !in glyphs } || iconNames.keys.any { '.' !in it && it !in glyphs }
 
-    fun icon(fallback: ImageVector): ImageVector? {
+    fun icon(fallback: ImageVector): PackIcon? {
         val key = fallback.name
         val base = key.substringAfterLast('.')
         val glyph = glyphs[key.removePrefix("AutoMirrored.")] ?: glyphs[base] ?: return null
-        return vectors.getOrPut(key to fallback.autoMirror) { glyph.vector(key, fallback.autoMirror) }
+        if (!fallback.autoMirror || glyph !is PackIcon.Vector) return glyph
+        return mirrored.getOrPut(glyph.image) {
+            PackIcon.Vector(ImageVector.Builder(key, 24.dp, 24.dp, glyph.image.viewportWidth, glyph.image.viewportHeight, autoMirror = true).apply {
+                val group = glyph.image.root[0] as androidx.compose.ui.graphics.vector.VectorGroup
+                addGroup(translationX = group.translationX, translationY = group.translationY)
+                for (node in group) {
+                    val path = node as androidx.compose.ui.graphics.vector.VectorPath
+                    addPath(path.pathData, pathFillType = path.pathFillType, fill = path.fill, stroke = path.stroke,
+                        strokeLineWidth = path.strokeLineWidth, strokeLineCap = path.strokeLineCap, strokeLineJoin = path.strokeLineJoin)
+                }
+                clearGroup()
+            }.build())
+        }
     }
 
     val preview = (listOf("Chat", "Search", "Send", "Settings", "Favorite") + glyphs.keys)
-        .mapNotNull { glyphs[it] }.distinct().take(5).map { it.vector("preview", false) }
+        .mapNotNull { glyphs[it] }.distinct().take(5)
 
-    fun previewMix() = glyphs.values.distinct().shuffled().take(24).map { it.vector("mix", false) }
+    fun previewMix() = glyphs.values.distinct().shuffled().take(24)
 
     companion object {
         fun read(file: File): CustomIconPack = ZipFile(file).use { zip ->
             require(zip.size() in 2..4096)
             var remaining = 4 * 1024 * 1024
-            fun text(path: String, limit: Int): String {
+            fun bytes(path: String, limit: Int): ByteArray {
                 val entry = requireNotNull(zip.getEntry(path))
                 require(entry.size in 1L..minOf(remaining, limit).toLong())
                 val data = java.io.ByteArrayOutputStream(entry.size.toInt())
                 zip.getInputStream(entry).use { it.copyLimited(data, entry.size.toInt()) }
                 require(data.size().toLong() == entry.size)
                 remaining -= data.size()
-                return data.toString("UTF-8")
+                return data.toByteArray()
             }
 
-            val metadata = JSONObject(text("metadata.json", 512 * 1024))
+            val metadata = JSONObject(bytes("metadata.json", 512 * 1024).decodeToString().removePrefix("\uFEFF"))
             require(metadata.getInt("schemaVersion") == 1)
             val name = metadata.getString("packName").trim().take(100)
             require(name.isNotBlank())
@@ -61,20 +85,29 @@ internal class CustomIconPack private constructor(
             val identity = metadata.optString("packId").ifBlank { "$author/$name" }
             val id = UUID.nameUUIDFromBytes(identity.toByteArray()).toString()
             val icons = metadata.getJSONObject("icons")
-            val parsed = mutableMapOf<String, SvgIcon?>()
-            fun svg(key: String): SvgIcon? {
+            val parsed = mutableMapOf<String, PackIcon?>()
+            fun load(key: String): PackIcon? {
                 val path = icons.optString(key)
-                if (!path.endsWith(".svg", ignoreCase = true) || zip.getEntry(path)?.size !in 1L..65536L) return null
+                val extension = path.substringAfterLast('.').lowercase()
+                val limit = when (extension) {
+                    "svg" -> 64 * 1024
+                    "png", "webp", "jpg", "jpeg" -> 1024 * 1024
+                    else -> return null
+                }
+                if (zip.getEntry(path)?.size !in 1L..minOf(remaining, limit).toLong()) return null
                 if (path !in parsed) {
-                    val source = text(path, 64 * 1024)
-                    parsed[path] = try { parseSvg(source) } catch (_: Exception) { null }
+                    val data = bytes(path, limit)
+                    parsed[path] = try {
+                        if (extension == "svg") svgIcon(data.decodeToString().removePrefix("\uFEFF"), key)
+                        else rasterIcon(decodeRaster(data))
+                    } catch (_: Exception) { null }
                 }
                 return parsed[path]
             }
             val glyphs = buildMap {
-                for (key in directIconNames) svg(key)?.let { put(key, it) }
+                for (key in directIconNames) load(key)?.let { put(key, it) }
                 for ((key, aliases) in iconNames) {
-                    val glyph = svg(key) ?: aliases.firstNotNullOfOrNull(::svg) ?: continue
+                    val glyph = load(key) ?: aliases.firstNotNullOfOrNull(::load) ?: continue
                     put(key, glyph)
                 }
             }
@@ -91,9 +124,66 @@ internal fun InputStream.copyLimited(output: OutputStream, limit: Int) {
         val count = read(buffer)
         if (count == -1) break
         remaining -= count
-        require(remaining >= 0)
+        if (remaining < 0) throw IconPackTooLarge()
         output.write(buffer, 0, count)
     }
+}
+
+private const val RasterSide = 96
+
+private fun decodeRaster(data: ByteArray): Bitmap {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    require(bounds.outWidth in 2..4096 && bounds.outHeight in 2..4096)
+    val options = BitmapFactory.Options().apply { inSampleSize = 1 }
+    while (maxOf(bounds.outWidth, bounds.outHeight) > RasterSide * options.inSampleSize) options.inSampleSize *= 2
+    return requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size, options))
+}
+
+private fun rasterIcon(bitmap: Bitmap): PackIcon.Raster {
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    require(pixels.any { it ushr 24 > 0 })
+    val opaque = pixels.all { it ushr 24 == 255 }
+    var colored = 0
+    var neutral = 0
+    for (i in pixels.indices) {
+        val pixel = pixels[i]
+        if (pixel ushr 24 == 0) continue
+        val red = pixel shr 16 and 255
+        val green = pixel shr 8 and 255
+        val blue = pixel and 255
+        if (maxOf(red, green, blue) - minOf(red, green, blue) > 12) colored++ else {
+            pixels[i] = 0
+            neutral++
+        }
+    }
+    val original = opaque || neutral == 0
+    val accents = if (!original && colored > 0) Bitmap.createBitmap(pixels, bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).asImageBitmap() else null
+    return PackIcon.Raster(bitmap.asImageBitmap(), accents, original)
+}
+
+private val complexSvg = Regex("""\b(transform|style|opacity|fill-opacity|stroke-opacity)\s*=|<(g|rect|circle|ellipse|line|polygon|polyline|mask|clipPath)\b""")
+private val blockedSvg = Regex("""<!DOCTYPE|<!ENTITY|<\s*(?:\w+:)?(?:image|use|style|script|foreignObject|pattern|text)\b|\bhref\s*=|@import|data:""", RegexOption.IGNORE_CASE)
+
+private fun svgIcon(source: String, name: String): PackIcon {
+    require(!blockedSvg.containsMatchIn(source))
+    if (!complexSvg.containsMatchIn(source)) return PackIcon.Vector(parseSvg(source).vector(name, false))
+    val xml = Xml.newPullParser()
+    xml.setInput(source.reader())
+    var elements = 0
+    while (xml.next() != XmlPullParser.END_DOCUMENT) {
+        if (xml.eventType != XmlPullParser.START_TAG) continue
+        require(++elements <= 128 && xml.depth <= 12)
+        if (xml.name == "mask" || xml.name == "clipPath") require(xml.depth <= 3 && xml.getAttributeValue(null, "mask") == null)
+        if (xml.depth > 3) require(xml.getAttributeValue(null, "mask") == null && xml.getAttributeValue(null, "clip-path") == null)
+    }
+    val svg = SVG.getFromString(source)
+    svg.setDocumentWidth(RasterSide.toFloat())
+    svg.setDocumentHeight(RasterSide.toFloat())
+    val bitmap = Bitmap.createBitmap(RasterSide, RasterSide, Bitmap.Config.ARGB_8888)
+    svg.renderToCanvas(android.graphics.Canvas(bitmap))
+    return rasterIcon(bitmap)
 }
 
 private class SvgIcon(val x: Float, val y: Float, val size: Float, val paths: List<ImageVector.Builder.() -> Unit>) {

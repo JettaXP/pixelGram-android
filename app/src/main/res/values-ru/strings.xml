@@ -271,7 +271,12 @@
     <string name="chat_delete">Удалить чат</string>
     <string name="chat_leave">Покинуть</string>
     <string name="chat_delete_title">Удалить этот чат?</string>
-    <string name="chat_leave_title">Покинуть этот чат?</string>
+    <string name="channel_leave_title">Покинуть этот канал?</string>
+    <string name="group_leave_title">Покинуть эту группу?</string>
+    <string name="chat_leave_selected_title">Покинуть выбранные чаты?</string>
+    <string name="chat_delete_selected_title">Удалить выбранные чаты?</string>
+    <string name="chat_remove_mixed_title">Покинуть группы и каналы и удалить остальные чаты?</string>
+    <string name="chat_remove_mixed">Выйти и удалить</string>
     <string name="forward_to">Переслать в</string>
     <string name="chat_typing">печатает…</string>
     <string name="chat_typing_named">%1$s печатает…</string>
@@ -339,7 +344,9 @@
     <string name="pixel_icon_pack">Набор иконок</string>
     <string name="pixel_custom_packs">Свои наборы иконок</string>
     <string name="pixel_import_icons">Выбрать файл .icons</string>
-    <string name="pixel_import_icons_failed">Не удалось загрузить набор. Выберите совместимый файл .icons размером до 16 МБ.</string>
+    <string name="pixel_import_icons_failed">Не удалось прочитать набор. Выберите совместимый файл .icons.</string>
+    <string name="pixel_icons_too_large">Набор иконок больше 16 МБ.</string>
+    <string name="round_export_failed">Не удалось подготовить видеосообщение. Проверьте видео и звуковую дорожку.</string>
     <string name="pixel_icons_installed">Набор иконок установлен</string>
     <string name="pixel_icons_duplicate">Этот набор иконок уже установлен</string>
     <string name="pixel_icons_incomplete">В наборе есть не все иконки. Вместо недостающих будут использоваться иконки Material.</string>
@@ -536,6 +543,7 @@
     <string name="content_story">История</string>
     <string name="content_story_open">Нажмите, чтобы посмотреть</string>
     <string name="content_call_cancelled">Отменённый звонок</string>
+    <string name="content_call_declined">Отклонённый звонок</string>
     <string name="content_call_missed">Пропущенный звонок</string>
     <string name="content_call_out">Исходящий звонок</string>
     <string name="content_call_in">Входящий звонок</string>

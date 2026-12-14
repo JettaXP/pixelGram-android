@@ -25,6 +25,7 @@ class PixelApp : Application() {
             if (saved != null) deliverCrash(saved)
         }.start()
         graph = AppGraph(this)
+        com.pixelgram.android.notify.startPush(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: android.app.Activity) {

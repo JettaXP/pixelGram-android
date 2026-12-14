@@ -1,0 +1,23 @@
+<resources>
+    <string name="editor_draw">Маляваць</string>
+    <string name="editor_adjust">Наладзіць фота</string>
+    <string name="editor_flip">Адлюстраваць па гарызанталі</string>
+    <string name="editor_rotate">Павярнуць улева</string>
+    <string name="editor_straighten">Выраўнаваць гарызонт</string>
+    <string name="editor_undo">Адмяніць апошняе дзеянне</string>
+    <string name="editor_palette">Палітра</string>
+    <string name="editor_shapes">Фігуры</string>
+    <string name="editor_pen">Пяро</string>
+    <string name="editor_marker">Маркер</string>
+    <string name="editor_neon">Неон</string>
+    <string name="editor_blur">Размыццё</string>
+    <string name="editor_mosaic">Мазаіка</string>
+    <string name="editor_eraser">Гумка</string>
+    <string name="editor_curves">Крывыя</string>
+    <string name="editor_align">Змяніць выраўноўванне тэксту</string>
+    <string name="editor_style">Змяніць стыль тэксту</string>
+    <string-array name="editor_colors">
+        <item>Чырвоны</item><item>Аранжавы</item><item>Жоўты</item><item>Зялёны</item><item>Блакітны</item>
+        <item>Сіні</item><item>Фіялетавы</item><item>Ружовы</item><item>Белы</item><item>Чорны</item>
+    </string-array>
+</resources>

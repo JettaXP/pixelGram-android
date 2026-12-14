@@ -138,6 +138,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.fillMaxSize().androidx_swipeBack(currentStack, backScope, appearance.inAppBackGesture) { navigator.back() },
     ) {
+    com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
     NavDisplay(
         backStack = stack,
         onBack = {
@@ -186,6 +187,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
             entry<StarsKey> { com.pixelgram.android.feature.premium.StarsScreen(graph, navigator) }
         },
     )
+    }
     }
     val snowSettings by graph.appearance.state.collectAsState()
     com.pixelgram.android.ui.components.Snowfall(snowSettings.snow, androidx.compose.ui.Modifier.fillMaxSize())

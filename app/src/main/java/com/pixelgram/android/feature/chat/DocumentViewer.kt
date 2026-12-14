@@ -163,7 +163,7 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                     actions = {
                         IconButton(onClick = { share() }) { Icon(Icons.Rounded.Share, stringResource(R.string.action_share)) }
-                        IconButton(onClick = { external() }) { Icon(Icons.Rounded.OpenInNew, null) }
+                        IconButton(onClick = { external() }) { Icon(Icons.Rounded.OpenInNew, stringResource(R.string.viewer_open_in)) }
                     },
                 )
             },

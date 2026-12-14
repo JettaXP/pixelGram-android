@@ -1,12 +1,35 @@
 package com.pixelgram.android.td
 
 import androidx.compose.runtime.Immutable
+import com.pixelgram.android.R
 import org.drinkless.tdlib.TdApi
 
-enum class PreviewKind { Gift, Text, Photo, Video, Gif, Sticker, Voice, VideoNote, Audio, File, Poll, Location, Contact, Service, Other }
+enum class PreviewKind { Gift, Text, Photo, Video, Gif, Sticker, Voice, VideoNote, Audio, File, Poll, Location, Contact, Call, Service, Other }
 
 @Immutable
-data class MessagePreview(val sender: String?, val kind: PreviewKind, val text: String, val entities: List<TdApi.TextEntity> = emptyList(), val thumb: ByteArray? = null, val thumbFileId: Int = 0, val playable: Boolean = false, val forwarded: Boolean = false, val round: Boolean = false, val albumId: Long = 0L, val messageId: Long = 0L, val chatId: Long = 0L, val senderId: Long = 0L, val topicId: Int = 0)
+data class CallPreview(val title: Int, val duration: String?, val unanswered: Boolean) {
+    fun label(context: android.content.Context): String {
+        val name = context.getString(title)
+        return if (duration == null) name else "$name ($duration)"
+    }
+}
+
+internal fun TdApi.MessageCall.callPreview(outgoing: Boolean): CallPreview {
+    val missed = discardReason is TdApi.CallDiscardReasonMissed
+    val declined = discardReason is TdApi.CallDiscardReasonDeclined
+    val title = when {
+        outgoing && (missed || declined) -> R.string.content_call_cancelled
+        missed -> R.string.content_call_missed
+        declined -> R.string.content_call_declined
+        outgoing -> if (isVideo) R.string.content_video_call_out else R.string.content_call_out
+        else -> if (isVideo) R.string.content_video_call_in else R.string.content_call_in
+    }
+    val elapsed = duration.takeIf { it > 0 }?.let { android.text.format.DateUtils.formatElapsedTime(it.toLong()) }
+    return CallPreview(title, elapsed, missed || declined)
+}
+
+@Immutable
+data class MessagePreview(val sender: String?, val kind: PreviewKind, val text: String, val entities: List<TdApi.TextEntity> = emptyList(), val thumb: ByteArray? = null, val thumbFileId: Int = 0, val playable: Boolean = false, val forwarded: Boolean = false, val round: Boolean = false, val albumId: Long = 0L, val messageId: Long = 0L, val chatId: Long = 0L, val senderId: Long = 0L, val topicId: Int = 0, val call: CallPreview? = null)
 
 internal fun previewOf(message: TdApi.Message, chat: TdApi.Chat, users: Map<Long, TdApi.User>): MessagePreview {
     val sender = when (val from = message.senderId) {
@@ -37,7 +60,8 @@ internal fun previewOf(message: TdApi.Message, chat: TdApi.Chat, users: Map<Long
     val playable = message.content is TdApi.MessageVideo || message.content is TdApi.MessageVideoNote
     val senderId = (message.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L
     val topicId = (message.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0
-    return MessagePreview(if (message.isOutgoing) null else sender, kind, text, entities, thumb, thumbFile ?: 0, playable, message.forwardInfo != null, message.content is TdApi.MessageVideoNote, message.mediaAlbumId, message.id, message.chatId, senderId, topicId)
+    val call = (message.content as? TdApi.MessageCall)?.callPreview(message.isOutgoing)
+    return MessagePreview(if (message.isOutgoing) null else sender, kind, text, entities, thumb, thumbFile ?: 0, playable, message.forwardInfo != null, message.content is TdApi.MessageVideoNote, message.mediaAlbumId, message.id, message.chatId, senderId, topicId, call)
 }
 
 internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, String> = when (content) {
@@ -49,6 +73,7 @@ internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, St
     is TdApi.MessageAnimatedEmoji -> PreviewKind.Text to content.emoji
     is TdApi.MessageVoiceNote -> PreviewKind.Voice to content.caption.text
     is TdApi.MessageVideoNote -> PreviewKind.VideoNote to ""
+    is TdApi.MessageCall -> PreviewKind.Call to ""
     is TdApi.MessageAudio -> PreviewKind.Audio to listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" – ")
     is TdApi.MessageDocument -> PreviewKind.File to (content.caption.text.ifBlank { content.document.fileName })
     is TdApi.MessagePoll -> PreviewKind.Poll to content.poll.question.text

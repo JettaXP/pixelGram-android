@@ -1,0 +1,9 @@
+<resources>
+    <string name="chat_rates">Курсы ў чаце</string>
+    <string name="rate_highlight">Падсвечваць сумы ў іншых валютах</string>
+    <string name="rate_highlight_sub">Націсніце на цану або суму ў крыптавалюце, каб убачыць яе ў сваёй валюце.</string>
+    <string name="inline_rates">Падказкі курсаў</string>
+    <string name="inline_rates_sub">Увядзіце 8 UAH= і націсніце прабел, каб уставіць вынік.</string>
+    <string name="rate_unavailable">Курс недаступны</string>
+    <string name="rate_loading">Загрузка курсу…</string>
+</resources>

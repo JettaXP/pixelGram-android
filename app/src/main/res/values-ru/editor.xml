@@ -1,0 +1,23 @@
+<resources>
+    <string name="editor_draw">Рисовать</string>
+    <string name="editor_adjust">Настроить фото</string>
+    <string name="editor_flip">Отразить по горизонтали</string>
+    <string name="editor_rotate">Повернуть влево</string>
+    <string name="editor_straighten">Выровнять горизонт</string>
+    <string name="editor_undo">Отменить последнее действие</string>
+    <string name="editor_palette">Палитра</string>
+    <string name="editor_shapes">Фигуры</string>
+    <string name="editor_pen">Перо</string>
+    <string name="editor_marker">Маркер</string>
+    <string name="editor_neon">Неон</string>
+    <string name="editor_blur">Размытие</string>
+    <string name="editor_mosaic">Мозаика</string>
+    <string name="editor_eraser">Ластик</string>
+    <string name="editor_curves">Кривые</string>
+    <string name="editor_align">Изменить выравнивание текста</string>
+    <string name="editor_style">Изменить стиль текста</string>
+    <string-array name="editor_colors">
+        <item>Красный</item><item>Оранжевый</item><item>Жёлтый</item><item>Зелёный</item><item>Голубой</item>
+        <item>Синий</item><item>Фиолетовый</item><item>Розовый</item><item>Белый</item><item>Чёрный</item>
+    </string-array>
+</resources>

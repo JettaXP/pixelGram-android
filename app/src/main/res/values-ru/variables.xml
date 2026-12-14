@@ -1,0 +1,21 @@
+<resources>
+    <string name="variables_title">Переменные</string>
+    <string name="variables_sub">Быстрая вставка готовых ответов по названию</string>
+    <string name="variable_trigger">Символ вызова</string>
+    <string name="variable_symbol">Символ</string>
+    <string name="variable_trigger_hint">Введите один знак. Символ @ занят упоминаниями и ботами.</string>
+    <string name="variables_icons">Иконки в подсказках</string>
+    <string name="variables_hint">Введите %1$s в чате и выберите ответ. В черновике появится его название. При отправке собеседник получит сохранённый текст.</string>
+    <string name="variables_list">Мои переменные</string>
+    <string name="variable_add">Добавить переменную</string>
+    <string name="variable_edit">Изменить переменную</string>
+    <string name="variable_delete">Удалить «%1$s»?</string>
+    <string name="variable_name">Название</string>
+    <string name="variable_duplicate">Это название уже занято</string>
+    <string name="variable_text">Текст сообщения</string>
+    <string name="variable_mono">Моноширинный шрифт</string>
+    <string name="variable_icon">Выбрать премиум-эмодзи</string>
+    <string name="variable_suggested">Рекомендуемые</string>
+    <string name="variable_no_emoji">Эмодзи недоступны. Выберите другой набор или проверьте подключение.</string>
+    <string name="variable_too_long">Сократите сообщение до %1$d символов перед отправкой.</string>
+</resources>

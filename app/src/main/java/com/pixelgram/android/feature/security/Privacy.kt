@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.InputChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
@@ -388,11 +390,9 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
         Column(Modifier.fillMaxSize()) {
             val chips = remember { mutableStateListOf<Long>().apply { addAll(initial) } }
             var focused by remember { mutableStateOf<Long?>(null) }
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState()).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).padding(horizontal = 12.dp),
             ) {
                 chips.forEach { id ->
                     androidx.compose.animation.AnimatedVisibility(
@@ -402,9 +402,8 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                     ) {
                         val c = candidates.firstOrNull { it.id == id }
                         val active = focused == id
-                        val bg by androidx.compose.animation.animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer, label = "chip")
-                        val fg by androidx.compose.animation.animateColorAsState(if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer, label = "chip-fg")
-                        Surface(
+                        InputChip(
+                            selected = active,
                             onClick = {
                                 if (active) {
                                     selected.remove(id)
@@ -415,25 +414,16 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                                 }
                             },
                             shape = CircleShape,
-                            color = bg,
-                            contentColor = fg,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)) {
-                                Box(Modifier.size(28.dp)) {
-                                    Avatar(c?.title.orEmpty(), id, c?.local ?: c?.photo?.let { snapshot.files[it] }, c?.mini, 28.dp)
-                                    androidx.compose.animation.AnimatedVisibility(active, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()) {
-                                        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.width(8.dp))
+                            avatar = {
+                                if (active) Icon(Icons.Rounded.Close, stringResource(R.string.action_remove), Modifier.size(20.dp))
+                                else Avatar(c?.title.orEmpty(), id, c?.local ?: c?.photo?.let { snapshot.files[it] }, c?.mini, 24.dp)
+                            },
+                            label = {
                                 Text(c?.title ?: id.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = IntrinsicWidth))
-                            }
-                        }
+                            },
+                        )
                     }
                 }
-            }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
                 OutlinedTextField(query, { query = it }, placeholder = { Text(stringResource(R.string.privacy_search)) }, singleLine = true, shape = CircleShape, modifier = Modifier.weight(1f))

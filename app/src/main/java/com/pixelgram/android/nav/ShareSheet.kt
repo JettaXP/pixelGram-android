@@ -157,7 +157,7 @@ internal fun ShareSheet(onClose: () -> Unit) {
                             )
                         },
                         headlineContent = { Text(row.title, maxLines = 1) },
-                        supportingContent = row.preview?.let { p -> { Text(p.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 1) } },
+                        supportingContent = row.preview?.let { p -> { Text(p.call?.label(androidx.compose.ui.platform.LocalContext.current) ?: p.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 1) } },
                         trailingContent = { Checkbox(checked = row.id in selected, onCheckedChange = { selected = if (row.id in selected) selected - row.id else selected + row.id }) },
                     )
                 }

@@ -72,6 +72,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
+import com.pixelgram.android.feature.chats.ChatRemovalDialog
+import com.pixelgram.android.td.ChatKind
 import com.pixelgram.android.nav.ChatKey
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.ui.components.Avatar
@@ -377,7 +379,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     rows.forEachIndexed { index, row ->
                         val position = com.pixelgram.android.ui.components.segmentPosition(index, rows.size)
                         when {
-                            row == "about" -> SettingsItem(about, position, stringResource(R.string.profile_description), Icons.Rounded.Info, pill = true, onLongClick = { copy(about) })
+                            row == "about" -> SettingsItem(about, position, stringResource(R.string.profile_description), Icons.Rounded.Info, pill = true, onLongClick = { copy(about) }, headlineContent = {
+                                Text(com.pixelgram.android.ui.components.pricedText(androidx.compose.ui.text.AnnotatedString(about), MaterialTheme.colorScheme.primary))
+                            })
                             row.startsWith("u:") -> {
                                 val name = row.removePrefix("u:")
                                 val extra = names.drop(1)
@@ -491,7 +495,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     names = user?.usernames?.takeIf { it.isNotEmpty() } ?: listOfNotNull(username),
                     phoneDetails = phoneDetails,
                     hidePhone = appearance.hidePhone,
-                    bioText = bioText,
+                    bioText = bioText?.let { com.pixelgram.android.ui.components.pricedText(it, linkColor) },
                     onUsername = { if (self) navigator.open(com.pixelgram.android.nav.UsernameKey) else collectible = it },
                     onQr = { showQr = true },
                     onNoteChanged = { scope.launch { full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull() } },
@@ -523,23 +527,18 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     MediaSelectionBar(graph, navigator)
     collectible?.let { name -> UsernameSheet(graph, name, if (userId != 0L) userId else chatId) { collectible = null } }
     if (showQr && username != null) ProfileQrSheet(username) { showQr = false }
-    if (confirmLeave) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmLeave = false },
-            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, null) },
-            title = { Text(stringResource(R.string.chat_leave_title)) },
-            text = { Text(chat?.title.orEmpty()) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmLeave = false
-                    scope.launch {
-                        runCatching { graph.td.send(TdApi.LeaveChat(chatId)) }
-                        navigator.back()
-                    }
-                }) { Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+    if (confirmLeave && group != null) {
+        ChatRemovalDialog(
+            kinds = listOf(if (group.isChannel) ChatKind.Channel else ChatKind.Group),
+            names = title,
+            onDismiss = { confirmLeave = false },
+        ) {
+            confirmLeave = false
+            scope.launch {
+                runCatching { graph.td.send(TdApi.LeaveChat(chatId)) }
+                navigator.back()
+            }
+        }
     }
     groupQr?.let { name -> ProfileQrSheet(name) { groupQr = null } }
 }

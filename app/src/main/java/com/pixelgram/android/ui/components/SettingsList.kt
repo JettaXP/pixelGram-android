@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 enum class SegmentPosition { Single, Top, Middle, Bottom }
@@ -103,6 +105,8 @@ fun SettingsItem(
     pill: Boolean = false,
     headlineContent: (@Composable () -> Unit)? = null,
     link: String? = null,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
     trailing: @Composable (RowScope.() -> Unit)? = null,
 ) {
     val linkContext = androidx.compose.ui.platform.LocalContext.current
@@ -166,7 +170,23 @@ fun SettingsItem(
     val headline: @Composable () -> Unit = headlineContent ?: {
         Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
     }
-    if (onClick != null || onLongClick != null) {
+    val colors = segmentedColors(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value))
+    val modifier = Modifier.bringIntoViewRequester(requester)
+    if (checked != null && onCheckedChange != null) {
+        SegmentedListItem(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            onLongClick = onLongClick,
+            shapes = shapes,
+            enabled = enabled,
+            leadingContent = leading,
+            trailingContent = trailingSlot,
+            supportingContent = supporting,
+            colors = colors,
+            modifier = modifier.semantics { role = Role.Switch },
+            content = headline,
+        )
+    } else if (onClick != null || onLongClick != null) {
         SegmentedListItem(
             onClick = onClick ?: {},
             onLongClick = onLongClick,
@@ -175,8 +195,8 @@ fun SettingsItem(
             leadingContent = leading,
             trailingContent = trailingSlot,
             supportingContent = supporting,
-            colors = segmentedColors(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value)),
-            modifier = Modifier.bringIntoViewRequester(requester),
+            colors = colors,
+            modifier = modifier,
             content = headline,
         )
     } else {
@@ -185,8 +205,8 @@ fun SettingsItem(
             leadingContent = leading,
             trailingContent = trailingSlot,
             supportingContent = supporting,
-            colors = segmentedColors(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value)),
-            modifier = Modifier.bringIntoViewRequester(requester),
+            colors = colors,
+            modifier = modifier,
             content = headline,
         )
     }
@@ -210,14 +230,15 @@ fun SettingsSwitch(
         position = position,
         enabled = enabled,
         link = link,
-        onClick = { onCheckedChange(!checked) },
+        checked = checked,
+        onCheckedChange = onCheckedChange,
     ) {
-        PixelSwitch(checked, onCheckedChange, enabled)
+        PixelSwitch(checked, null, enabled)
     }
 }
 
 @Composable
-fun PixelSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+fun PixelSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,

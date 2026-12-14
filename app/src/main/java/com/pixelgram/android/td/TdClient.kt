@@ -27,6 +27,8 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
 
     private val authFlow = MutableStateFlow<TdApi.AuthorizationState?>(null)
     val authorizationState: StateFlow<TdApi.AuthorizationState?> = authFlow.asStateFlow()
+    private val pendingFlow = MutableStateFlow(false)
+    val notificationsPending = pendingFlow.asStateFlow()
 
     private val keys = context.getSharedPreferences("tdlib_keys", Context.MODE_PRIVATE)
     private val keysFlow = MutableStateFlow(apiId() != 0 && apiHash().isNotBlank())
@@ -59,6 +61,9 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
     }
 
     private fun onUpdate(update: TdApi.Object) {
+        if (update is TdApi.UpdateHavePendingNotifications) {
+            pendingFlow.value = update.haveDelayedNotifications || update.haveUnreceivedNotifications
+        }
         if (update is TdApi.UpdateAuthorizationState) {
             authFlow.value = update.authorizationState
             if (update.authorizationState is TdApi.AuthorizationStateClosed && !offline) client = Client.create(::onUpdate, null, null)

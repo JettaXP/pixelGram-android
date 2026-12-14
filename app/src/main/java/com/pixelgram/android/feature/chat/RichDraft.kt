@@ -18,12 +18,21 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import com.pixelgram.android.settings.ChatVariable
+import com.pixelgram.android.settings.ChatVariables
 import org.drinkless.tdlib.TdApi
 
 enum class Format { Bold, Italic, Underline, Strike, Mono, Code, Spoiler, Quote, Link, Date }
 
 @Immutable
-data class RichDraft(val value: TextFieldValue = TextFieldValue(), val entities: List<TdApi.TextEntity> = emptyList()) {
+data class VariableSpan(val start: Int, val end: Int, val replacement: String, val mono: Boolean)
+
+@Immutable
+data class RichDraft(
+    val value: TextFieldValue = TextFieldValue(),
+    val entities: List<TdApi.TextEntity> = emptyList(),
+    val variables: List<VariableSpan> = emptyList(),
+) {
     val text: String get() = value.text
 
     fun edit(next: TextFieldValue): RichDraft {
@@ -52,7 +61,73 @@ data class RichDraft(val value: TextFieldValue = TextFieldValue(), val entities:
             }.coerceIn(newStart, new.length)
             if (newEnd <= newStart) null else TdApi.TextEntity(newStart, newEnd - newStart, e.type)
         }
-        return RichDraft(next, moved)
+        val kept = variables.mapNotNull { span ->
+            when {
+                span.end <= prefix -> span
+                span.start >= removedEnd -> span.copy(start = span.start + delta, end = span.end + delta)
+                else -> null
+            }
+        }
+        return RichDraft(next, moved, kept)
+    }
+
+    internal fun variableQuery(settings: ChatVariables): TextRange? {
+        if (!value.selection.collapsed || settings.entries.isEmpty()) return null
+        val cursor = value.selection.start
+        var start = text.lastIndexOf(settings.trigger, cursor - settings.trigger.length)
+        while (start > 0 && !text[start - 1].isWhitespace()) start = text.lastIndexOf(settings.trigger, start - 1)
+        if (start < 0) return null
+        if (variables.any { it.start < cursor && it.end > start }) return null
+        if (entities.any { it.type is TdApi.TextEntityTypeCustomEmoji && it.offset < cursor && it.offset + it.length > start }) return null
+        return TextRange(start, cursor)
+    }
+
+    internal fun insertVariable(range: TextRange, trigger: String, entry: ChatVariable): RichDraft {
+        val token = trigger + entry.name
+        val tail = text.substring(range.end)
+        val space = if (tail.isEmpty() || !tail.first().isWhitespace() && tail.first() !in ".,!?;:)") " " else ""
+        val end = range.start + token.length
+        val next = text.substring(0, range.start) + token + space + tail
+        val updated = edit(TextFieldValue(next, TextRange(end + space.length)))
+        val span = VariableSpan(range.start, end, entry.text, entry.mono)
+        return updated.copy(variables = (updated.variables + span).sortedBy { it.start })
+    }
+
+    internal fun expanded(limit: Int): RichDraft? {
+        if (variables.isEmpty()) return takeIf { text.trim().length <= limit }
+        val length = text.length.toLong() + variables.sumOf { it.replacement.length.toLong() - (it.end - it.start) }
+        if (length > limit + text.length) return null
+        val result = StringBuilder()
+        val markup = mutableListOf<TdApi.TextEntity>()
+        var cursor = 0
+        for (span in variables) {
+            result.append(text, cursor, span.start)
+            val offset = result.length
+            result.append(span.replacement)
+            if (span.mono) markup += TdApi.TextEntity(offset, span.replacement.length, TdApi.TextEntityTypeCode())
+            cursor = span.end
+        }
+        result.append(text, cursor, text.length)
+        if (result.trim().length > limit) return null
+        for (entity in entities) {
+            val end = entity.offset + entity.length
+            var mappedStart = entity.offset
+            var shift = 0
+            for (span in variables) {
+                if (span.start >= end) break
+                val delta = span.replacement.length - (span.end - span.start)
+                if (span.end <= entity.offset) {
+                    mappedStart += delta
+                } else if (span.mono || span.start < entity.offset || span.end > end) {
+                    val mappedEnd = span.start + shift
+                    if (mappedStart < mappedEnd) markup += TdApi.TextEntity(mappedStart, mappedEnd - mappedStart, entity.type)
+                    mappedStart = mappedEnd + span.replacement.length
+                }
+                shift += delta
+            }
+            if (mappedStart < end + shift) markup += TdApi.TextEntity(mappedStart, end + shift - mappedStart, entity.type)
+        }
+        return of(result.toString(), markup.sortedBy { it.offset })
     }
 
     fun has(format: Format, range: TextRange = value.selection): Boolean {
@@ -207,6 +282,7 @@ class DraftStyles(
     private val ghostColor: Color = Color.Gray,
     private val settled: IntRange? = null,
     private val settledColor: Color = Color.Unspecified,
+    private val variables: List<VariableSpan> = emptyList(),
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val styled = buildAnnotatedString {
@@ -219,7 +295,6 @@ class DraftStyles(
                     is TdApi.TextEntityTypeBold -> SpanStyle(fontWeight = FontWeight.Bold)
                     is TdApi.TextEntityTypeItalic -> SpanStyle(fontStyle = FontStyle.Italic)
                     is TdApi.TextEntityTypeUnderline -> SpanStyle(textDecoration = TextDecoration.Underline)
-                    is TdApi.TextEntityTypeStrikethrough -> SpanStyle(textDecoration = TextDecoration.LineThrough)
                     is TdApi.TextEntityTypeCode, is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode -> SpanStyle(fontFamily = FontFamily.Monospace, background = content.copy(alpha = 0.1f))
                     is TdApi.TextEntityTypeDateTime -> SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
                     is TdApi.TextEntityTypeSpoiler -> SpanStyle(background = content.copy(alpha = 0.22f))
@@ -229,6 +304,9 @@ class DraftStyles(
                     else -> null
                 }
                 if (style != null) addStyle(style, start, end)
+            }
+            for (span in variables) {
+                if (span.end <= text.length) addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), span.start, span.end)
             }
             settled?.let { range ->
                 val start = range.first.coerceIn(0, text.length)
@@ -249,7 +327,7 @@ class DraftStyles(
     }
 
     override fun equals(other: Any?): Boolean = other is DraftStyles && other.entities == entities && other.accent == accent && other.content == content &&
-        other.ghost == ghost && other.ghostColor == ghostColor && other.settled == settled && other.settledColor == settledColor
+        other.ghost == ghost && other.ghostColor == ghostColor && other.settled == settled && other.settledColor == settledColor && other.variables == variables
     override fun hashCode(): Int = (entities.hashCode() * 31 + accent.hashCode()) * 31 + ghost.hashCode()
 }
 

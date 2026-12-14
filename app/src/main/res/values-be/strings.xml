@@ -271,7 +271,12 @@
     <string name="chat_delete">Выдаліць чат</string>
     <string name="chat_leave">Выйсці</string>
     <string name="chat_delete_title">Выдаліць гэты чат?</string>
-    <string name="chat_leave_title">Выйсці з гэтага чата?</string>
+    <string name="channel_leave_title">Выйсці з гэтага канала?</string>
+    <string name="group_leave_title">Выйсці з гэтай групы?</string>
+    <string name="chat_leave_selected_title">Выйсці з выбраных чатаў?</string>
+    <string name="chat_delete_selected_title">Выдаліць выбраныя чаты?</string>
+    <string name="chat_remove_mixed_title">Выйсці з груп і каналаў і выдаліць астатнія чаты?</string>
+    <string name="chat_remove_mixed">Выйсці і выдаліць</string>
     <string name="forward_to">Пераслаць у</string>
     <string name="chat_typing">піша…</string>
     <string name="chat_typing_named">%1$s піша…</string>
@@ -339,7 +344,9 @@
     <string name="pixel_icon_pack">Пакет іконак</string>
     <string name="pixel_custom_packs">Уласныя пакеты іконак</string>
     <string name="pixel_import_icons">Выбраць файл .icons</string>
-    <string name="pixel_import_icons_failed">Не ўдалося загрузіць пакет. Выберыце сумяшчальны файл .icons памерам да 16 МБ.</string>
+    <string name="pixel_import_icons_failed">Не ўдалося прачытаць пакет. Выберыце сумяшчальны файл .icons.</string>
+    <string name="pixel_icons_too_large">Пакет значкоў перавышае 16 МБ.</string>
+    <string name="round_export_failed">Не ўдалося падрыхтаваць відэапаведамленне. Праверце відэа і гукавую дарожку.</string>
     <string name="pixel_icons_installed">Пакет іконак усталяваны</string>
     <string name="pixel_icons_duplicate">Гэты пакет іконак ужо ўсталяваны</string>
     <string name="pixel_icons_incomplete">У пакеце бракуе некаторых іконак. Замест іх будуць выкарыстоўвацца іконкі Material.</string>
@@ -536,6 +543,7 @@
     <string name="content_story">Гісторыя</string>
     <string name="content_story_open">Націсніце, каб паглядзець</string>
     <string name="content_call_cancelled">Скасаваны званок</string>
+    <string name="content_call_declined">Адхілены званок</string>
     <string name="content_call_missed">Прапушчаны званок</string>
     <string name="content_call_out">Зыходны званок</string>
     <string name="content_call_in">Уваходны званок</string>

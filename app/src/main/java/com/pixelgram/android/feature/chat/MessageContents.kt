@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.CallMissed
+import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -58,8 +58,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +79,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import coil.compose.AsyncImage
 import com.pixelgram.android.R
+import com.pixelgram.android.td.callPreview
 import com.pixelgram.android.ui.components.Icon
 import com.pixelgram.android.ui.components.StarText
 import kotlinx.coroutines.delay
@@ -117,7 +120,9 @@ internal fun RichContent(
     when (val c = message.content) {
         is TdApi.MessageVideo -> VideoBubble(message, c.video, files, onNeedFile)
         is TdApi.MessageVoiceNote -> VoiceRow(c.voiceNote, files, onNeedFile, content, meta)
-        is TdApi.MessageVideoNote -> VideoNoteView(c.videoNote, files, onNeedFile)
+        is TdApi.MessageVideoNote -> androidx.compose.runtime.key(message.id, c.videoNote.video.id) {
+            VideoNoteView(c.videoNote, files, onNeedFile)
+        }
         is TdApi.MessageSticker -> StickerContent(c.sticker, files, onNeedFile)
         is TdApi.MessageAnimatedEmoji -> AnimatedEmojiContent(message, c, files, onNeedFile)
         is TdApi.MessageLocation -> PlaceCard(c.location, null, null, content)
@@ -174,6 +179,7 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+    val open = LocalOpenVideo.current
     val thumb = localPath(video.thumbnail?.file, files)
     video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { onNeedFile(it.id) } }
     val path = localPath(video.video, files)
@@ -192,7 +198,7 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable { VideoViewer.message = message },
+            .clickable { open(message) },
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(model = thumb?.let(::File) ?: video.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -219,6 +225,7 @@ private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
 
 @Composable
 private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String) {
+    val open = LocalOpenVideo.current
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
@@ -231,6 +238,10 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
     }
     DisposableEffect(player) { onDispose { player.release() } }
     var muted by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleStartEffect(player) {
+        player.play()
+        onStopOrDispose { player.pause() }
+    }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
     var remaining by remember { mutableStateOf(video.duration) }
     LaunchedEffect(player) {
@@ -249,7 +260,7 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable { VideoViewer.message = message },
+            .clickable { muted = true; open(message) },
     ) {
         PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
         Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
@@ -304,6 +315,7 @@ object VoicePlayer {
     val playing = state.asStateFlow()
 
     fun toggle(context: Context, fileId: Int, path: String) {
+        ActiveNote.current = null
         val current = state.value
         val exo = player ?: ExoPlayer.Builder(context.applicationContext).build().also { created ->
             player = created
@@ -325,6 +337,8 @@ object VoicePlayer {
         exo.play()
         state.value = fileId to true
     }
+
+    fun pause() { player?.pause() }
 
     fun progress(fileId: Int): Float {
         val exo = player ?: return 0f
@@ -407,119 +421,197 @@ private fun VoiceRow(voice: TdApi.VoiceNote, files: Map<Int, String>, onNeedFile
     }
 }
 
+private object ActiveNote {
+    var current by mutableStateOf<Any?>(null)
+}
+
+private enum class NoteMode { Preview, Playing, Paused }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val path = localPath(note.video, files)
     if (path == null) LaunchedEffect(note.video.id) { onNeedFile(note.video.id) }
     val thumb = localPath(note.thumbnail?.file, files)
-    var active by remember { mutableStateOf(false) }
-    var paused by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) }
-    var position by remember { mutableStateOf(0L) }
+    val owner = remember(note.video.id) { Any() }
+    var mode by remember(owner) { mutableStateOf(NoteMode.Preview) }
+    val active = ActiveNote.current === owner
+    val paused = active && mode == NoteMode.Paused
+    var seeking by remember(owner) { mutableStateOf(false) }
+    var progress by remember(owner) { mutableStateOf(0f) }
+    var position by remember(owner) { mutableStateOf(0L) }
+    var failed by remember(path) { mutableStateOf(false) }
     val context = LocalContext.current
-    val player = remember(path) {
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    var visible by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    val player = remember(path, owner) {
         path?.let {
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.fromFile(File(it))))
-                repeatMode = Player.REPEAT_MODE_ONE
-                volume = 0f
-                prepare()
-                playWhenReady = true
             }
         }
     }
-    DisposableEffect(player) { onDispose { player?.release() } }
+    DisposableEffect(owner, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            if (!visible && ActiveNote.current === owner) mode = NoteMode.Paused
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (ActiveNote.current === owner) ActiveNote.current = null
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && ActiveNote.current === owner && !seeking) {
+                    ActiveNote.current = null
+                    mode = NoteMode.Preview
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                failed = true
+                if (ActiveNote.current === owner) ActiveNote.current = null
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && !seeking && ActiveNote.current === owner && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    mode = NoteMode.Paused
+                }
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            player?.release()
+        }
+    }
     LaunchedEffect(player, active) {
         val p = player ?: return@LaunchedEffect
+        if (!active) mode = NoteMode.Preview
+        p.pause()
         p.volume = if (active) 1f else 0f
+        p.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, active)
         p.repeatMode = if (active) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
-        if (active) {
-            p.seekTo(0)
-            p.playWhenReady = true
-        }
+        p.seekTo(0)
+        if (!failed && p.playbackState == Player.STATE_IDLE) p.prepare()
+    }
+    val play = visible && !failed && !seeking && (if (active) !paused else ActiveNote.current == null)
+    LaunchedEffect(player, play, active) { player?.playWhenReady = play }
+    LaunchedEffect(player, active, play) {
+        val p = player ?: return@LaunchedEffect
+        if (!active || !play) return@LaunchedEffect
         while (true) {
+            androidx.compose.runtime.withFrameNanos { }
             val total = p.duration.takeIf { it > 0 } ?: (note.duration * 1000L).coerceAtLeast(1L)
             position = p.currentPosition
-            progress = (p.currentPosition.toFloat() / total).coerceIn(0f, 1f)
-            if (active && p.playbackState == Player.STATE_ENDED) {
-                active = false
-                paused = false
-            }
-            kotlinx.coroutines.delay(33)
+            progress = (position.toFloat() / total).coerceIn(0f, 1f)
         }
     }
-    LaunchedEffect(paused) { player?.playWhenReady = !paused }
-    val ring = MaterialTheme.colorScheme.primary
-    val ringTrack = Color.White.copy(alpha = 0.35f)
+    val toggle = {
+        when {
+            !active -> {
+                VoicePlayer.pause()
+                progress = 0f
+                position = 0L
+                failed = false
+                ActiveNote.current = owner
+                mode = NoteMode.Playing
+            }
+            paused -> mode = NoteMode.Playing
+            else -> mode = NoteMode.Paused
+        }
+    }
     Box(
         Modifier
             .padding(4.dp)
             .size(VideoNoteSize)
+            .clip(CircleShape)
+            .clickable(interactionSource = null, indication = null, enabled = player != null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = stringResource(if (active && !paused) R.string.player_pause else R.string.player_play), onClick = toggle)
             .pointerInput(player, active) {
-                detectTapGestures {
-                    if (!active) {
-                        active = true
-                        paused = false
-                    } else paused = !paused
-                }
-            }
-            .pointerInput(player, active) {
-                if (!active) return@pointerInput
-                detectDragGestures(
-                    onDragStart = { paused = true },
-                    onDragEnd = { paused = false },
-                    onDragCancel = { paused = false },
-                ) { change, _ ->
-                    val p = player ?: return@detectDragGestures
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val angle = Math.toDegrees(kotlin.math.atan2((change.position.y - cy).toDouble(), (change.position.x - cx).toDouble())) + 90.0
-                    val fraction = (((angle % 360.0) + 360.0) % 360.0 / 360.0).toFloat()
-                    val total = p.duration.takeIf { it > 0 } ?: return@detectDragGestures
-                    p.seekTo((total * fraction).toLong())
-                    progress = fraction
-                    change.consume()
+                if (!active || player == null) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val radius = minOf(size.width, size.height) / 2f
+                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                    if ((down.position - center).getDistance() !in (radius - 32.dp.toPx())..radius) return@awaitEachGesture
+                    val total = player.duration.takeIf { it > 0 } ?: return@awaitEachGesture
+                    val first = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                    fun seek(point: androidx.compose.ui.geometry.Offset) {
+                        val delta = point - center
+                        val angle = kotlin.math.atan2(delta.x, -delta.y) / (2f * kotlin.math.PI.toFloat())
+                        progress = if (angle < 0f) angle + 1f else angle
+                        position = (total * progress).toLong().coerceAtMost(total - 1)
+                        player.seekTo(position)
+                    }
+                    seeking = true
+                    try {
+                        seek(first.position)
+                        drag(first.id) { change -> change.consume(); seek(change.position) }
+                    } finally {
+                        seeking = false
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.fillMaxSize().padding(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
             AsyncImage(model = thumb?.let(::File) ?: note.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (player != null) {
+            if (failed) {
+                Icon(Icons.Rounded.PlayArrow, stringResource(R.string.player_play), tint = Color.White, modifier = Modifier.size(36.dp))
+            } else if (player != null) {
                 PlayerSurface(
                     player,
                     modifier = Modifier.fillMaxSize(),
                     surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW,
                 )
             } else LoadingIndicator()
-            if (active && paused) {
+            androidx.compose.animation.AnimatedVisibility(
+                active && paused,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.7f),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.7f),
+            ) {
                 Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
-            if (!active) {
-                Box(Modifier.align(Alignment.BottomCenter).padding(12.dp).size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                }
-            }
         }
         if (active) {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val stroke = 4.dp.toPx()
-                val inset = stroke / 2f
-                val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-                drawArc(ringTrack, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-                drawArc(ring, -90f, 360f * progress, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                val angle = Math.toRadians((360.0 * progress) - 90.0)
-                val r = arcSize.width / 2f
-                drawCircle(Color.White, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x + (r * kotlin.math.cos(angle)).toFloat(), center.y + (r * kotlin.math.sin(angle)).toFloat()))
+            NoteProgress(paused) { progress }
+        }
+        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), contentColor = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)) {
+            Row(Modifier.padding(horizontal = 9.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.animation.AnimatedVisibility(!active) {
+                    Icon(Icons.Rounded.VolumeOff, stringResource(R.string.video_muted), Modifier.padding(end = 4.dp).size(14.dp))
+                }
+                Text(if (active) duration((position / 1000).toInt()) else duration(note.duration), style = MaterialTheme.typography.labelSmall)
             }
         }
-        Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 20.dp)) {
-            Text(if (active) duration((position / 1000).toInt()) else duration(note.duration), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NoteProgress(paused: Boolean, progress: () -> Float) {
+    androidx.compose.animation.Crossfade(
+        targetState = paused,
+        modifier = Modifier.fillMaxSize().padding(9.dp),
+        animationSpec = androidx.compose.animation.core.tween(160),
+        label = "video note ring",
+    ) { wavy ->
+        androidx.compose.material3.CircularWavyProgressIndicator(
+            progress = progress,
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White,
+            trackColor = Color.White.copy(alpha = if (wavy) 0.32f else 0.14f),
+            amplitude = { if (wavy) 1f else 0f },
+            wavelength = 26.dp,
+            waveSpeed = 0.dp,
+        )
     }
 }
 
@@ -809,19 +901,11 @@ private fun StoryCard(story: TdApi.MessageStory, content: Color) {
 
 @Composable
 private fun CallRow(call: TdApi.MessageCall, outgoing: Boolean, content: Color) {
-    val missed = call.discardReason is TdApi.CallDiscardReasonMissed || call.discardReason is TdApi.CallDiscardReasonDeclined
-    val title = stringResource(
-        when {
-            missed && outgoing -> R.string.content_call_cancelled
-            missed -> R.string.content_call_missed
-            outgoing -> if (call.isVideo) R.string.content_video_call_out else R.string.content_call_out
-            else -> if (call.isVideo) R.string.content_video_call_in else R.string.content_call_in
-        },
-    )
+    val preview = call.callPreview(outgoing)
     InfoCard(
-        if (missed) Icons.Rounded.CallMissed else if (call.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
-        title,
-        call.duration.takeIf { it > 0 }?.let(::duration),
+        if (preview.unanswered) Icons.AutoMirrored.Rounded.CallMissed else if (call.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
+        stringResource(preview.title),
+        preview.duration,
         content,
     )
 }

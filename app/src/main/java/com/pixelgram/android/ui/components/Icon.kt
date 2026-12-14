@@ -1,6 +1,13 @@
 package com.pixelgram.android.ui.components
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.pixelgram.android.ui.icons.PackIcon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,12 +35,30 @@ fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifi
     val pack = LocalAppearance.current.iconPack
     val custom = currentCustomIcons()
     val context = LocalContext.current
-    val shown = when {
-        custom != null -> remember(custom, imageVector) { custom.icon(imageVector) ?: imageVector }
-        pack == IconPack.Material -> imageVector
-        else -> remember(pack, imageVector) { IconPacks.icon(context, pack, imageVector) }
+    val glyph = remember(custom, imageVector) { custom?.icon(imageVector) }
+    if (glyph != null) {
+        val flip = glyph is PackIcon.Raster && imageVector.autoMirror && LocalLayoutDirection.current == LayoutDirection.Rtl
+        Icon(glyph, contentDescription, if (flip) modifier.scale(-1f, 1f) else modifier, tint)
+        return
+    }
+    val shown = remember(custom, pack, imageVector) {
+        if (custom != null || pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
     }
     androidx.compose.material3.Icon(shown, contentDescription, modifier, tint)
+}
+
+@Composable
+internal fun Icon(icon: com.pixelgram.android.ui.icons.PackIcon, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+    when (icon) {
+        is com.pixelgram.android.ui.icons.PackIcon.Vector -> androidx.compose.material3.Icon(icon.image, contentDescription, modifier, tint)
+        is PackIcon.Raster -> Box(modifier.size(24.dp)) {
+            val color = if (icon.originalColors) Color.Unspecified else tint
+            androidx.compose.material3.Icon(icon.image, contentDescription, Modifier.fillMaxSize(), color)
+            if (color != Color.Unspecified && icon.accents != null) {
+                androidx.compose.material3.Icon(icon.accents, null, Modifier.fillMaxSize(), Color.Unspecified)
+            }
+        }
+    }
 }
 
 @Composable

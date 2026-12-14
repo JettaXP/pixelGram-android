@@ -1,0 +1,153 @@
+package com.pixelgram.android
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.core.app.ApplicationProvider
+import com.pixelgram.android.feature.chat.ChatController
+import com.pixelgram.android.feature.chat.Composer
+import com.pixelgram.android.feature.chat.MessageBubble
+import com.pixelgram.android.feature.chat.UiMessage
+import com.pixelgram.android.ui.components.ChatRatesHost
+import com.pixelgram.android.ui.components.RateContext
+import com.pixelgram.android.ui.theme.PixelTheme
+import kotlinx.coroutines.CompletableDeferred
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.math.BigDecimal
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "ru-w360dp-h700dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ChatRatesUiTest {
+    @get:Rule val rule = createComposeRule()
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+
+    private fun show(graph: AppGraph, content: @Composable () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) { Surface { Column { content() } } }
+            }
+        }
+        rule.mainClock.advanceTimeBy(800)
+    }
+
+    private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single()
+    }
+
+    @Test fun composerAcceptsOnlyTheCurrentConversion() {
+        val graph = AppGraph(context, offline = true)
+        val controller = ChatController(graph, 51)
+        val pending = CompletableDeferred<BigDecimal>()
+        val requests = mutableListOf<String>()
+        val rates = mutableStateOf(RateContext("UAH", highlight = false, suggest = true) { price, target ->
+            requests += "${price.code}-$target"
+            if (price.code == "EUR") pending.await() else BigDecimal("0.18")
+        })
+        try {
+            show(graph) { ChatRatesHost(rates.value) { Composer(null, null, controller) {} } }
+            val input = rule.onNode(hasSetTextAction())
+            fun replace(value: String) {
+                input.performTextReplacement(value)
+                rule.mainClock.advanceTimeBy(500)
+            }
+            replace("2eur=")
+            replace("2eur")
+            pending.complete(BigDecimal("99"))
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals("2eur", input.layout().layoutInput.text.text)
+            input.performTextInput(" ")
+            rule.mainClock.advanceTimeBy(500)
+            input.assertTextContains("2eur ")
+            for ((query, result) in listOf("8uah=" to "8uah=0.18$", "8 uah =" to "8 uah = 0.18$")) {
+                replace(query)
+                assertEquals(result, input.layout().layoutInput.text.text)
+                input.performTextInput(" ")
+                rule.mainClock.advanceTimeBy(500)
+                input.assertTextContains("$result ")
+            }
+            assertEquals(listOf("EUR-UAH", "UAH-USD", "UAH-USD"), requests)
+            rule.runOnIdle { rates.value = RateContext("UAH", true, false) { _, _ -> error("Disabled") } }
+            replace("8uah=")
+            assertEquals("8uah=", input.layout().layoutInput.text.text)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test fun visiblePricesBesideSpoilerOpenOnlyOnTap() {
+        val graph = AppGraph(context, offline = true)
+        val text = "10 USD, 12 EUR, 8 UAH\n3 GBP, 4 PLN, 5 BTC"
+        val entities = listOf(
+            TdApi.TextEntity(text.indexOf("3 GBP"), 5, TdApi.TextEntityTypeTextUrl("https://example.org")),
+            TdApi.TextEntity(text.indexOf("4 PLN"), 5, TdApi.TextEntityTypeCode()),
+            TdApi.TextEntity(text.indexOf("5 BTC"), 5, TdApi.TextEntityTypeSpoiler()),
+            TdApi.TextEntity(text.indexOf("5 BTC"), 5, TdApi.TextEntityTypeTextUrl("https://example.com")),
+        )
+        val message = UiMessage(1, 42, false, 0, text, entities, TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        val requests = mutableListOf<String>()
+        val rates = RateContext("UAH", true, false) { price, target ->
+            requests += "${price.amount} ${price.code}-$target"
+            BigDecimal("555")
+        }
+        val controller = ChatController(graph, 52)
+        val draft = message.copy(text = "Зачёркивание", entities = listOf(TdApi.TextEntity(0, 12, TdApi.TextEntityTypeStrikethrough())))
+        try {
+            show(graph) {
+                ChatRatesHost(rates) {
+                    MessageBubble(message = message, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                        onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = null, replySender = null)
+                    Composer(null, draft, controller) {}
+                }
+            }
+            val node = rule.onNodeWithText(text, useUnmergedTree = true)
+            fun links() = node.layout().layoutInput.text.getLinkAnnotations(0, text.length).map {
+                val tag = (it.item as? androidx.compose.ui.text.LinkAnnotation.Clickable)?.tag
+                if (tag?.startsWith("spoiler-") == true) "spoiler" else text.substring(it.start, it.end)
+            }.sorted()
+            fun tap(token: String) {
+                val center = node.layout().getBoundingBox(text.indexOf(token) + 1).center
+                node.performTouchInput { click(center) }
+                rule.mainClock.advanceTimeBy(1000)
+            }
+            val visible = listOf("10 USD", "12 EUR", "3 GBP")
+            assertEquals(visible + "spoiler", links())
+            assertTrue(requests.isEmpty())
+            val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
+            File(dir, "rates-spoiler.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            tap("12 EUR")
+            assertEquals(listOf("12 EUR-UAH"), requests)
+            rule.onNodeWithText("555 ₴").assertIsDisplayed()
+            rule.onNodeWithText(context.getString(R.string.action_close)).performClick()
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals(visible + "spoiler", links())
+            tap("5 BTC")
+            assertEquals(visible + "5 BTC", links())
+            assertEquals(1, requests.size)
+        } finally {
+            controller.close()
+        }
+    }
+}

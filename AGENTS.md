@@ -1,14 +1,14 @@
 # pixelGram Android
 
-pixelGram Android — клиент Telegram для Android. Он написан на Kotlin и Jetpack Compose. Для работы с Telegram используется TDLib. Интерфейс следует Material 3 Expressive.
+pixelGram Android is a Telegram client for Android. It is built with Kotlin and Jetpack Compose and uses TDLib to communicate with Telegram. The UI follows Material 3 Expressive guidelines.
 
-## Интерфейс
+## User interface
 
-- Пиши интерфейс на Kotlin и Jetpack Compose. Используй только официальные компоненты Google Material 3 и Material 3 Expressive из `androidx.compose.material3`.
-- Собирай экраны из готовых компонентов. Для настройки используй их публичные параметры, стандартные `Defaults` и тему приложения `MaterialTheme`.
-- Не создавай собственные аналоги компонентов Material на Java, Kotlin или любом другом языке. Не имитируй кнопки, меню, диалоги, переключатели и другие элементы через Android Views, `Canvas` или ручную отрисовку.
-- Не подключай сторонние библиотеки, имитирующие Material Design. Если нужного компонента нет в текущей версии, подбери сочетание официальных компонентов с тем же назначением.
+- Write the UI in Kotlin using Jetpack Compose. Use only Google's official Material 3 and Material 3 Expressive components from `androidx.compose.material3`.
+- Build screens from existing components. Customize them using their public parameters, standard `Defaults` objects, and the app's `MaterialTheme`.
+- Do not reimplement Material components in Java, Kotlin, or any other language. Do not use Android Views, `Canvas`, or custom drawing to imitate buttons, menus, dialogs, switches, or other controls.
+- Do not add third-party libraries that imitate Material Design. If the current version lacks a component you need, combine official components to serve the same purpose.
 
-## Код
+## Code
 
-Не добавляй комментарии в код. Выбирай понятные имена и выноси сложную логику в отдельные функции.
+Do not add comments to the code. Choose clear names and extract complex logic into separate functions.

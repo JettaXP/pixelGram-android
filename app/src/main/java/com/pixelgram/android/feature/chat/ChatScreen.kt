@@ -168,6 +168,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.FilledIconButton
 import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.IconButton
@@ -372,7 +378,17 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             }
         }
     }
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri) {
+    val openVideo = rememberVideoLauncher(
+        chat = chat,
+        title = { m -> if (m.outgoing) snapshot.users[snapshot.meId]?.name.orEmpty() else senderName(snapshot, m.senderId, chat).ifBlank { ui.title } },
+        actions = VideoActions(
+            onReply = { m -> controller.reply(m) },
+            onForward = { m -> forwarding = m },
+            onDelete = { m -> deleting = listOf(m) },
+            onShowInChat = { m -> jumpTo(m.id) },
+        ),
+    )
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri, LocalOpenVideo provides openVideo) {
     Scaffold(
         topBar = {
             if (selected.isNotEmpty()) {
@@ -931,15 +947,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     viewer?.let { (list, index) ->
         PhotoViewer(list, index, snapshot.files, graph.store::requestFileAsync) { viewer = null }
     }
-    VideoViewerHost(
-        title = { m -> if (m.outgoing) snapshot.users[snapshot.meId]?.name.orEmpty() else senderName(snapshot, m.senderId, chat).ifBlank { ui.title } },
-        actions = VideoActions(
-            onReply = { m -> controller.reply(m) },
-            onForward = { m -> forwarding = m },
-            onDelete = { m -> deleting = listOf(m) },
-            onShowInChat = { m -> jumpTo(m.id) },
-        ),
-    )
     }
     MessageTranslationHost()
     val saveVoice = rememberVoiceSaver(graph)
@@ -1006,11 +1013,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
 
 private val LinkRegex = Regex("(https?://|www\\.)\\S+|t\\.me/\\S+", RegexOption.IGNORE_CASE)
 private const val PressDelayMs = 90L
-private const val MenuOpenDelayMs = 120L
 private val EatStart = 12.dp
 private const val PinJumpHoldMs = 1500L
 private const val JumpWaitMs = 2000L
-private const val LateInputMs = 80L
 
 @Composable
 private fun BubbleWithExtras(extras: (@Composable () -> Unit)?, end: Boolean, bubble: @Composable () -> Unit) {
@@ -1343,10 +1348,10 @@ internal fun MessageBubble(
                 .background(selectionTint, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                 .onGloballyPositioned { rowBounds = it.boundsInWindow() }
             .pointerInput(Unit) {
-                    val doubleWindow = viewConfiguration.doubleTapTimeoutMillis + 60L
+                    val doubleWindow = viewConfiguration.doubleTapTimeoutMillis
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        if (SpoilerTouch.downAt == down.uptimeMillis) return@awaitEachGesture
+                        if (down.isConsumed) return@awaitEachGesture
                         val inside = bounds.contains(androidx.compose.ui.geometry.Offset(rowBounds.left + down.position.x, rowBounds.top + down.position.y))
                         val press = androidx.compose.foundation.interaction.PressInteraction.Press(down.position)
                         val pointAt = { x: Float, y: Float -> androidx.compose.ui.geometry.Rect(rowBounds.left + x, rowBounds.top + y, rowBounds.left + x, rowBounds.top + y) }
@@ -1394,23 +1399,16 @@ internal fun MessageBubble(
                             latestTap(pointAt(up.position.x, up.position.y))
                             return@awaitEachGesture
                         }
-                        val second = withTimeoutOrNull(MenuOpenDelayMs) { awaitFirstDown(requireUnconsumed = false) }
+                        val second = withTimeoutOrNull(doubleWindow) { awaitFirstDown(requireUnconsumed = false) }
                         if (second != null) {
                             second.consume()
-                            waitForUpOrCancellation()?.consume()
+                            val secondUp = waitForUpOrCancellation() ?: return@awaitEachGesture
+                            secondUp.consume()
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             latestDoubleTap()
                             return@awaitEachGesture
                         }
                         latestTap(pointAt(up.position.x, up.position.y))
-                        val late = withTimeoutOrNull(doubleWindow - MenuOpenDelayMs) { awaitFirstDown(requireUnconsumed = false) }
-                            ?: withTimeoutOrNull(LateInputMs) { awaitFirstDown(requireUnconsumed = false) }?.takeIf { it.uptimeMillis - up.uptimeMillis <= doubleWindow }
-                        if (late != null) {
-                            late.consume()
-                            waitForUpOrCancellation()?.consume()
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            latestDoubleTap()
-                        }
                     }
                 }
                 .padding(top = if (joinsAbove) 2.dp else 6.dp),
@@ -1627,9 +1625,9 @@ internal fun MessageBubble(
                                 val radius by androidx.compose.animation.core.animateDpAsState(if (chosen) 16.dp else 10.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "rr")
                                 val chipColor by androidx.compose.animation.animateColorAsState(if (chosen) MaterialTheme.colorScheme.primary else onContainer.copy(alpha = 0.1f), MaterialTheme.motionScheme.fastEffectsSpec(), label = "rc")
                                 val chipContent by androidx.compose.animation.animateColorAsState(if (chosen) MaterialTheme.colorScheme.onPrimary else onContainer, MaterialTheme.motionScheme.fastEffectsSpec(), label = "rt")
-                                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
                                 Surface(
-                                    onClick = { onReact(reaction.emoji) },
+                                    checked = chosen,
+                                    onCheckedChange = { onReact(reaction.emoji) },
                                     shape = RoundedCornerShape(radius),
                                     color = chipColor,
                                     contentColor = chipContent,
@@ -1658,12 +1656,10 @@ internal fun MessageBubble(
                                         }
                                     }
                                 }
-                                }
                             } }
                             reactionGhosts.forEach { (emoji, count) -> androidx.compose.runtime.key("ghost$emoji") {
                                 val shrink = remember { androidx.compose.animation.core.Animatable(1f) }
                                 LaunchedEffect(Unit) { shrink.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-                                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = onContainer.copy(alpha = 0.1f),
@@ -1678,7 +1674,6 @@ internal fun MessageBubble(
                                         ReactionGlyph(emoji, 18.dp)
                                         Text(count.toString(), style = MaterialTheme.typography.labelMedium)
                                     }
-                                }
                                 }
                             } }
                             meta(onContainer.copy(alpha = 0.7f))
@@ -2325,7 +2320,7 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatController, onOpenChat: (Long) -> Unit) {
+internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatController, onOpenChat: (Long) -> Unit) {
     val forward = ForwardDrafts.map[controller.chatId].takeIf { editing == null }
     var forwardMenu by remember { mutableStateOf(false) }
     var forwardPick by remember { mutableStateOf(false) }
@@ -2406,6 +2401,8 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     val sendHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val graphForSend = com.pixelgram.android.LocalGraph.current
     val sendSnapshot by graphForSend.store.snapshot.collectAsState()
+    val variables = remember(graphForSend, sendSnapshot.meId) { graphForSend.variables(sendSnapshot.meId) }.state
+    val captionLimit = if (sendSnapshot.users[sendSnapshot.meId]?.premium == true) 2048 else 1024
     val reminderChat = controller.chatId == sendSnapshot.meId
     val privateUser = remember(controller.chatId, sendSnapshot.meId) {
         (graphForSend.store.chat(controller.chatId)?.type as? TdApi.ChatTypePrivate)?.userId?.let { id ->
@@ -2467,7 +2464,8 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     preparing?.let { paths ->
         SendPhotosSheet(
             paths = paths,
-            caption = text,
+            caption = draft,
+            captionLimit = captionLimit,
             onDismiss = { preparing = null },
             onRound = { path ->
                 preparing = null
@@ -2484,9 +2482,15 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
     Column {
     ComposerSuggestions(
         controller.chatId,
-        draft.text,
-        draft.value.selection.start,
+        draft,
+        variables,
         inlineBot,
+        onVariable = { range, entry ->
+            if (draft.variableQuery(variables) == range) {
+                draft = draft.insertVariable(range, variables.trigger, entry)
+                focus.requestFocus()
+            }
+        },
         onInsert = { username ->
             val cursor = draft.value.selection.start.coerceIn(0, draft.text.length)
             val start = draft.text.lastIndexOf('@', cursor - 1).coerceAtLeast(0)
@@ -2537,7 +2541,9 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                     },
                 )
             }
-            val linkInDraft = remember(draft.text) { LinkRegex.containsMatchIn(draft.text) }
+            val linkInDraft = remember(draft.text, draft.variables) {
+                LinkRegex.containsMatchIn(draft.text) || draft.variables.any { LinkRegex.containsMatchIn(it.replacement) }
+            }
             var includePreview by remember(controller.chatId) { mutableStateOf(true) }
             AnimatedVisibility(linkInDraft && editing == null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 ListItem(
@@ -2657,8 +2663,13 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                     else -> Unit
                 }
             }
-            val sendDraft: (TdApi.MessageSendOptions?) -> Unit = { options ->
-                val formatted = draft.formatted()
+            val sendDraft: (TdApi.MessageSendOptions?) -> Unit = send@{ options ->
+                val limit = if (editing != null && editing.content !is TdApi.MessageText) captionLimit else 4096
+                val formatted = draft.expanded(limit)?.formatted()
+                if (formatted == null) {
+                    com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.variable_too_long, limit))
+                    return@send
+                }
                 if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(formatted, markdown, options, skipPreview = !includePreview)
                 if (forward != null) {
                     ForwardDrafts.map.remove(controller.chatId)
@@ -2723,12 +2734,18 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                             val end = draft.value.selection.end.coerceIn(0, current.layoutInput.text.length)
                             runCatching { caretRequester.bringIntoView(current.getCursorRect(end)) }
                         }
-                        val mathAnswer = remember(draft.text, caretPrefs.inlineMath) {
+                        val arithmetic = remember(draft.text, caretPrefs.inlineMath) {
                             if (caretPrefs.inlineMath) com.pixelgram.android.util.InlineMath.answer(draft.text) else null
-                        }?.takeIf { draft.value.selection.collapsed && draft.value.selection.end == draft.text.length }
-                        val ghostFade = remember { androidx.compose.animation.core.Animatable(0f) }
-                        LaunchedEffect(mathAnswer) {
-                            if (mathAnswer == null) ghostFade.snapTo(0f) else ghostFade.animateTo(1f, androidx.compose.animation.core.tween(GhostFadeMs))
+                        }
+                        val mathAnswer = (arithmetic ?: com.pixelgram.android.ui.components.rateSuggestion(draft.text))
+                            ?.takeIf { draft.value.selection.collapsed && draft.value.selection.end == draft.text.length }
+                        val ghostFade = remember(controller) { androidx.compose.animation.core.Animatable(0f) }
+                        var previousAnswer by remember(controller) { mutableStateOf<Pair<String, String>?>(null) }
+                        val ghost = mathAnswer ?: previousAnswer?.takeIf { it.first == draft.text }?.second
+                        LaunchedEffect(mathAnswer, draft.text) {
+                            if (mathAnswer != null) previousAnswer = draft.text.dropLast(1) to mathAnswer
+                            ghostFade.animateTo(if (mathAnswer == null) 0f else 1f, androidx.compose.animation.core.tween(GhostFadeMs))
+                            if (mathAnswer == null) previousAnswer = null
                         }
                         var settled by remember { mutableStateOf<IntRange?>(null) }
                         val settle = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -2757,10 +2774,11 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                                 draft.entities,
                                 accent,
                                 onSurface,
-                                mathAnswer,
+                                ghost,
                                 ghostColor.copy(alpha = GhostAlpha * ghostFade.value),
                                 settled,
                                 androidx.compose.ui.graphics.lerp(ghostColor, onSurface, settle.value),
+                                draft.variables,
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -2790,6 +2808,10 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                                     inner()
                                     val layout = fieldLayout
                                     if (layout != null) {
+                                        val strikes = draft.entities.filter { it.type is TdApi.TextEntityTypeStrikethrough }
+                                        if (strikes.isNotEmpty()) Spacer(Modifier.matchParentSize().drawBehind {
+                                            for (e in strikes) drawWavyStrike(layout, e.offset until (e.offset + e.length), onSurface)
+                                        })
                                         val density = androidx.compose.ui.platform.LocalDensity.current
                                         draft.entities.filter { it.type is TdApi.TextEntityTypeCustomEmoji }.forEachIndexed { index, e ->
                                             val type = e.type as TdApi.TextEntityTypeCustomEmoji
@@ -2939,7 +2961,7 @@ private fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: ChatC
                 }
             }
             if (sendOptions) SendOptionsPopup(
-                preview = draft.text.ifBlank { forward?.let { "…" } ?: "" },
+                preview = (draft.expanded(4096)?.text ?: draft.text).ifBlank { forward?.let { "…" } ?: "" },
                 effects = privateUser != null,
                 canWhenOnline = privateUser != null && !reminderChat,
                 onDismiss = { sendOptions = false },
@@ -3033,16 +3055,16 @@ private fun FormatPopup(
                             FormatRow(stringResource(R.string.format_spoiler), base, draft.has(Format.Spoiler), accent) { onFormat(Format.Spoiler) }
                             FormatRow(stringResource(R.string.format_bold), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), draft.has(Format.Bold), accent) { onFormat(Format.Bold) }
                             FormatRow(stringResource(R.string.format_italic), base.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), draft.has(Format.Italic), accent) { onFormat(Format.Italic) }
-                            FormatRow(stringResource(R.string.format_bold_italic), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), draft.has(Format.Bold) && draft.has(Format.Italic), accent, onBoldItalic)
+                            FormatRow(stringResource(R.string.format_bold_italic), base.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), draft.has(Format.Bold) && draft.has(Format.Italic), accent, onClick = onBoldItalic)
                             FormatRow(stringResource(R.string.format_mono), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), draft.has(Format.Mono), accent) { onFormat(Format.Mono) }
                             FormatRow(stringResource(R.string.format_code), base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), draft.has(Format.Code), accent) { onFormat(Format.Code) }
-                            FormatRow(stringResource(R.string.format_strike), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough), draft.has(Format.Strike), accent) { onFormat(Format.Strike) }
+                            FormatRow(stringResource(R.string.format_strike), base, draft.has(Format.Strike), accent, strike = true) { onFormat(Format.Strike) }
                             FormatRow(stringResource(R.string.format_underline), base.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), draft.has(Format.Underline), accent) { onFormat(Format.Underline) }
                             FormatRow(stringResource(R.string.format_link), base, draft.has(Format.Link), accent) { onFormat(Format.Link) }
-                            FormatRow(stringResource(R.string.format_date), base, draft.has(Format.Date), accent, onDate)
+                            FormatRow(stringResource(R.string.format_date), base, draft.has(Format.Date), accent, onClick = onDate)
                         }
-                        if (canClear) FormatRow(stringResource(R.string.format_clear), base, false, accent, onClear)
-                        FormatRow(stringResource(if (markdown) R.string.format_markdown_off else R.string.format_markdown_on), base, false, accent, onMarkdown)
+                        if (canClear) FormatRow(stringResource(R.string.format_clear), base, false, accent, onClick = onClear)
+                        FormatRow(stringResource(if (markdown) R.string.format_markdown_off else R.string.format_markdown_on), base, false, accent, onClick = onMarkdown)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -3059,21 +3081,27 @@ private fun FormatPopup(
 }
 
 @Composable
-private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, active: Boolean, accent: Color, onClick: () -> Unit) {
+private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, active: Boolean, accent: Color, strike: Boolean = false, onClick: () -> Unit) {
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val tint = if (active) accent else MaterialTheme.colorScheme.onSurface
     Text(
         label,
         style = if (active) style.copy(color = accent) else style,
+        onTextLayout = { if (strike) layout = it },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp).drawBehind {
+            if (strike) layout?.let { drawWavyStrike(it, label.indices, tint) }
+        },
     )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, String) -> Unit) {
+private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimit: Int, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, TdApi.FormattedText) -> Unit) {
     val items = remember(paths) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(paths) } }
-    var text by remember { mutableStateOf(caption) }
+    var draft by remember(paths) { mutableStateOf(caption) }
+    val formatted = remember(draft, captionLimit) { draft.expanded(captionLimit)?.formatted() }
     val edits = remember(paths) { androidx.compose.runtime.mutableStateMapOf<String, PhotoEdit>() }
     val videoEdits = remember(paths) { androidx.compose.runtime.mutableStateMapOf<String, VideoEdit>() }
     var hd by remember { mutableStateOf(false) }
@@ -3085,7 +3113,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
     val single = items.singleOrNull()
     val round = items.size == 1 && single != null && isVideoPath(single) && videoEdits[single]?.round == true
     val send = {
-        if (!exporting) {
+        if (!exporting && (round || formatted != null)) {
             exporting = true
             val list = items.toList()
             val edited = edits.toMap()
@@ -3094,8 +3122,16 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
                 if (round) {
                     val path = list.first()
                     val edit = videoEdited[path]!!.let { if (it.endMs < 0 || it.endMs - it.startMs > 60_000) it.copy(endMs = it.startMs + minOf(60_000L, videoInfo(path).durationMs - it.startMs)) else it }
-                    val out = runCatching { exportVideo(context, path, edit) }.getOrDefault(path)
-                    exporting = false
+                    val out = try {
+                        exportVideo(context, path, edit)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.round_export_failed))
+                        return@launch
+                    } finally {
+                        exporting = false
+                    }
                     onRound(out)
                     return@launch
                 }
@@ -3104,7 +3140,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
                     else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.export(context, path, edited[path] ?: PhotoEdit(), hd) }.getOrDefault(path) }
                 }
                 exporting = false
-                onSend(out, text)
+                onSend(out, requireNotNull(formatted))
             }
         }
     }
@@ -3113,8 +3149,8 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
             path = path,
             edit = edits[path] ?: PhotoEdit(),
             hd = hd,
-            caption = text,
-            onCaption = { text = it },
+            caption = draft.text,
+            onCaption = { draft = draft.edit(androidx.compose.ui.text.input.TextFieldValue(it)) },
             onHd = { hd = !hd },
             onApply = { edits[path] = it },
             onClose = { editing = null },
@@ -3193,8 +3229,10 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
                 }
             }
             if (!round) androidx.compose.material3.OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
+                value = draft.value,
+                onValueChange = { draft = draft.edit(it) },
+                isError = formatted == null,
+                supportingText = if (formatted == null) ({ Text(stringResource(R.string.variable_too_long, captionLimit)) }) else null,
                 placeholder = { Text(stringResource(R.string.send_caption_hint)) },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 5,
@@ -3211,7 +3249,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: String, onDismiss: () 
                 Spacer(Modifier.weight(1f))
                 FilledIconButton(
                     onClick = { send() },
-                    enabled = items.isNotEmpty() && !exporting,
+                    enabled = items.isNotEmpty() && !exporting && (round || formatted != null),
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.size(64.dp),
                 ) {
@@ -3325,7 +3363,7 @@ private fun MessageTranslationHost() {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MessageMenu(
+internal fun MessageMenu(
     message: UiMessage,
     anchor: androidx.compose.ui.geometry.Rect,
     controller: ChatController,
@@ -3377,7 +3415,8 @@ private fun MessageMenu(
         val frozen = remember { mutableStateOf<androidx.compose.ui.unit.IntOffset?>(null) }
         androidx.compose.ui.layout.Layout(
             content = {
-                Box(Modifier.background(Color.Black.copy(alpha = scrim)).clickable(indication = null, interactionSource = null) {
+                val dismissLabel = stringResource(R.string.action_close)
+                Box(Modifier.background(Color.Black.copy(alpha = scrim)).semantics { contentDescription = dismissLabel }.clickable(indication = null, interactionSource = null) {
                     if (System.currentTimeMillis() - openedAt < QuickReactMs) close(onQuickReact) else close {}
                 })
                 androidx.compose.animation.AnimatedVisibility(
@@ -3396,26 +3435,18 @@ private fun MessageMenu(
                             items(shown.size) { i ->
                                 val emoji = shown[i]
                                 val chosen = message.reactions.any { it.emoji == emoji && it.chosen }
-                                Box(
-                                    Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(if (chosen) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                        .clickable { close { controller.react(message, emoji) } },
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(emoji, fontSize = 24.sp) }
+                                androidx.compose.material3.IconToggleButton(
+                                    checked = chosen,
+                                    onCheckedChange = { close { controller.react(message, emoji) } },
+                                    modifier = Modifier.size(48.dp),
+                                    colors = androidx.compose.material3.IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                                ) { ReactionGlyph(emoji, 28.dp) }
                             }
                             item {
-                                Box(
-                                    Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .clickable { allReactions = !allReactions },
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                                IconButton(onClick = { allReactions = !allReactions }, modifier = Modifier.size(48.dp)) {
                                     Icon(
                                         Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        null,
+                                        stringResource(if (allReactions) R.string.player_collapse else R.string.admin_reactions_all),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = if (allReactions) 90f else 0f },
                                     )
@@ -3504,7 +3535,7 @@ private fun MessageMenu(
                         if (!restrict) add(Triple(Icons.Rounded.CheckCircle, context.getString(R.string.action_select)) { close(onMultiSelect) })
                     }
                     val canDelete = props?.let { it.canBeDeletedOnlyForSelf || it.canBeDeletedForAllUsers } ?: false
-                    Column(Modifier.width(MenuWidth), verticalArrangement = Arrangement.spacedBy(MenuGap)) {
+                    Column(Modifier.width(MenuWidth).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing)) {
                         var details by remember { mutableStateOf(false) }
                         androidx.compose.animation.AnimatedContent(details, label = "menu-details") { open ->
                             if (open) {
@@ -3512,44 +3543,43 @@ private fun MessageMenu(
                                     MessageDetails(controller.chatId, message) { details = false }
                                 }
                             } else {
-                                MenuGroup(primary.size + 1) { segment ->
-                                    Surface(shape = segment(0), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                        MenuHeader(controller.chatId, message) { details = true }
-                                    }
-                                    primary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, segment(i + 1), action) }
+                                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                                    MenuHeader(controller.chatId, message) { details = true }
+                                    primary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, MenuDefaults.itemShape(i, primary.size).shape, action) }
                                 }
                             }
                         }
-                        if (secondary.isNotEmpty()) MenuGroup(secondary.size) { segment ->
-                            secondary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, segment(i), action) }
+                        if (secondary.isNotEmpty()) DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            secondary.forEachIndexed { i, (icon, label, action) -> MenuEntry(icon, label, MaterialTheme.colorScheme.onSurface, MenuDefaults.itemShape(i, secondary.size).shape, action) }
                         }
-                        if (document != null) MenuGroup(1) { segment ->
+                        if (document != null) DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                             MenuDocEntry(
                                 context.getString(R.string.action_save_downloads),
                                 docSaving,
                                 docSaved,
                                 docProgress,
-                                segment(0),
+                                MenuDefaults.itemShape(0, 1).shape,
                                 saveDoc,
                             )
                         }
-                        if (canDelete && onDelete != null) MenuGroup(1) { segment ->
-                            MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, segment(0)) { close { onDelete() } }
+                        if (canDelete && onDelete != null) DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, MenuDefaults.itemShape(0, 1).shape) { close { onDelete() } }
                         }
                     }
                 }
             },
         ) { measurables, constraints ->
-            val loose = constraints.copy(minWidth = 0, minHeight = 0)
-            val full = measurables.getOrNull(0)?.measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
-            val bar = measurables.getOrNull(1)?.measure(loose)
-            val menu = measurables.getOrNull(2)?.measure(loose)
-            if (bar == null || menu == null) {
-                return@Layout layout(constraints.maxWidth, constraints.maxHeight) { full?.place(0, 0) }
-            }
             val margin = with(density) { 12.dp.roundToPx() }
             val gap = with(density) { 8.dp.roundToPx() }
             val top = with(density) { 40.dp.roundToPx() }
+            val loose = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (constraints.maxWidth - margin * 2).coerceAtLeast(0))
+            val full = measurables.getOrNull(0)?.measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
+            val bar = measurables.getOrNull(1)?.measure(loose)
+            val maxMenuHeight = (constraints.maxHeight - top - (bar?.height ?: 0) - gap - margin).coerceAtLeast(0)
+            val menu = measurables.getOrNull(2)?.measure(loose.copy(maxHeight = maxMenuHeight))
+            if (bar == null || menu == null) {
+                return@Layout layout(constraints.maxWidth, constraints.maxHeight) { full?.place(0, 0) }
+            }
             val bottomLimit = constraints.maxHeight - margin
             fun x(width: Int): Int {
                 val raw = if (message.outgoing) anchor.right.toInt() - width else anchor.left.toInt()
@@ -3565,24 +3595,9 @@ private fun MessageMenu(
             }
             layout(constraints.maxWidth, constraints.maxHeight) {
                 full?.place(0, 0)
-                bar.place(x(bar.width), if (belowFits) (anchor.top.toInt() - gap - bar.height).coerceAtLeast(top) else target.y - gap - bar.height)
-                menu.place(target.x, target.y)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuGroup(count: Int, content: @Composable (segment: (Int) -> androidx.compose.ui.graphics.Shape) -> Unit) {
-    Surface(shape = RoundedCornerShape(MenuOuter), color = Color.Transparent, shadowElevation = 6.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(MenuSegmentGap)) {
-            content { i ->
-                RoundedCornerShape(
-                    topStart = if (i == 0) MenuOuter else MenuInner,
-                    topEnd = if (i == 0) MenuOuter else MenuInner,
-                    bottomStart = if (i == count - 1) MenuOuter else MenuInner,
-                    bottomEnd = if (i == count - 1) MenuOuter else MenuInner,
-                )
+                val y = target.y.coerceIn(top + bar.height + gap, (bottomLimit - menu.height).coerceAtLeast(top + bar.height + gap))
+                bar.place(x(bar.width), if (belowFits) (anchor.top.toInt() - gap - bar.height).coerceIn(top, y - gap - bar.height) else y - gap - bar.height)
+                menu.place(x(menu.width), y)
             }
         }
     }
@@ -3609,39 +3624,37 @@ internal fun openDownloadsFolder(context: android.content.Context) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MenuDocEntry(label: String, saving: Boolean, saved: Boolean, progress: com.pixelgram.android.td.FileProgress?, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     val tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Icon(if (saved) Icons.Rounded.CheckCircle else Icons.Rounded.Download, null, tint = tint, modifier = Modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint, modifier = Modifier.weight(1f))
-        if (saving) androidx.compose.material3.LinearWavyProgressIndicator(
-            progress = { if (progress != null && progress.total > 0) (progress.downloaded.toFloat() / progress.total).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.width(72.dp).height(8.dp),
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-    }
+    DropdownMenuItem(
+        shape = shape,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        leadingIcon = { Icon(if (saved) Icons.Rounded.CheckCircle else Icons.Rounded.Download, null, tint = tint) },
+        text = {
+            Column {
+                Text(label, color = tint)
+                if (saving) androidx.compose.material3.LinearWavyProgressIndicator(
+                    progress = { if (progress != null && progress.total > 0) (progress.downloaded.toFloat() / progress.total).coerceIn(0f, 1f) else 0f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                )
+            }
+        },
+    )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MenuEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.bodyMedium)
-    }
+    DropdownMenuItem(
+        shape = shape,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        leadingIcon = { Icon(icon, null, tint = tint) },
+        text = { Text(label, color = tint) },
+    )
 }
 
 @Composable
@@ -3658,11 +3671,8 @@ private fun SelectTextDialog(message: UiMessage, onDismiss: () -> Unit) {
     )
 }
 
-private val MenuWidth = 196.dp
-private val MenuGap = 8.dp
-private val MenuSegmentGap = 2.dp
+private val MenuWidth = 240.dp
 private val MenuOuter = 20.dp
-private val MenuInner = 4.dp
 private const val QuickReactMs = 300L
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -3986,64 +3996,64 @@ private fun PlainText(
     }
     val reportAll: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { strikeLayout = it; report(it) }
 
+    val excluded = remember(entities) {
+        entities.filter { it.type is TdApi.TextEntityTypeCode || it.type is TdApi.TextEntityTypePre || it.type is TdApi.TextEntityTypePreCode || it.type is TdApi.TextEntityTypeSpoiler }
+            .map { it.offset until it.offset + it.length }
+    }
+    val base = remember(text, entities, link, content) { formatted(text, entities, link, content, SpoilerMode.Shown) }
+    val priced = com.pixelgram.android.ui.components.pricedText(base, link, excluded)
     if (!hasSpoiler) {
-        com.pixelgram.android.ui.components.OverlayEmojiText(formatted(text, entities, link, content), inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier.then(wave), onTextLayout = reportAll)
+        com.pixelgram.android.ui.components.OverlayEmojiText(priced, inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier.then(wave), onTextLayout = reportAll)
         return
     }
-    var revealed by remember(text) { mutableStateOf(false) }
+    var revealed by remember(text, entities) { mutableStateOf(false) }
     val blurSupported = android.os.Build.VERSION.SDK_INT >= 31
     val radius by androidx.compose.animation.core.animateDpAsState(if (revealed) 0.dp else SpoilerBlur, MaterialTheme.motionScheme.slowEffectsSpec(), label = "spoiler")
     var spoilerLayout by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val ranges = remember(entities) { entities.filter { it.type is TdApi.TextEntityTypeSpoiler }.map { it.offset until (it.offset + it.length) } }
-    val path = remember(spoilerLayout, ranges) {
+    val hiddenText = remember(text, entities, link, content, blurSupported) {
+        val hidden = formatted(text, entities, link, content, if (blurSupported) SpoilerMode.Hidden else SpoilerMode.Block).flatMapAnnotations { span ->
+            if (span.item is androidx.compose.ui.text.LinkAnnotation && ranges.any { it.first < span.end && it.last >= span.start }) emptyList()
+            else listOf(span)
+        }
+        androidx.compose.ui.text.AnnotatedString.Builder(hidden).apply {
+            val styles = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = Color.Transparent))
+            for (range in ranges) {
+                if (range.isEmpty() || range.first < 0 || range.last >= text.length) continue
+                val reveal = androidx.compose.ui.text.LinkAnnotation.Clickable("spoiler-${range.first}", styles) { revealed = true }
+                addLink(reveal, range.first, range.last + 1)
+            }
+        }.toAnnotatedString()
+    }
+    val hiddenPriced = com.pixelgram.android.ui.components.pricedText(hiddenText, link, excluded)
+    val visibleEmoji = remember(inline, ranges) {
+        inline.filterNot { slot -> ranges.any { it.first < slot.end && it.last >= slot.start } }
+    }
+    val path = remember(spoilerLayout, ranges, density) {
         androidx.compose.ui.graphics.Path().apply { spoilerLayout?.let { l -> ranges.forEach { addPath(spoilerPill(l, it.first, it.last + 1, density)) } } }
     }
     val trackLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { spoilerLayout = it; report(it) }
-    Box(
-        modifier.pointerInput(revealed) {
-            if (revealed) return@pointerInput
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                SpoilerTouch.downAt = down.uptimeMillis
-                val up = waitForUpOrCancellation()
-                if (up != null) {
-                    up.consume()
-                    revealed = true
-                }
-            }
-        },
-    ) {
+    Box(modifier.padding(horizontal = 3.dp)) {
         when {
-            revealed && radius == 0.dp -> com.pixelgram.android.ui.components.OverlayEmojiText(formatted(text, entities, link, content, SpoilerMode.Shown), inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = reportAll, modifier = wave)
-            !blurSupported -> com.pixelgram.android.ui.components.OverlayEmojiText(formatted(text, entities, link, content, SpoilerMode.Block), inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = report)
+            revealed && radius == 0.dp -> com.pixelgram.android.ui.components.OverlayEmojiText(priced, inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = reportAll, modifier = wave)
+            !blurSupported -> com.pixelgram.android.ui.components.OverlayEmojiText(hiddenPriced, visibleEmoji, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = trackLayout)
             else -> {
                 val strength = radius / SpoilerBlur
-                val shape = remember(path) {
-                    object : androidx.compose.ui.graphics.Shape {
-                        override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) = androidx.compose.ui.graphics.Outline.Generic(path)
-                    }
-                }
-                com.pixelgram.android.ui.components.OverlayEmojiText(formatted(text, entities, link, content, SpoilerMode.Hidden), inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = trackLayout)
+                com.pixelgram.android.ui.components.OverlayEmojiText(hiddenPriced, visibleEmoji, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = trackLayout)
                 Text(
-                    formatted(text, entities, link, content, SpoilerMode.Shown),
+                    androidx.compose.ui.text.AnnotatedString(priced.text, priced.spanStyles, priced.paragraphStyles),
                     style = style,
                     maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer {
-                        clip = true
-                        this.shape = shape
-                        alpha = strength
-                    }.blur(SpoilerBlur * strength, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+                    modifier = Modifier.clearAndSetSemantics {}.drawWithContent { clipPath(path) { this@drawWithContent.drawContent() } }
+                        .graphicsLayer { alpha = strength; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+                        .blur(SpoilerBlur * strength, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
                 )
                 if (!revealed) SpoilerShimmer(path, content, Modifier.matchParentSize())
             }
         }
     }
-}
-
-object SpoilerTouch {
-    var downAt = -1L
 }
 
 @Composable
@@ -4067,6 +4077,7 @@ private fun SpoilerShimmer(path: androidx.compose.ui.graphics.Path, tint: Color,
                         start = androidx.compose.ui.geometry.Offset(x - band, bounds.top),
                         end = androidx.compose.ui.geometry.Offset(x + band, bounds.bottom),
                     ),
+                    topLeft = bounds.topLeft, size = bounds.size,
                 )
             }
         },
@@ -4088,11 +4099,10 @@ private fun spoilerPill(layout: androidx.compose.ui.text.TextLayoutResult, start
             val charStart = if (first) from else layout.getLineStart(line)
             var charEnd = if (last) to else layout.getLineEnd(line, visibleEnd = true)
             if (charEnd > charStart && layout.layoutInput.text[charEnd - 1] == '\n') charEnd -= 1
-            if (charStart >= charEnd && firstLine != lastLine) continue
-            val startBox = layout.getBoundingBox(charStart)
-            val endBox = layout.getBoundingBox(maxOf(charStart, charEnd - 1))
-            val left = if (first) startBox.left else layout.getLineLeft(line)
-            val right = if (last) endBox.right else layout.getLineRight(line)
+            if (charStart >= charEnd) continue
+            val extent = layout.getPathForRange(charStart, charEnd).getBounds()
+            val left = extent.left
+            val right = extent.right
             val lineTop = layout.getLineTop(line)
             val lineBottom = layout.getLineBottom(line)
             val centerY = (lineTop + lineBottom) / 2f
@@ -4525,7 +4535,7 @@ private fun BusinessBotBar(graph: AppGraph, chatId: Long, bar: TdApi.BusinessBot
                 modifier = Modifier.height(36.dp),
             ) { Text(stringResource(if (bar.isBotPaused) R.string.business_bot_resume else R.string.business_bot_pause)) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
                 com.pixelgram.android.ui.components.ExpressiveMenu(
                     menu,
                     { menu = false },

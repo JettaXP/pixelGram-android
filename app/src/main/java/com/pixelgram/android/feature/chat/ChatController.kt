@@ -524,7 +524,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         scope.launch { block() }
     }
 
-    private fun videoContent(path: String, caption: String): TdApi.InputMessageContent {
+    private fun videoContent(path: String, caption: TdApi.FormattedText): TdApi.InputMessageContent {
         val retriever = android.media.MediaMetadataRetriever()
         var width = 0
         var height = 0
@@ -547,16 +547,19 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 this.height = height
                 supportsStreaming = true
             }
-            this.caption = TdApi.FormattedText(caption, emptyArray())
+            this.caption = caption
         }
     }
 
-    fun sendPhotos(paths: List<String>, caption: String) {
+    fun sendPhotos(paths: List<String>, caption: TdApi.FormattedText) {
         if (paths.isEmpty()) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
+        val premium = graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true
         val contents = paths.mapIndexed { index, path ->
-            if (isVideoPath(path)) return@mapIndexed videoContent(path, if (index == 0) caption.trim() else "")
+            val body = if (index == 0) TdApi.FormattedText(caption.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(caption.entities, premium))
+                else TdApi.FormattedText("", emptyArray())
+            if (isVideoPath(path)) return@mapIndexed videoContent(path, body)
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             runCatching { android.graphics.BitmapFactory.decodeFile(path, bounds) }
             TdApi.InputMessagePhoto().apply {
@@ -566,7 +569,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                     width = bounds.outWidth.coerceAtLeast(0)
                     height = bounds.outHeight.coerceAtLeast(0)
                 }
-                this.caption = TdApi.FormattedText(if (index == 0) caption.trim() else "", emptyArray())
+                this.caption = body
             }
         }
         scope.launch {

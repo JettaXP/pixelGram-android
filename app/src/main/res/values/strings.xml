@@ -272,7 +272,12 @@
     <string name="chat_delete">Delete chat</string>
     <string name="chat_leave">Leave</string>
     <string name="chat_delete_title">Delete this chat?</string>
-    <string name="chat_leave_title">Leave this chat?</string>
+    <string name="channel_leave_title">Leave this channel?</string>
+    <string name="group_leave_title">Leave this group?</string>
+    <string name="chat_leave_selected_title">Leave the selected chats?</string>
+    <string name="chat_delete_selected_title">Delete the selected chats?</string>
+    <string name="chat_remove_mixed_title">Leave groups and channels and delete the other chats?</string>
+    <string name="chat_remove_mixed">Leave and delete</string>
     <string name="forward_to">Forward to</string>
     <string name="chat_typing">typing…</string>
     <string name="chat_typing_named">%1$s is typing…</string>
@@ -340,7 +345,9 @@
     <string name="pixel_icon_pack">Icon pack</string>
     <string name="pixel_custom_packs">Custom icon packs</string>
     <string name="pixel_import_icons">Choose an .icons file</string>
-    <string name="pixel_import_icons_failed">Couldn’t load the pack. Choose a compatible .icons file up to 16 MB.</string>
+    <string name="pixel_import_icons_failed">Couldn’t read this icon pack. Choose a compatible .icons file.</string>
+    <string name="pixel_icons_too_large">The icon pack exceeds 16 MB.</string>
+    <string name="round_export_failed">Couldn’t prepare the video message. Check the video and audio tracks.</string>
     <string name="pixel_icons_installed">Icon pack installed</string>
     <string name="pixel_icons_duplicate">This icon pack is already installed</string>
     <string name="pixel_icons_incomplete">Some icons are missing. Material icons will be used in their place.</string>
@@ -524,7 +531,8 @@
     <string name="content_poll_vote">Vote</string>
     <string name="content_story">Story</string>
     <string name="content_story_open">Tap to view</string>
-    <string name="content_call_cancelled">Cancelled call</string>
+    <string name="content_call_cancelled">Canceled call</string>
+    <string name="content_call_declined">Declined call</string>
     <string name="content_call_missed">Missed call</string>
     <string name="content_call_out">Outgoing call</string>
     <string name="content_call_in">Incoming call</string>

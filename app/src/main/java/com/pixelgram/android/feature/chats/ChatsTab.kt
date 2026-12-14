@@ -34,6 +34,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Search
@@ -675,7 +676,9 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
                     Icon(if (allMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.Rounded.VolumeOff, stringResource(if (allMuted) R.string.chat_unmute else R.string.chat_mute))
                 }
                 androidx.compose.material3.IconButton(onClick = { confirmDelete = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) {
-                    Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.error)
+                    val leaving = rows.all { it.kind.canLeave }
+                    val label = if (leaving) R.string.chat_leave else if (rows.any { it.kind.canLeave }) R.string.chat_remove_mixed else R.string.action_delete
+                    Icon(if (leaving) Icons.AutoMirrored.Rounded.Logout else Icons.Rounded.Delete, stringResource(label), tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -709,19 +712,10 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
         }
     }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            icon = { Icon(Icons.Rounded.Delete, null) },
-            title = { Text(stringResource(R.string.chat_delete_title)) },
-            text = { Text(rows.joinToString { it.title }, maxLines = 4, overflow = TextOverflow.Ellipsis) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmDelete = false
-                    run(rows.map { if (it.kind == ChatKind.Group || it.kind == ChatKind.Forum || it.kind == ChatKind.Channel) TdApi.LeaveChat(it.id) else TdApi.DeleteChatHistory(it.id, true, false) })
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ChatRemovalDialog(rows.map { it.kind }, rows.joinToString { it.title }, onDismiss = { confirmDelete = false }) {
+            confirmDelete = false
+            run(rows.map { it.removalRequest() })
+        }
     }
 }
 
@@ -859,6 +853,11 @@ private val albumCache = java.util.concurrent.ConcurrentHashMap<Long, AlbumInfo>
 @Composable
 private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val preview = row.preview
+    if (preview?.call != null) {
+        Text(preview.call.label(androidx.compose.ui.platform.LocalContext.current), modifier = modifier,
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        return
+    }
     val graph = com.pixelgram.android.LocalGraph.current
     val album by androidx.compose.runtime.produceState(preview?.albumId?.takeIf { it != 0L }?.let { albumCache[it] }, preview?.albumId, preview?.messageId) {
         val albumId = preview?.albumId ?: 0L
@@ -983,12 +982,15 @@ internal fun previewLabel(kind: PreviewKind): String? = when (kind) {
     PreviewKind.Poll -> stringResource(R.string.preview_poll)
     PreviewKind.Location -> stringResource(R.string.preview_location)
     PreviewKind.Contact -> stringResource(R.string.preview_contact)
+    PreviewKind.Call -> stringResource(R.string.profile_call)
     PreviewKind.Service -> stringResource(R.string.preview_service)
     PreviewKind.Gift -> "🎁 " + stringResource(R.string.preview_gift)
     PreviewKind.Other -> null
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun ChatRow.removalRequest() = if (kind.canLeave) TdApi.LeaveChat(id) else TdApi.DeleteChatHistory(id, true, false)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.ui.geometry.Rect, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -1003,21 +1005,7 @@ private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.
         else -> TdApi.ChatListMain()
     }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = onDismiss,
-            icon = { Icon(Icons.Rounded.Delete, null) },
-            title = { Text(stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) R.string.chat_leave_title else R.string.chat_delete_title)) },
-            text = { Text(row.title) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    run(
-                        if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) TdApi.LeaveChat(row.id)
-                        else TdApi.DeleteChatHistory(row.id, true, false),
-                    )
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ChatRemovalDialog(listOf(row.kind), row.title, onDismiss) { run(row.removalRequest()) }
         return
     }
     val entries = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
@@ -1070,30 +1058,25 @@ private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.
             enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)),
         ) {
             androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
-                    androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-                        entries.forEach { (icon, label, action) -> MenuRow(icon, label, MaterialTheme.colorScheme.onSurface, action) }
+                androidx.compose.material3.DropdownMenuGroup(shapes = androidx.compose.material3.MenuDefaults.groupShape(0, 2)) {
+                    entries.forEachIndexed { i, (icon, label, action) ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            shape = androidx.compose.material3.MenuDefaults.itemShape(i, entries.size).shape,
+                            text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = action,
+                        )
                     }
                 }
-                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
-                    androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 6.dp)) {
-                        MenuRow(Icons.Rounded.Delete, stringResource(if (row.kind == ChatKind.Group || row.kind == ChatKind.Forum || row.kind == ChatKind.Channel) R.string.chat_leave else R.string.chat_delete), MaterialTheme.colorScheme.error) { confirmDelete = true }
-                    }
+                androidx.compose.material3.DropdownMenuGroup(shapes = androidx.compose.material3.MenuDefaults.groupShape(1, 2)) {
+                    val leaving = row.kind.canLeave
+                    androidx.compose.material3.DropdownMenuItem(
+                        shape = androidx.compose.material3.MenuDefaults.itemShape(0, 1).shape,
+                        text = { Text(stringResource(if (leaving) R.string.chat_leave else R.string.chat_delete), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(if (leaving) Icons.AutoMirrored.Rounded.Logout else Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { confirmDelete = true },
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    androidx.compose.foundation.layout.Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

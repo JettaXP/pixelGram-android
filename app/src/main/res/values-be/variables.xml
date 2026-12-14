@@ -1,0 +1,21 @@
+<resources>
+    <string name="variables_title">Зменныя</string>
+    <string name="variables_sub">Хуткая ўстаўка гатовых адказаў па назве</string>
+    <string name="variable_trigger">Сімвал выкліку</string>
+    <string name="variable_symbol">Сімвал</string>
+    <string name="variable_trigger_hint">Увядзіце адзін знак. Сімвал @ прызначаны для згадак і ботаў.</string>
+    <string name="variables_icons">Іконкі ў падказках</string>
+    <string name="variables_hint">Увядзіце %1$s у чаце і выберыце адказ. У чарнавіку з’явіцца яго назва. Пасля адпраўкі суразмоўца атрымае захаваны тэкст.</string>
+    <string name="variables_list">Мае зменныя</string>
+    <string name="variable_add">Дадаць зменную</string>
+    <string name="variable_edit">Змяніць зменную</string>
+    <string name="variable_delete">Выдаліць «%1$s»?</string>
+    <string name="variable_name">Назва</string>
+    <string name="variable_duplicate">Гэта назва ўжо занятая</string>
+    <string name="variable_text">Тэкст паведамлення</string>
+    <string name="variable_mono">Монашырынны шрыфт</string>
+    <string name="variable_icon">Выбраць прэміум-эмодзі</string>
+    <string name="variable_suggested">Рэкамендаваныя</string>
+    <string name="variable_no_emoji">Эмодзі недаступныя. Выберыце іншы набор або праверце злучэнне.</string>
+    <string name="variable_too_long">Скараціце паведамленне да %1$d сімвалаў перад адпраўкай.</string>
+</resources>

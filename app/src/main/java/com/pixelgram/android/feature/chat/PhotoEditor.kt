@@ -37,7 +37,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -195,7 +200,9 @@ private fun MainPage(
     val bitmap = rememberRendered(path, edit)
     Box(Modifier.fillMaxSize()) {
         FittedImage(bitmap, Modifier.fillMaxSize().padding(bottom = 140.dp))
-        TextButtonIcon(Icons.AutoMirrored.Rounded.ArrowBack, Modifier.statusBarsPadding().padding(8.dp)) { onClose() }
+        IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White)
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
@@ -211,27 +218,22 @@ private fun MainPage(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.12f), contentColor = Color.White, modifier = Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                        TextButtonIcon(Icons.Rounded.Crop) { open(EditorPage.Crop) }
-                        TextButtonIcon(Icons.Rounded.Brush) { open(EditorPage.Draw) }
-                        Box(
-                            Modifier.clip(RoundedCornerShape(8.dp)).border(2.dp, if (hd) MaterialTheme.colorScheme.primary else Color.White, RoundedCornerShape(8.dp)).clickable(onClick = onHd).padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) { Text(if (hd) "HD" else "SD", color = if (hd) MaterialTheme.colorScheme.primary else Color.White, fontWeight = FontWeight.Bold) }
-                        TextButtonIcon(Icons.Rounded.Tune) { open(EditorPage.Adjust) }
+                    Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()).fillMaxWidth()) {
+                        IconButton(onClick = { open(EditorPage.Crop) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Crop, stringResource(R.string.editor_crop), tint = Color.White) }
+                        IconButton(onClick = { open(EditorPage.Draw) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Brush, stringResource(R.string.editor_draw), tint = Color.White) }
+                        androidx.compose.material3.FilledIconToggleButton(checked = hd, onCheckedChange = { onHd() }, modifier = Modifier.size(48.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) {
+                            Text(if (hd) "HD" else "SD", fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(onClick = { open(EditorPage.Adjust) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Tune, stringResource(R.string.editor_adjust), tint = Color.White) }
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Surface(onClick = onSend, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(56.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_send)) }
+                FilledIconButton(onClick = onSend, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_send))
                 }
             }
         }
     }
-}
-
-@Composable
-private fun TextButtonIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, tint: Color = Color.White, onClick: () -> Unit) {
-    Box(modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint) }
 }
 
 @Composable
@@ -256,13 +258,13 @@ private fun BottomActions(cancel: String, done: String, onCancel: () -> Unit, on
 }
 
 @Composable
-private fun TonalIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun TonalIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, onClick: () -> Unit) {
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick,
         shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
         colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
         modifier = Modifier.size(48.dp),
-    ) { Icon(icon, null) }
+    ) { Icon(icon, stringResource(label)) }
 }
 
 @Composable
@@ -372,9 +374,10 @@ private fun CropPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
         EditorPanel {
             Text("%.1f°".format(edit.straighten), color = Color.White, style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TonalIcon(Icons.Rounded.Flip) { edit = edit.copy(flip = !edit.flip) }
-                Slider(edit.straighten, { edit = edit.copy(straighten = it) }, valueRange = -45f..45f, modifier = Modifier.weight(1f))
-                TonalIcon(Icons.Rounded.RotateLeft) {
+                TonalIcon(Icons.Rounded.Flip, R.string.editor_flip) { edit = edit.copy(flip = !edit.flip) }
+                val straighten = stringResource(R.string.editor_straighten)
+                Slider(edit.straighten, { edit = edit.copy(straighten = it) }, valueRange = -45f..45f, modifier = Modifier.weight(1f).semantics { contentDescription = straighten })
+                TonalIcon(Icons.Rounded.RotateLeft, R.string.editor_rotate) {
                     edit = edit.copy(rotation = (edit.rotation + 270) % 360)
                     crop = RectF(0f, 0f, 1f, 1f)
                 }
@@ -403,7 +406,9 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
     var live by remember { mutableStateOf<PaintItem?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp)) {
-            TextButtonIcon(Icons.AutoMirrored.Rounded.Undo) { if (items.isNotEmpty()) items.removeAt(items.lastIndex) }
+            IconButton(onClick = { items.removeAt(items.lastIndex) }, enabled = items.isNotEmpty()) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.editor_undo), tint = Color.White.copy(alpha = if (items.isEmpty()) 0.38f else 1f))
+            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { items.clear() }) { Text(stringResource(R.string.editor_clear_all), color = Color.White) }
         }
@@ -554,6 +559,7 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
                     }
                 }
             }
+            val sizeLabel = stringResource(R.string.blur_size)
             Slider(
                 value = width,
                 onValueChange = { value ->
@@ -563,13 +569,14 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
                     if (item is PaintItem.Label) items[selected] = item.copy(size = value * 4f)
                 },
                 valueRange = 2f..40f,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp).fillMaxHeight(0.55f).width(48.dp).vertical(),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp).fillMaxHeight(0.55f).width(48.dp).vertical().semantics { contentDescription = sizeLabel },
             )
         }
         EditorPanel(Modifier.padding(bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Box {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(color).border(3.dp, Color.White, CircleShape).clickable { palette = !palette })
+                IconToggleButton(checked = palette, onCheckedChange = { palette = it }) {
+                    val shade by androidx.compose.animation.animateColorAsState(color, label = "brush")
+                    Icon(Icons.Rounded.Brush, stringResource(R.string.editor_palette), Modifier.size(36.dp).background(shade, CircleShape).padding(6.dp), tint = if (shade.luminance() > 0.18f) Color.Black else Color.White)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -583,7 +590,7 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
                             shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
                             colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.Transparent, contentColor = Color.White),
                             modifier = Modifier.size(48.dp),
-                        ) { Icon(toolIcon(t), null) }
+                        ) { Icon(toolIcon(t), stringResource(toolLabel(t))) }
                     }
                 }
                 Box {
@@ -593,7 +600,7 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
                         shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
                         colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
                         modifier = Modifier.size(48.dp),
-                    ) { Icon(Icons.Rounded.Category, null) }
+                    ) { Icon(Icons.Rounded.Category, stringResource(shape?.let(::shapeLabel) ?: R.string.editor_shapes)) }
                     DropdownMenu(expanded = shapesMenu, onDismissRequest = { shapesMenu = false }, shape = RoundedCornerShape(16.dp)) {
                         ShapeKind.entries.forEach { kind ->
                             DropdownMenuItem(text = { Text(stringResource(shapeLabel(kind))) }, onClick = { shape = kind; shapesMenu = false })
@@ -603,32 +610,25 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
             }
             androidx.compose.animation.AnimatedVisibility(palette) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    Palette.forEach { c ->
-                        val active = c == color
-                        val ring by androidx.compose.animation.core.animateDpAsState(if (active) 3.dp else 1.dp, label = "swatch")
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(c).border(ring, if (active) Color.White else Color.White.copy(alpha = 0.3f), CircleShape).clickable { color = c })
+                    val names = stringArrayResource(R.array.editor_colors)
+                    Palette.forEachIndexed { index, c ->
+                        ColorChoice(c, names[index], c == color) { color = c }
                     }
                 }
             }
         }
         BottomActions(stringResource(R.string.action_cancel), stringResource(R.string.action_done), onCancel, { onDone(initial.copy(paint = items.toList())) }) {
-            androidx.compose.material3.FilledTonalButton(
+            androidx.compose.material3.FilledTonalIconButton(
                 onClick = { stickering = true },
-                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
+                modifier = Modifier.size(48.dp),
             ) {
-                Icon(Icons.Rounded.EmojiEmotions, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.editor_sticker))
+                Icon(Icons.Rounded.EmojiEmotions, stringResource(R.string.editor_sticker))
             }
-            androidx.compose.material3.FilledTonalButton(
+            androidx.compose.material3.FilledTonalIconButton(
                 onClick = { texting = true },
-                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
+                modifier = Modifier.size(48.dp),
             ) {
-                Icon(Icons.Rounded.TextFields, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.editor_text))
+                Icon(Icons.Rounded.TextFields, stringResource(R.string.editor_text))
             }
         }
     }
@@ -660,42 +660,18 @@ private fun DrawPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
 }
 
 @Composable
-private fun SizeWedge(value: Float, range: ClosedFloatingPointRange<Float>, modifier: Modifier, onChange: (Float) -> Unit) {
-    val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-    Canvas(
-        modifier.pointerInput(range) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                down.consume()
-                fun apply(y: Float) {
-                    val f = (1f - y / size.height).coerceIn(0f, 1f)
-                    onChange(range.start + f * (range.endInclusive - range.start))
-                }
-                apply(down.position.y)
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    if (!change.pressed) break
-                    apply(change.position.y)
-                }
-            }
-        },
+private fun ColorChoice(color: Color, name: String, active: Boolean, onPick: () -> Unit) {
+    androidx.compose.material3.OutlinedIconToggleButton(
+        checked = active,
+        onCheckedChange = { onPick() },
+        modifier = Modifier.size(48.dp).semantics { contentDescription = name },
+        border = androidx.compose.foundation.BorderStroke(androidx.compose.animation.core.animateDpAsState(if (active) 3.dp else 1.dp, label = "swatch").value, Color.White),
+        colors = androidx.compose.material3.IconButtonDefaults.outlinedIconToggleButtonColors(containerColor = color, checkedContainerColor = color),
     ) {
-        val cx = this.size.width / 2f
-        val top = 14.dp.toPx()
-        val bottom = this.size.height - 14.dp.toPx()
-        val wedge = Path().apply {
-            moveTo(cx - 12.dp.toPx(), top)
-            lineTo(cx + 12.dp.toPx(), top)
-            lineTo(cx + 2.dp.toPx(), bottom)
-            lineTo(cx - 2.dp.toPx(), bottom)
-            close()
+        androidx.compose.animation.Crossfade(active, label = "color selection") { checked ->
+            if (checked) Icon(Icons.Rounded.Check, null, tint = if (color.luminance() > 0.18f) Color.Black else Color.White)
+            else if (color == Color.Transparent) Icon(Icons.Rounded.Close, null, tint = Color.White)
         }
-        drawPath(wedge, Color.White.copy(alpha = 0.45f))
-        val y = bottom - (bottom - top) * fraction
-        drawCircle(Color.Black.copy(alpha = 0.25f), 15.dp.toPx(), Offset(cx, y + 1.dp.toPx()))
-        drawCircle(Color.White, 14.dp.toPx(), Offset(cx, y))
     }
 }
 
@@ -746,26 +722,27 @@ private fun TextEditorOverlay(initial: PaintItem.Label, onCancel: () -> Unit, on
                 PhotoRenderer.LabelFonts.forEachIndexed { i, name ->
                     val family = remember(i) { androidx.compose.ui.text.font.FontFamily(PhotoRenderer.labelTypeface(i)) }
                     val active = label.font == i
-                    Box(
-                        Modifier.clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else Color.White.copy(alpha = 0.15f)).clickable { label = label.copy(font = i) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) { Text(FontNames.getOrElse(i) { name }, color = if (active) Color.Black else Color.White, fontFamily = family, fontWeight = FontWeight.Bold) }
+                    androidx.compose.material3.ToggleButton(
+                        checked = active,
+                        onCheckedChange = { label = label.copy(font = i) },
+                        colors = darkToggleColors(),
+                    ) { Text(FontNames.getOrElse(i) { name }, fontFamily = family, fontWeight = FontWeight.Bold) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 IconButton(onClick = { label = label.copy(align = (label.align + 1) % 3) }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         when (label.align) { 0 -> Icons.AutoMirrored.Rounded.FormatAlignLeft; 2 -> Icons.AutoMirrored.Rounded.FormatAlignRight; else -> Icons.Rounded.FormatAlignCenter },
-                        null,
+                        stringResource(R.string.editor_align),
                         tint = Color.White,
                         modifier = Modifier.size(28.dp),
                     )
                 }
-                Box(
-                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable { label = label.copy(style = (label.style + 1) % 3) },
-                    contentAlignment = Alignment.Center,
-                ) {
+                val styleLabel = stringResource(R.string.editor_style)
+                IconButton(onClick = { label = label.copy(style = (label.style + 1) % 3) }) {
                     Box(
                         Modifier
+                            .clearAndSetSemantics { contentDescription = styleLabel }
                             .size(30.dp)
                             .then(if (label.style == 2) Modifier.background(Color.White, RoundedCornerShape(8.dp)) else Modifier)
                             .then(if (label.style == 1) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier),
@@ -774,9 +751,9 @@ private fun TextEditorOverlay(initial: PaintItem.Label, onCancel: () -> Unit, on
                 }
                 Spacer(Modifier.width(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    Palette.forEach { c ->
-                        val active = c.toArgb() == label.color
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(c).border(if (active) 3.dp else 1.dp, if (active) Color.White else Color.Gray, CircleShape).clickable { label = label.copy(color = c.toArgb()) })
+                    val names = stringArrayResource(R.array.editor_colors)
+                    Palette.forEachIndexed { index, c ->
+                        ColorChoice(c, names[index], c.toArgb() == label.color) { label = label.copy(color = c.toArgb()) }
                     }
                 }
             }
@@ -808,14 +785,14 @@ private fun toolIcon(tool: PaintTool): androidx.compose.ui.graphics.vector.Image
     PaintTool.Eraser -> Icons.Rounded.AutoFixNormal
 }
 
-private fun toolGlyph(tool: PaintTool): String = when (tool) {
-    PaintTool.Pen -> "✎"
-    PaintTool.Arrow -> "➚"
-    PaintTool.Marker -> "▮"
-    PaintTool.Neon -> "✦"
-    PaintTool.Blur -> "◍"
-    PaintTool.Mosaic -> "▦"
-    PaintTool.Eraser -> "⌫"
+private fun toolLabel(tool: PaintTool): Int = when (tool) {
+    PaintTool.Pen -> R.string.editor_pen
+    PaintTool.Arrow -> R.string.shape_arrow
+    PaintTool.Marker -> R.string.editor_marker
+    PaintTool.Neon -> R.string.editor_neon
+    PaintTool.Blur -> R.string.editor_blur
+    PaintTool.Mosaic -> R.string.editor_mosaic
+    PaintTool.Eraser -> R.string.editor_eraser
 }
 
 private fun shapeLabel(kind: ShapeKind): Int = when (kind) {
@@ -826,7 +803,7 @@ private fun shapeLabel(kind: ShapeKind): Int = when (kind) {
     ShapeKind.Arrow -> R.string.shape_arrow
 }
 
-private enum class AdjustTab { Adjust, Blur, Curves }
+private enum class AdjustTab(val label: Int) { Adjust(R.string.editor_adjust), Blur(R.string.editor_blur), Curves(R.string.editor_curves) }
 
 private val TintColors = listOf(0, 0xFFE53935.toInt(), 0xFFFB8C00.toInt(), 0xFFFDD835.toInt(), 0xFF43A047.toInt(), 0xFF26C6DA.toInt(), 0xFF1E88E5.toInt(), 0xFF8E24AA.toInt())
 
@@ -925,9 +902,11 @@ private fun AdjustPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, o
                             modes.indexOf(edit.blur.mode),
                         ) { edit = edit.copy(blur = edit.blur.copy(mode = modes[it])) }
                     }
-                    if (edit.blur.mode != BlurMode.Off) {
+                    androidx.compose.animation.AnimatedVisibility(edit.blur.mode != BlurMode.Off) {
                         AdjustSlider(stringResource(R.string.blur_size), edit.blur.size, 0.05f..0.6f) { edit = edit.copy(blur = edit.blur.copy(size = it)) }
-                        if (edit.blur.mode == BlurMode.Linear) AdjustSlider(stringResource(R.string.blur_angle), edit.blur.angle, -90f..90f) { edit = edit.copy(blur = edit.blur.copy(angle = it)) }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(edit.blur.mode == BlurMode.Linear) {
+                        AdjustSlider(stringResource(R.string.blur_angle), edit.blur.angle, -90f..90f) { edit = edit.copy(blur = edit.blur.copy(angle = it)) }
                     }
                 }
                 AdjustTab.Curves -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -952,8 +931,9 @@ private fun AdjustPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, o
                             else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
                         },
                         colors = darkToggleColors(),
-                        modifier = Modifier.height(44.dp),
-                    ) { Icon(icon, null, Modifier.size(22.dp)) }
+                        modifier = Modifier.size(48.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Icon(icon, stringResource(t.label), Modifier.size(22.dp)) }
                 }
             }
         }
@@ -970,7 +950,7 @@ private fun darkToggleColors() = androidx.compose.material3.ToggleButtonDefaults
 
 @Composable
 private fun ConnectedChoice(options: List<Pair<Int, Color?>>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, (label, dot) ->
             androidx.compose.material3.ToggleButton(
                 checked = selected == i,
@@ -1017,7 +997,7 @@ private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPoint
                     { onChange(it); dragging = true },
                     valueRange = range,
                     onValueChangeFinished = { dragging = false },
-                    modifier = Modifier.fillMaxWidth().onSizeChanged { trackWidth = it.width },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.onSizeChanged { trackWidth = it.width },
                 )
                 if (dragging) {
                     val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
@@ -1040,11 +1020,12 @@ private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPoint
 private fun TintRow(label: String, selected: Int, onPick: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
         Text(label, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.width(104.dp))
-        TintColors.forEach { c ->
-            val color = if (c == 0) Color.White else Color(c)
-            Box(
-                Modifier.padding(horizontal = 3.dp).size(26.dp).clip(CircleShape).border(if (selected == c) 7.dp else 2.dp, color, CircleShape).clickable { onPick(c) },
-            )
+        val names = stringArrayResource(R.array.editor_colors)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            TintColors.forEachIndexed { index, c ->
+                val name = if (index == 0) stringResource(R.string.blur_off) else names[index - 1]
+                ColorChoice(if (c == 0) Color.Transparent else Color(c), "$label, $name", selected == c) { onPick(c) }
+            }
         }
     }
 }
@@ -1073,8 +1054,10 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) 
         ) {
             items(stickers.size, key = { stickers[it].sticker.id }) { index ->
                 val sticker = stickers[index]
-                Box(
-                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable {
+                val name = sticker.emoji.ifBlank { stringResource(R.string.editor_sticker) }
+                IconButton(
+                    modifier = Modifier.aspectRatio(1f).semantics { contentDescription = name },
+                    onClick = {
                         scope.launch {
                             val file = if (sticker.format is org.drinkless.tdlib.TdApi.StickerFormatWebm) sticker.thumbnail?.file else sticker.sticker
                             val id = file?.id ?: return@launch
@@ -1082,9 +1065,8 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) 
                             val path = done?.local?.path?.takeIf { done.local.isDownloadingCompleted && it.isNotEmpty() } ?: return@launch
                             onPick(path)
                         }
-                    }.padding(5.dp),
-                    contentAlignment = Alignment.Center,
-                ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = false) }
+                    },
+                ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize().padding(5.dp), video = false) }
             }
         }
     }

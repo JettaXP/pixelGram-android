@@ -412,6 +412,12 @@ class Screens {
 
     @Test fun pixelSettings() = shoot("pixel_settings", start = listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.PixelSettingsKey()))
 
+    @Test fun googleLogo() {
+        val graph = graph()
+        graph.appearance.update { it.copy(customIcon = true, dynamicIcon = false) }
+        shoot("pixel_google", graph, listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.PixelSettingsKey()))
+    }
+
     @Test fun profile() = shoot("profile", start = listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.ProfileKey(2, 2)))
 
     @Test fun story() {

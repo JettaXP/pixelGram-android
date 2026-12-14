@@ -403,7 +403,7 @@ fun GiftSheetHost() {
                         }
                         var menu by remember { mutableStateOf(false) }
                         Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                            androidx.compose.material3.IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null, tint = Color.White) }
+                            androidx.compose.material3.IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more), tint = Color.White) }
                             com.pixelgram.android.ui.components.ExpressiveMenu(
                                 menu,
                                 { menu = false },

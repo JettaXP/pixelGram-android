@@ -1,0 +1,21 @@
+<resources>
+    <string name="variables_title">Variables</string>
+    <string name="variables_sub">Insert saved replies by name</string>
+    <string name="variable_trigger">Shortcut symbol</string>
+    <string name="variable_symbol">Symbol</string>
+    <string name="variable_trigger_hint">Choose one character. The @ symbol is reserved for mentions and bots.</string>
+    <string name="variables_icons">Show icons in suggestions</string>
+    <string name="variables_hint">Type %1$s in a chat and pick a reply. You’ll see its name in the draft. When you send it, the recipient will see the saved text.</string>
+    <string name="variables_list">My variables</string>
+    <string name="variable_add">Add variable</string>
+    <string name="variable_edit">Edit variable</string>
+    <string name="variable_delete">Delete “%1$s”?</string>
+    <string name="variable_name">Name</string>
+    <string name="variable_duplicate">This name is already in use</string>
+    <string name="variable_text">Message text</string>
+    <string name="variable_mono">Send as monospace</string>
+    <string name="variable_icon">Choose a Premium emoji</string>
+    <string name="variable_suggested">Suggested</string>
+    <string name="variable_no_emoji">No emoji available. Try another pack or check your connection.</string>
+    <string name="variable_too_long">Shorten the message to %1$d characters before sending.</string>
+</resources>

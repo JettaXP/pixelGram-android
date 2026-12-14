@@ -99,6 +99,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import com.caverock.androidsvg.SVG
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.ui.res.painterResource
@@ -150,6 +154,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         "appearance" -> stringResource(R.string.pixel_appearance)
         "icons" -> stringResource(R.string.pixel_app_icon)
         "chats" -> stringResource(R.string.pixel_chats)
+        "variables" -> stringResource(R.string.variables_title)
         "translation" -> stringResource(R.string.ai_translation)
         "translation-language" -> stringResource(R.string.ai_target)
         "about" -> stringResource(R.string.pixel_other)
@@ -173,6 +178,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "icons" -> IconsPage(appearance, navigator) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
+                    "variables" -> VariablesPage(graph.variables(graph.store.snapshot.collectAsState().value.meId))
                     "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "translation-language" -> TranslationLanguagePage(appearance) { change -> graph.appearance.update(change) }
                     "about" -> {
@@ -206,19 +212,27 @@ private fun PixelLogo(size: androidx.compose.ui.unit.Dp) {
     }
 }
 
+@Composable
+private fun GoogleLogo(size: androidx.compose.ui.unit.Dp) {
+    val resources = LocalResources.current
+    val side = with(LocalDensity.current) { size.roundToPx() }
+    val image = remember(resources, side) {
+        val svg = SVG.getFromResource(resources, R.raw.pixelgram_google12)
+        svg.setDocumentWidth(side.toFloat())
+        svg.setDocumentHeight(side.toFloat())
+        val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+        svg.renderToCanvas(android.graphics.Canvas(bitmap))
+        bitmap.asImageBitmap()
+    }
+    androidx.compose.foundation.Image(image, contentDescription = null, modifier = Modifier.size(size))
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSettings, open: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (settings.customIcon && !settings.dynamicIcon) {
-            androidx.compose.foundation.Image(
-                painterResource(R.drawable.ic_launcher_google),
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
-                    .size(104.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
-            )
+            GoogleLogo(104.dp)
         } else {
             PixelLogo(104.dp)
         }
@@ -299,11 +313,18 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.ai_translation),
-            SegmentPosition.Single,
+            SegmentPosition.Top,
             stringResource(R.string.ai_translation_sub),
             Icons.Rounded.AutoAwesome,
             link = "pg://pixel/translation",
             onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("translation")) },
+        )
+        SettingsItem(
+            stringResource(R.string.variables_title),
+            SegmentPosition.Bottom,
+            stringResource(R.string.variables_sub),
+            Icons.Rounded.Code,
+            onClick = { open(PixelSettingsKey("variables")) },
         )
     }
     SettingsGroup {
@@ -380,6 +401,10 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
         SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Bottom, stringResource(R.string.pixel_double_tap_sub), onClick = { open(com.pixelgram.android.nav.QuickReactionKey) }) {
             com.pixelgram.android.feature.chat.ReactionGlyph(settings.doubleTapEmoji, 26.dp)
         }
+    }
+    if (ready) SettingsGroup(stringResource(R.string.chat_rates)) {
+        SettingsSwitch(stringResource(R.string.rate_highlight), settings.chatRates, { v -> update { it.copy(chatRates = v) } }, SegmentPosition.Top, stringResource(R.string.rate_highlight_sub))
+        SettingsSwitch(stringResource(R.string.inline_rates), settings.inlineRates, { v -> update { it.copy(inlineRates = v) } }, SegmentPosition.Bottom, stringResource(R.string.inline_rates_sub))
     }
     if (ready) SettingsGroup(stringResource(R.string.notify_settings)) {
         SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))

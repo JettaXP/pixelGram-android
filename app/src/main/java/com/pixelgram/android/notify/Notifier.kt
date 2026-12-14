@@ -29,6 +29,19 @@ import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
 
+internal fun acceptPush(account: Int, active: Int, expected: Long, receiver: Long) =
+    account == active && expected != 0L && expected == receiver
+
+internal class DeliveredMessages {
+    private val recent = LinkedHashSet<Pair<Long, Long>>()
+
+    fun firstDelivery(chatId: Long, messageId: Long): Boolean {
+        if (!recent.add(chatId to messageId)) return false
+        if (recent.size > 512) recent.remove(recent.first())
+        return true
+    }
+}
+
 object AppVisibility {
     @Volatile var foreground = false
     @Volatile var openChat = 0L
@@ -38,6 +51,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
     private val manager = NotificationManagerCompat.from(context)
     private val history = ConcurrentHashMap<Long, MutableList<Line>>()
     private val scopes = ConcurrentHashMap<Class<*>, TdApi.ScopeNotificationSettings>()
+    private val delivered = DeliveredMessages()
 
     private class Line(val text: String, val time: Long, val sender: String, val senderId: Long)
 
@@ -47,6 +61,16 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             td.updates.collect { update ->
                 when (update) {
                     is TdApi.UpdateNewMessage -> runCatching { onMessage(update.message) }
+                    is TdApi.UpdateNotificationGroup -> update.addedNotifications.orEmpty().forEach { notification ->
+                        runCatching {
+                            val silent = notification.isSilent || update.notificationSoundId == 0L
+                            when (val type = notification.type) {
+                                is TdApi.NotificationTypeNewPushMessage -> onPush(update.chatId, type, notification.date, silent)
+                                is TdApi.NotificationTypeNewMessage -> onMessage(type.message, silent)
+                                else -> Unit
+                            }
+                        }
+                    }
                     is TdApi.UpdateScopeNotificationSettings -> scopes[update.scope.javaClass] = update.notificationSettings
                     is TdApi.UpdateChatReadInbox -> if (update.unreadCount == 0) clear(update.chatId)
                     else -> Unit
@@ -65,7 +89,22 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         return runCatching { td.send(TdApi.GetScopeNotificationSettings(scope)) }.getOrNull()?.also { scopes[scope.javaClass] = it }
     }
 
-    private suspend fun onMessage(message: TdApi.Message) {
+    private suspend fun onPush(chatId: Long, push: TdApi.NotificationTypeNewPushMessage, date: Int, silent: Boolean) {
+        if (push.isOutgoing || push.messageId == 0L) return
+        if (AppVisibility.foreground && AppVisibility.openChat == chatId) return
+        if (System.currentTimeMillis() / 1000 - date > StaleSeconds) return
+        if (!manager.areNotificationsEnabled()) return
+        val chat = store.chat(chatId) ?: td.send(TdApi.GetChat(chatId))
+        if (chat.lastReadInboxMessageId >= push.messageId) return
+        val content = push.content as? TdApi.PushMessageContentText
+        if (content?.isPinned == true && chat.type is TdApi.ChatTypeSupergroup) return
+        val body = content?.text.orEmpty().ifBlank { context.getString(R.string.notify_message) }
+        val sender = push.senderName.orEmpty().ifBlank { chat.title }
+        val senderId = (push.senderId as? TdApi.MessageSenderUser)?.userId ?: chatId
+        deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId), silent)
+    }
+
+    private suspend fun onMessage(message: TdApi.Message, silent: Boolean = false) {
         if (message.isOutgoing || message.sendingState != null) return
         if (AppVisibility.foreground && AppVisibility.openChat == message.chatId) return
         if (System.currentTimeMillis() / 1000 - message.date > StaleSeconds) return
@@ -83,15 +122,21 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         val sender = store.snapshot.value.users[senderId]?.name ?: chat.title
         val (kind, text) = contentPreview(message.content)
         val body = text.ifBlank { context.getString(kindLabel(kind)) }
-        val lines = history.getOrPut(message.chatId) { mutableListOf() }
-        synchronized(lines) {
-            lines += Line(body, message.date * 1000L, sender, senderId)
-            while (lines.size > MaxLines) lines.removeAt(0)
-        }
-        show(chat, lines.toList())
+        deliver(chat, message.id, Line(body, message.date * 1000L, sender, senderId), silent)
     }
 
-    private fun show(chat: TdApi.Chat, lines: List<Line>) {
+    private fun deliver(chat: TdApi.Chat, messageId: Long, line: Line, silent: Boolean) {
+        if (!delivered.firstDelivery(chat.id, messageId)) return
+        val lines = history.getOrPut(chat.id) { mutableListOf() }
+        val snapshot = synchronized(lines) {
+            lines += line
+            while (lines.size > MaxLines) lines.removeAt(0)
+            lines.toList()
+        }
+        show(chat, snapshot, silent)
+    }
+
+    private fun show(chat: TdApi.Chat, lines: List<Line>, silent: Boolean = false) {
         val group = chat.type !is TdApi.ChatTypePrivate && chat.type !is TdApi.ChatTypeSecret
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val avatar = chatAvatar(chat) ?: letterAvatar(chat.title)
@@ -137,6 +182,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, if (group) ChannelGroups else ChannelPrivate)
+            .setSilent(silent)
             .setSmallIcon(R.drawable.ic_pixelgram)
             .setColor(accentColor(context))
             .setColorized(false)
@@ -173,6 +219,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             .setColorized(false)
                     .setGroup(GroupKey)
                     .setGroupSummary(true)
+                    .setSilent(true)
                     .setAutoCancel(true)
                     .build(),
             )

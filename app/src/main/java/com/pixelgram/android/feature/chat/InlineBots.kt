@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -23,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,13 +44,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pixelgram.android.LocalGraph
 import com.pixelgram.android.ui.components.Avatar
+import com.pixelgram.android.settings.ChatVariable
+import com.pixelgram.android.settings.ChatVariables
+import com.pixelgram.android.ui.components.CustomEmojiView
 import com.pixelgram.android.ui.components.Icon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,20 +84,33 @@ fun rememberInlineBot(text: String): InlineBot? {
 }
 
 @Composable
-fun ComposerSuggestions(
+internal fun ComposerSuggestions(
     chatId: Long,
-    text: String,
-    cursor: Int,
+    draft: RichDraft,
+    variables: ChatVariables,
     inline: InlineBot?,
+    onVariable: (TextRange, ChatVariable) -> Unit,
     onInsert: (String) -> Unit,
     onSendResult: (Long, String) -> Unit,
 ) {
-    val before = text.substring(0, cursor.coerceIn(0, text.length))
+    val before = draft.text.take(draft.value.selection.start)
     val mention = if (inline == null) MentionToken.find(before)?.groupValues?.get(1) else null
+    val range = draft.variableQuery(variables)
     Box(Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
         when {
             inline != null -> InlineResults(chatId, inline, onSendResult)
             mention != null -> MentionList(chatId, mention) { username -> onInsert(username) }
+            range != null -> {
+                val query = before.substring(range.start + variables.trigger.length)
+                val matches = variables.matches(query)
+                if (matches.isNotEmpty()) SuggestionList {
+                    items(matches, key = { it.name }) { entry ->
+                        SuggestionRow(entry.name, entry.text, { onVariable(range, entry) }) {
+                            if (variables.showIcons) VariableIcon(entry)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -111,21 +133,43 @@ private fun MentionList(chatId: Long, query: String, onPick: (String) -> Unit) {
         value = (matchedBots + members.filter { it.usernames?.activeUsernames?.isNotEmpty() == true }).distinctBy { it.id }.take(30)
     }
     if (users.isEmpty()) return
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).slideIn().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
-        LazyColumn(Modifier.heightIn(max = 280.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-            items(users, key = { it.id }) { user ->
-                val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
-                val info = snapshot.users[user.id]
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onPick(username) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                    Avatar("${user.firstName} ${user.lastName}".trim(), user.id, info?.photoFileId?.let { snapshot.files[it] }, info?.minithumb, 36.dp, onNeedFile = { info?.photoFileId?.let(graph.store::requestFileAsync) })
-                    Text("${user.firstName} ${user.lastName}".trim(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Text("@$username", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
+    SuggestionList {
+        items(users, key = { it.id }) { user ->
+            val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+            val info = snapshot.users[user.id]
+            val name = "${user.firstName} ${user.lastName}".trim()
+            SuggestionRow(name, "@$username", { onPick(username) }) {
+                Avatar(name, user.id, info?.photoFileId?.let { snapshot.files[it] }, info?.minithumb, 36.dp, onNeedFile = { info?.photoFileId?.let(graph.store::requestFileAsync) })
             }
+        }
+    }
+}
+
+@Composable
+internal fun VariableIcon(entry: ChatVariable) {
+    if (entry.emojiId != 0L) CustomEmojiView(entry.emojiId, entry.emoji, size = 32.dp)
+    else Icon(Icons.Rounded.Code, null, tint = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun SuggestionList(content: LazyListScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).slideIn().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
+        LazyColumn(Modifier.heightIn(max = 280.dp), contentPadding = PaddingValues(vertical = 6.dp), content = content)
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SuggestionRow(name: String, preview: String, onPick: () -> Unit, icon: @Composable () -> Unit) {
+    ListItem(
+        onClick = onPick,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = { icon() },
+        modifier = Modifier.heightIn(min = 52.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2f))
         }
     }
 }

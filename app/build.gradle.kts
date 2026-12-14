@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val googlePush = file("google-services.json").isFile && providers.gradleProperty("googlePush").orNull != "false"
+if (googlePush) apply(plugin = "com.google.gms.google-services")
+
 val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
 }
@@ -20,6 +23,14 @@ val hasReleaseKey = credential("RELEASE_STORE_FILE") != null
 val appVersionName = "0.2." + (System.getenv("APP_PATCH")?.toIntOrNull() ?: 0)
 
 android {
+    sourceSets.getByName("main") {
+        kotlin.srcDir(if (googlePush) "src/gms/kotlin" else "src/noPush/kotlin")
+    }
+    if (googlePush) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant).manifest.srcFile("src/gms/AndroidManifest.xml")
+        }
+    }
     namespace = "com.pixelgram.android"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -114,6 +125,12 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 tasks.matching { it.name.startsWith("lint") || it.name.contains("Lint") }.configureEach { dependsOn(copyChangelog) }
 
 dependencies {
+    implementation(libs.androidsvg)
+    if (googlePush) {
+        implementation(platform(libs.firebase.bom))
+        implementation(libs.firebase.messaging)
+        implementation(libs.androidx.work)
+    }
     implementation(project(":tdlib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

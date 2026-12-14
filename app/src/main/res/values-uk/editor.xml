@@ -1,0 +1,23 @@
+<resources>
+    <string name="editor_draw">Малювати</string>
+    <string name="editor_adjust">Налаштувати фото</string>
+    <string name="editor_flip">Віддзеркалити по горизонталі</string>
+    <string name="editor_rotate">Повернути ліворуч</string>
+    <string name="editor_straighten">Вирівняти горизонт</string>
+    <string name="editor_undo">Скасувати останню дію</string>
+    <string name="editor_palette">Палітра</string>
+    <string name="editor_shapes">Фігури</string>
+    <string name="editor_pen">Перо</string>
+    <string name="editor_marker">Маркер</string>
+    <string name="editor_neon">Неон</string>
+    <string name="editor_blur">Розмиття</string>
+    <string name="editor_mosaic">Мозаїка</string>
+    <string name="editor_eraser">Гумка</string>
+    <string name="editor_curves">Криві</string>
+    <string name="editor_align">Змінити вирівнювання тексту</string>
+    <string name="editor_style">Змінити стиль тексту</string>
+    <string-array name="editor_colors">
+        <item>Червоний</item><item>Помаранчевий</item><item>Жовтий</item><item>Зелений</item><item>Блакитний</item>
+        <item>Синій</item><item>Фіолетовий</item><item>Рожевий</item><item>Білий</item><item>Чорний</item>
+    </string-array>
+</resources>

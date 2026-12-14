@@ -122,7 +122,7 @@ fun ScheduleSheet(reminder: Boolean, onlineName: String?, initial: Int? = null, 
                     Icon(Icons.Rounded.NotificationsNone, null, Modifier.padding(12.dp))
                 } else if (onlineName != null) {
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(16.dp)) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.schedule_when_online_named, onlineName)) },
