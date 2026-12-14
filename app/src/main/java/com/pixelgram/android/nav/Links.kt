@@ -39,7 +39,7 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
         launch {
             var type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
             var attempts = 0
-            while (type == null && attempts < 5) {
+            while (type == null && attempts < 15) {
                 attempts++
                 kotlinx.coroutines.delay(1000)
                 type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
