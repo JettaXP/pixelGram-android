@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -243,10 +244,32 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
             player.playWhenReady = !player.playWhenReady
             playing = player.playWhenReady
         }
+        val dismissScope = rememberCoroutineScope()
+        var dragY by remember { mutableFloatStateOf(0f) }
+        val dismissLimit = with(LocalDensity.current) { 220.dp.toPx() }
+        val dismissProgress = (kotlin.math.abs(dragY) / dismissLimit).coerceIn(0f, 1f)
+        val settleVideo: (Boolean) -> Unit = { dismiss ->
+            dismissScope.launch {
+                val anim = androidx.compose.animation.core.Animatable(dragY)
+                if (dismiss) {
+                    anim.animateTo(if (dragY >= 0f) anim.value + dismissLimit * 2f else anim.value - dismissLimit * 2f, androidx.compose.animation.core.tween(180)) { dragY = value }
+                    close()
+                } else {
+                    anim.animateTo(0f, androidx.compose.animation.core.spring(stiffness = 600f)) { dragY = value }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - dismissProgress }.background(Color.Black))
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .graphicsLayer {
+                    translationY = dragY
+                    val shrink = 1f - dismissProgress * 0.18f
+                    scaleX = shrink
+                    scaleY = shrink
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { chrome = !chrome },
@@ -254,6 +277,12 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                             val step = if (point.x < size.width / 2) -SeekStepMs else SeekStepMs
                             player.seekTo((player.currentPosition + step).coerceIn(0L, player.duration.coerceAtLeast(0L)))
                         },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, amount -> dragY += amount },
+                        onDragEnd = { settleVideo(kotlin.math.abs(dragY) > dismissLimit * 0.3f) },
                     )
                 },
             contentAlignment = Alignment.Center,
@@ -384,6 +413,7 @@ fun VideoViewerHost(title: (UiMessage) -> String, actions: VideoActions) {
                     }
                 }
             }
+        }
         }
     }
 }

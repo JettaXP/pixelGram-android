@@ -2190,8 +2190,25 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { photos.size }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        val scope = rememberCoroutineScope()
+        var dragY by remember { mutableFloatStateOf(0f) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val dismissLimit = with(density) { 220.dp.toPx() }
+        val progress = (kotlin.math.abs(dragY) / dismissLimit).coerceIn(0f, 1f)
+        val settle: (Boolean) -> Unit = { dismiss ->
+            scope.launch {
+                val anim = androidx.compose.animation.core.Animatable(dragY)
+                if (dismiss) {
+                    anim.animateTo(if (dragY >= 0f) anim.value + dismissLimit * 2f else anim.value - dismissLimit * 2f, androidx.compose.animation.core.tween(180)) { dragY = value }
+                    onClose()
+                } else {
+                    anim.animateTo(0f, androidx.compose.animation.core.spring(stiffness = 600f)) { dragY = value }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - progress }.background(Color.Black))
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - progress * 0.6f }) { page ->
                 val photo = photos[page]
                 val path = photo.localPath ?: files[photo.mediaFileId]
                 if (path == null) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
@@ -2203,14 +2220,31 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val shrink = 1f - (kotlin.math.abs(dragY) / dismissLimit).coerceIn(0f, 1f) * 0.18f
+                            scaleX = scale * shrink
+                            scaleY = scale * shrink
+                            translationX = pan.x
+                            translationY = pan.y + if (page == pager.currentPage) dragY else 0f
+                        }
                         .pointerInput(page) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
+                                var totalY = 0f
+                                var totalX = 0f
+                                var dragging = false
                                 while (true) {
                                     val event = awaitPointerEvent()
-                                    if (event.changes.none { it.pressed }) break
+                                    if (event.changes.none { it.pressed }) {
+                                        if (dragging) settle(kotlin.math.abs(dragY) > dismissLimit * 0.3f)
+                                        break
+                                    }
                                     val multi = event.changes.size > 1
                                     if (multi || scale > 1f) {
+                                        if (dragging) {
+                                            dragging = false
+                                            settle(false)
+                                        }
                                         val zoomChange = event.calculateZoom()
                                         val panChange = event.calculatePan()
                                         if (zoomChange != 1f || panChange != androidx.compose.ui.geometry.Offset.Zero) {
@@ -2218,15 +2252,19 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                                             pan = if (scale > 1f) pan + panChange else androidx.compose.ui.geometry.Offset.Zero
                                             event.changes.forEach { it.consume() }
                                         }
+                                    } else if (!event.changes.any { it.isConsumed }) {
+                                        val dy = event.changes.sumOf { it.positionChange().y }
+                                        val dx = event.changes.sumOf { it.positionChange().x }
+                                        totalY += dy
+                                        totalX += dx
+                                        if (!dragging && kotlin.math.abs(totalY) > viewConfiguration.pointerSlop * 2f && kotlin.math.abs(totalY) > kotlin.math.abs(totalX)) dragging = true
+                                        if (dragging) {
+                                            dragY += dy
+                                            event.changes.forEach { it.consume() }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = pan.x
-                            translationY = pan.y
                         },
                 )
             }
