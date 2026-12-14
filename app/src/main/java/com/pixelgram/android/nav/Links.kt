@@ -37,7 +37,13 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
         }
         val full = if (url.contains("://")) url else "https://$url"
         launch {
-            val type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
+            var type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
+            var attempts = 0
+            while (type == null && attempts < 5) {
+                attempts++
+                kotlinx.coroutines.delay(1000)
+                type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
+            }
             when (type) {
                 is TdApi.InternalLinkTypePublicChat -> openUsername(type.chatUsername)
                 is TdApi.InternalLinkTypeUserPhoneNumber -> runCatching { graph.td.send(TdApi.SearchUserByPhoneNumber(type.phoneNumber, true)) }.getOrNull()?.let { navigator.open(ProfileKey(it.id)) } ?: browser(full)
@@ -89,13 +95,12 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
     }
 
     private fun browser(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val own = Uri.parse(url).host?.removePrefix("www.") in setOf("t.me", "telegram.me", "telegram.dog") || url.startsWith("tg:")
         if (own) {
-            val browser = context.packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-            if (browser != null && browser != context.packageName && browser != "android") intent.setPackage(browser)
-            else if (url.startsWith("tg:")) return
+            com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.link_failed))
+            return
         }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
 }

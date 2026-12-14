@@ -1589,4 +1589,5 @@
     <string name="theme_desktop">This is a theme for Telegram Desktop</string>
     <string name="share_title">Share to</string>
     <string name="share_done">Sent</string>
+    <string name="link_failed">Could not open this link</string>
 </resources>

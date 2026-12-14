@@ -1647,4 +1647,5 @@
     <string name="theme_desktop">Гэта тэма для Telegram Desktop</string>
     <string name="share_title">Падзяліцца ў</string>
     <string name="share_done">Адпраўлена</string>
+    <string name="link_failed">Не ўдалося адкрыць спасылку</string>
 </resources>
