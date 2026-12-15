@@ -44,6 +44,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object MainKey : NavKey
 @Serializable data class ChatKey(val chatId: Long, val topicId: Int = 0) : NavKey
 @Serializable data class ForumKey(val chatId: Long) : NavKey
+@Serializable data class TopicProfileKey(val chatId: Long, val topicId: Int) : NavKey
 @Serializable data class ManageChatKey(val chatId: Long, val page: String = "") : NavKey
 @Serializable data class ProfileKey(val userId: Long, val chatId: Long = 0) : NavKey
 @Serializable data class PixelSettingsKey(val page: String = "") : NavKey
@@ -53,6 +54,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class SettingsSectionKey(val section: String) : NavKey
 @Serializable data object PremiumKey : NavKey
 @Serializable data object StarsKey : NavKey
+@Serializable data object ChangeNumberKey : NavKey
+@Serializable data object AutomationKey : NavKey
 @Serializable data object BusinessKey : NavKey
 @Serializable data object SettingsKey : NavKey
 @Serializable data object SavedKey : NavKey
@@ -152,16 +155,18 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     NavDisplay(
         backStack = stack,
         onBack = {
-            if (PredictiveBack.phase == PredictiveBack.Drag || PredictiveBack.phase == PredictiveBack.Cancel) PredictiveBack.commit(backScope)
-            navigator.back()
+            if (PredictiveBack.phase != PredictiveBack.Commit) {
+                if (PredictiveBack.phase == PredictiveBack.Drag || PredictiveBack.phase == PredictiveBack.Cancel) PredictiveBack.commit(backScope)
+                navigator.back()
+            }
         },
         transitionSpec = {
-            if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            if (PredictiveBack.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
             else if (navigator.lastWasPop) NavMotion.backward()
             else NavMotion.forward()
         },
         popTransitionSpec = {
-            if (PredictiveBack.phase != PredictiveBack.Idle) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            if (PredictiveBack.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
             else NavMotion.backward()
         },
         predictivePopTransitionSpec = {
@@ -175,6 +180,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
             entry<MainKey> { MainShell(graph, navigator) }
             entry<ChatKey> { key -> ChatScreen(graph, key.chatId, navigator, key.topicId) }
             entry<ForumKey> { key -> com.pixelgram.android.feature.chat.ForumScreen(graph, key.chatId, navigator) }
+            entry<TopicProfileKey> { key -> com.pixelgram.android.feature.chat.TopicProfile(graph, navigator, key.chatId, key.topicId) }
             entry<ManageChatKey> { key -> com.pixelgram.android.feature.admin.ManageChatScreen(graph, key.chatId, key.page, navigator) }
             entry<ProfileKey> { key -> ProfileScreen(graph, key.userId, key.chatId, navigator) }
             entry<ContactsKey> { com.pixelgram.android.feature.contacts.ContactsTab(graph, navigator, onOpenDrawer = null, onBack = { navigator.back() }) }
@@ -193,6 +199,8 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
             entry<SettingsSectionKey> { key -> com.pixelgram.android.feature.settings.SettingsSectionScreen(graph, key.section, navigator) }
             entry<PremiumKey> { com.pixelgram.android.feature.premium.PremiumScreen(graph, navigator) }
             entry<SettingsKey> { com.pixelgram.android.feature.settings.SettingsTab(graph, navigator, onOpenDrawer = null, onBack = { navigator.back() }) }
+            entry<ChangeNumberKey> { com.pixelgram.android.feature.settings.ChangeNumber(graph, navigator::back) }
+            entry<AutomationKey> { com.pixelgram.android.feature.premium.BusinessEditor(graph, "bots", navigator::back) }
             entry<BusinessKey> { com.pixelgram.android.feature.premium.PremiumScreen(graph, navigator, business = true) }
             entry<StarsKey> { com.pixelgram.android.feature.premium.StarsScreen(graph, navigator) }
         },

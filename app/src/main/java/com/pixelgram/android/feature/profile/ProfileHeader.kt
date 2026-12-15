@@ -98,12 +98,6 @@ fun ProfileHeader(
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     var infoHeight by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0.dp) }
     var rootRect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    var badgeRect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val supporters by graph.remote.supporters.collectAsState()
-    val badgeNumber = supporters.numbers[userId]
-    var showBadgeTip by androidx.compose.runtime.remember(userId) { androidx.compose.runtime.mutableStateOf(badgeNumber != null && userId != snapshot.meId) }
-    var tipWidth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
-    var tipHeight by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     val path = localPhoto ?: snapshot.files[photoFileId]
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val e = expand().coerceIn(0f, 1f)
@@ -258,8 +252,8 @@ fun ProfileHeader(
                 )
                 Column(Modifier.align(Alignment.TopStart).offset(y = top + size - 76.dp).padding(start = 20.dp, end = 20.dp).graphicsLayer { alpha = ((e - 0.5f) * 2f).coerceIn(0f, 1f) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        NameBadges(userId, verified, 24.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = false, official = official)
+                        com.pixelgram.android.ui.components.MarqueeText(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = Color.White, modifier = Modifier.weight(1f, fill = false))
+                        NameBadges(userId, verified, 24.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
                     }
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f))
                 }
@@ -283,18 +277,13 @@ fun ProfileHeader(
                         label = "profile-title",
                         modifier = Modifier.weight(1f, fill = false),
                     ) { value ->
-                        Text(
+                        com.pixelgram.android.ui.components.MarqueeText(
                             value,
                             style = MaterialTheme.typography.headlineSmallEmphasized,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
                             modifier = if (onTitleClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onTitleClick).padding(horizontal = 6.dp) else Modifier,
                         )
                     }
-                    androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { badgeRect = it.boundsInWindow() }) {
-                        NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = false, official = official)
-                    }
+                    NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
                 }
                 if (!subtitle.isNullOrBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
@@ -309,22 +298,6 @@ fun ProfileHeader(
                     it()
                 }
                 Spacer(Modifier.height(16.dp))
-            }
-            if (showBadgeTip && badgeNumber != null && badgeRect != null) {
-                val gap = with(density) { 6.dp.roundToPx() }
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .offset {
-                            IntOffset(
-                                ((badgeRect!!.center.x - rootRect.left).toInt() - tipWidth / 2).coerceAtLeast(0),
-                                (badgeRect!!.top - rootRect.top).toInt() - tipHeight - gap,
-                            )
-                        }
-                        .onSizeChanged { tipWidth = it.width; tipHeight = it.height },
-                ) {
-                    com.pixelgram.android.feature.pixel.SupporterBadgeLabel(badgeNumber, onClick = { com.pixelgram.android.feature.pixel.SupporterWindows.other = userId }, onDone = { showBadgeTip = false })
-                }
             }
             val tint = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurface, Color.White, e)
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tint) {

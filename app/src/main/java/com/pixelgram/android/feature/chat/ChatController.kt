@@ -60,15 +60,16 @@ data class ReactionUi(val emoji: String, val count: Int, val chosen: Boolean, va
 @Immutable
 data class ChatUi(
     val title: String = "",
+    val topicInfo: TdApi.ForumTopicInfo? = null,
     val subtitle: String = "",
     val messages: List<UiMessage> = emptyList(),
     val loading: Boolean = true,
     val reachedEnd: Boolean = false,
     val replyTo: UiMessage? = null,
     val editing: UiMessage? = null,
-    val typing: List<Long> = emptyList(),
     val replies: Map<Long, UiMessage> = emptyMap(),
-    val canSend: Boolean = true,
+    val writeAllowed: Boolean = true,
+    val manageTopics: Boolean = false,
     val needsJoin: Boolean = false,
     val permissions: TdApi.ChatPermissions? = null,
     val restrictedUntil: Int = 0,
@@ -81,7 +82,19 @@ data class ChatUi(
     val unreadAnchor: Long = 0,
     val unreadCount: Int = 0,
     val moderator: Boolean = false,
-)
+) {
+    val topicClosed get() = topicInfo?.isClosed == true && !manageTopics
+    val canSend get() = writeAllowed && !topicClosed
+}
+
+internal val TdApi.MessageContent.captionAbove: Boolean
+    get() = when (this) {
+        is TdApi.MessagePhoto -> showCaptionAboveMedia
+        is TdApi.MessageVideo -> showCaptionAboveMedia
+        is TdApi.MessageAnimation -> showCaptionAboveMedia
+        is TdApi.MessagePaidMedia -> showCaptionAboveMedia
+        else -> false
+    }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0) {
@@ -100,7 +113,12 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private val messages = LinkedHashMap<Long, TdApi.Message>()
     private val replies = HashMap<Long, TdApi.Message>()
     private val loadingReplies = HashSet<Long>()
-    private val actions = HashMap<Long, Long>()
+    internal val composerActivity = MutableStateFlow(0)
+
+    internal fun sendAction(action: TdApi.ChatAction) {
+        if (chatId == graph.store.snapshot.value.meId || ui.value.channel || !ui.value.canSend) return
+        graph.td.fire(TdApi.SendChatAction(chatId, topic, null, action))
+    }
     private var readOutbox = 0L
     private val ui = MutableStateFlow(ChatUi())
     val state: StateFlow<ChatUi> = ui.asStateFlow()
@@ -113,7 +131,14 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         ui.value = ui.value.copy(title = chat?.title.orEmpty())
         graph.td.fire(TdApi.OpenChat(chatId))
         if (topicId != 0) scope.launch {
-            runCatching { graph.td.send(TdApi.GetForumTopic(chatId, topicId)) }.getOrNull()?.let { ui.value = ui.value.copy(title = it.info.name) }
+            val forum = runCatching { graph.td.send(TdApi.GetForumTopic(chatId, topicId)) }.getOrNull()
+            if (forum != null) {
+                readOutbox = forum.lastReadOutboxMessageId
+                ui.value = ui.value.copy(title = forum.info.name, topicInfo = forum.info)
+            }
+            if (forum != null && forum.unreadCount > 0 && forum.lastReadInboxMessageId != 0L) {
+                loadAround(forum.lastReadInboxMessageId, forum.unreadCount.coerceAtMost(59))
+            } else loadMore()
         }
         scope.launch(worker) { graph.td.updates.collect(::onUpdate) }
         scope.launch {
@@ -129,7 +154,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 val status = runCatching { graph.td.send(TdApi.GetBasicGroup(type.basicGroupId)).status }.getOrNull()
                 val admin = status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator
                 ui.value = ui.value.copy(moderator = admin)
-                if (!admin) ui.value = ui.value.copy(permissions = chat.permissions, canSend = chat.permissions.canSendBasicMessages)
+                if (!admin) ui.value = ui.value.copy(permissions = chat.permissions, writeAllowed = chat.permissions.canSendBasicMessages)
             }
             (chat?.type as? TdApi.ChatTypeSupergroup)?.let { type ->
                 val group = runCatching { graph.td.send(TdApi.GetSupergroup(type.supergroupId)) }.getOrNull()
@@ -150,7 +175,8 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 val outside = status is TdApi.ChatMemberStatusLeft || (status is TdApi.ChatMemberStatusRestricted && !status.isMember)
                 val discussion = !type.isChannel && full?.linkedChatId?.let { it != 0L } == true && group?.joinToSendMessages == false
                 ui.value = ui.value.copy(
-                    canSend = canPost,
+                    writeAllowed = canPost,
+                    manageTopics = status is TdApi.ChatMemberStatusCreator || (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canManageTopics == true,
                     needsJoin = outside && !discussion,
                     moderator = type.isChannel && canPost || !type.isChannel && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator),
                     permissions = permissions,
@@ -162,7 +188,9 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         loadPinned()
         val anchor = chat?.lastReadInboxMessageId ?: 0L
         val unread = chat?.unreadCount ?: 0
-        if (unread > 0 && anchor != 0L) loadAround(anchor, unread) else loadMore()
+        if (topicId == 0) {
+            if (unread > 0 && anchor != 0L) loadAround(anchor, unread) else loadMore()
+        }
     }
 
     private fun loadAround(anchor: Long, unread: Int) {
@@ -196,7 +224,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 .onSuccess {
                     val channel = ui.value.channel
                     val allowed = graph.store.chat(chatId)?.permissions?.canSendBasicMessages ?: true
-                    ui.value = ui.value.copy(needsJoin = false, canSend = !channel && allowed)
+                    ui.value = ui.value.copy(needsJoin = false, writeAllowed = !channel && allowed)
                 }
                 .onFailure { onFailure(it.message) }
         }
@@ -222,11 +250,11 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 messages[update.message.id] = update.message
                 graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
-            is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId) {
+            is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages.remove(update.oldMessageId)
                 messages[update.message.id] = update.message
             } else return
-            is TdApi.UpdateMessageSendFailed -> if (update.message.chatId == chatId) {
+            is TdApi.UpdateMessageSendFailed -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages.remove(update.oldMessageId)
                 messages[update.message.id] = update.message
             } else return
@@ -243,31 +271,22 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 messages[update.messageId]?.editDate = update.editDate
                 messages[update.messageId]?.replyMarkup = update.replyMarkup
             } else return
-            is TdApi.UpdateChatAction -> if (update.chatId == chatId) {
-                val sender = when (val from = update.senderId) {
-                    is TdApi.MessageSenderUser -> from.userId
-                    is TdApi.MessageSenderChat -> from.chatId
-                    else -> 0L
-                }
-                if (update.action is TdApi.ChatActionCancel) actions.remove(sender) else actions[sender] = System.currentTimeMillis()
-                ui.value = ui.value.copy(typing = actions.keys.toList())
-                scope.launch(worker) {
-                    kotlinx.coroutines.delay(6000)
-                    val now = System.currentTimeMillis()
-                    actions.entries.removeAll { now - it.value >= 6000 }
-                    ui.value = ui.value.copy(typing = actions.keys.toList())
-                }
-                return
-            } else return
             is TdApi.UpdateChatOnlineMemberCount -> if (update.chatId == chatId) {
                 ui.value = ui.value.copy(online = update.onlineMemberCount)
                 return
             } else return
-            is TdApi.UpdateChatReadInbox -> if (update.chatId == chatId) {
+            is TdApi.UpdateForumTopicInfo -> if (topicId != 0 && update.info.chatId == chatId && update.info.forumTopicId == topicId) {
+                ui.value = ui.value.copy(title = update.info.name, topicInfo = update.info)
+                return
+            } else return
+            is TdApi.UpdateForumTopic -> if (topicId != 0 && update.chatId == chatId && update.forumTopicId == topicId) {
+                readOutbox = update.lastReadOutboxMessageId
+                ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId)
+            } else return
+            is TdApi.UpdateChatReadInbox -> if (topicId == 0 && update.chatId == chatId) {
                 ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId, unreadCount = update.unreadCount)
-                publish()
-            }
-            is TdApi.UpdateChatReadOutbox -> if (update.chatId == chatId) {
+            } else return
+            is TdApi.UpdateChatReadOutbox -> if (topicId == 0 && update.chatId == chatId) {
                 readOutbox = update.lastReadOutboxMessageId
             } else return
             else -> return
@@ -380,8 +399,9 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 } else {
                     graph.td.send(TdApi.EditMessageCaption().apply {
                         chatId = this@ChatController.chatId
-                        messageId = target.id
+                        messageId = target.parts.firstOrNull { it.text.isNotBlank() }?.id ?: target.id
                         caption = formatted
+                        showCaptionAboveMedia = target.content.captionAbove
                     })
                 }
             }
@@ -454,7 +474,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun react(message: UiMessage, emoji: String) {
-        if (emoji.isBlank()) return
+        if (emoji.isBlank() || emoji.startsWith("paid:")) return
         val type: TdApi.ReactionType = emoji.removePrefix("ce:").toLongOrNull()?.takeIf { emoji.startsWith("ce:") }?.let { TdApi.ReactionTypeCustomEmoji(it) } ?: TdApi.ReactionTypeEmoji(emoji)
         if (message.reactions.any { it.emoji == emoji && it.chosen }) {
             scope.launch { runCatching { graph.td.send(TdApi.RemoveMessageReaction(chatId, message.id, type)) } }
@@ -524,7 +544,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         scope.launch { block() }
     }
 
-    private fun videoContent(path: String, caption: TdApi.FormattedText): TdApi.InputMessageContent {
+    private fun videoContent(path: String, caption: TdApi.FormattedText, above: Boolean): TdApi.InputMessageContent {
         val retriever = android.media.MediaMetadataRetriever()
         var width = 0
         var height = 0
@@ -548,18 +568,21 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 supportsStreaming = true
             }
             this.caption = caption
+            showCaptionAboveMedia = above
         }
     }
 
-    fun sendPhotos(paths: List<String>, caption: TdApi.FormattedText) {
-        if (paths.isEmpty()) return
+    fun sendPhotos(paths: List<String>, caption: TdApi.FormattedText, captionAbove: Boolean = false) {
+        if (paths.isEmpty() || ui.value.topicClosed) return
+        val above = captionAbove && caption.text.isNotBlank() && graph.store.chat(chatId)?.type !is TdApi.ChatTypeSecret
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
         val premium = graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true
         val contents = paths.mapIndexed { index, path ->
             val body = if (index == 0) TdApi.FormattedText(caption.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(caption.entities, premium))
                 else TdApi.FormattedText("", emptyArray())
-            if (isVideoPath(path)) return@mapIndexed videoContent(path, body)
+            val aboveMedia = above && index < AlbumLimit
+            if (isVideoPath(path)) return@mapIndexed videoContent(path, body, aboveMedia)
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             runCatching { android.graphics.BitmapFactory.decodeFile(path, bounds) }
             TdApi.InputMessagePhoto().apply {
@@ -570,6 +593,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                     height = bounds.outHeight.coerceAtLeast(0)
                 }
                 this.caption = body
+                showCaptionAboveMedia = aboveMedia
             }
         }
         scope.launch {
@@ -583,7 +607,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                         inputMessageContent = contents.first()
                     })
                 } else {
-                    for (chunk in contents.chunked(10)) {
+                    for (chunk in contents.chunked(AlbumLimit)) {
                         graph.td.send(TdApi.SendMessageAlbum().apply {
                             chatId = this@ChatController.chatId
                             topicId = topic
@@ -599,6 +623,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     fun send(text: String) = send(TdApi.FormattedText(text.trim(), emptyArray()))
 
     fun send(formatted: TdApi.FormattedText, markdown: Boolean = false, options: TdApi.MessageSendOptions? = null, skipPreview: Boolean = false) {
+        if (ui.value.topicClosed) return
         if (formatted.text.isEmpty()) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
@@ -622,6 +647,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun sendContent(content: TdApi.InputMessageContent, options: TdApi.MessageSendOptions? = null) {
+        if (ui.value.topicClosed) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
         scope.launch {
@@ -772,6 +798,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         is TdApi.MessagePhoto -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageVideo -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageAnimation -> c.caption.text to c.caption.entities.toList()
+        is TdApi.MessagePaidMedia -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageDocument -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageVoiceNote -> c.caption.text to c.caption.entities.toList()
         is TdApi.MessageAudio -> c.caption.text to c.caption.entities.toList()
@@ -818,10 +845,11 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
             val key = when (val type = reaction.type) {
                 is TdApi.ReactionTypeEmoji -> type.emoji
                 is TdApi.ReactionTypeCustomEmoji -> "ce:" + type.customEmojiId
+                is TdApi.ReactionTypePaid -> PaidStar
                 else -> null
             }
             key?.let { ReactionUi(it, reaction.totalCount, reaction.isChosen, reaction.recentSenderIds.orEmpty().mapNotNull { sender -> (sender as? TdApi.MessageSenderUser)?.userId }) }
-        },
+        }.sortedByDescending { it.emoji == PaidStar },
         views = if (isChannelPost) interactionInfo?.viewCount ?: 0 else 0,
         comments = if (isChannelPost) interactionInfo?.replyInfo?.replyCount ?: -1 else -1,
         commenters = interactionInfo?.replyInfo?.recentReplierIds?.mapNotNull { (it as? TdApi.MessageSenderUser)?.userId ?: (it as? TdApi.MessageSenderChat)?.chatId }.orEmpty(),
@@ -858,6 +886,7 @@ private fun isService(content: TdApi.MessageContent): Boolean = when (content) {
     else -> !isRichContent(content)
 }
 
+private const val AlbumLimit = 10
 private const val RevealPages = 30
 
 object ChatUiMapper {

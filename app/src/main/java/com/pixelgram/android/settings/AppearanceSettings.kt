@@ -31,6 +31,14 @@ enum class IconPack { Material, Telegram, Solar, Remix }
 enum class FolderTitle { NamesAndIcons, Names, Icons, ActiveName }
 
 data class AppearanceSettings(
+    val settingsShapes: Boolean = true,
+    val themeReplies: Boolean = false,
+    val themeWallpapers: Boolean = false,
+    val threeLines: Boolean = false,
+    val wallpaperColors: Boolean = false,
+    val wallpaperSeed: Int = 0,
+    val themeSeed: Int = 0,
+    val chatWallpaper: String = "",
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = Build.VERSION.SDK_INT >= 31,
     val dynamicIcon: Boolean = false,
@@ -119,6 +127,14 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val Dynamic = booleanPreferencesKey("dynamic")
         val DynamicIcon = booleanPreferencesKey("dynamic_icon")
         val CustomIcon = booleanPreferencesKey("custom_icon")
+        val K_settingsShapes = booleanPreferencesKey("settings_shapes")
+        val K_themeReplies = booleanPreferencesKey("theme_replies")
+        val K_themeWallpapers = booleanPreferencesKey("theme_wallpapers")
+        val K_threeLines = booleanPreferencesKey("three_lines")
+        val K_wallpaperColors = booleanPreferencesKey("wallpaper_colors")
+        val K_wallpaperSeed = intPreferencesKey("wallpaper_seed")
+        val K_themeSeed = intPreferencesKey("theme_seed")
+        val K_chatWallpaper = stringPreferencesKey("chat_wallpaper")
         val Mono = booleanPreferencesKey("monochrome")
         val Shape = stringPreferencesKey("avatar_shape")
         val Corner = intPreferencesKey("avatar_corner")
@@ -193,8 +209,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
-        val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
+        val booleans = listOf(K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
+        val ints = listOf(K_themeSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe)
     }
 
@@ -218,6 +234,14 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         .stateIn(scope, SharingStarted.Eagerly, AppearanceSettings())
 
     private fun read(p: Preferences) = AppearanceSettings(
+        settingsShapes = p[Keys.K_settingsShapes] ?: true,
+        themeReplies = p[Keys.K_themeReplies] ?: false,
+        themeWallpapers = p[Keys.K_themeWallpapers] ?: false,
+        threeLines = p[Keys.K_threeLines] ?: false,
+        wallpaperColors = p[Keys.K_wallpaperColors] ?: false,
+        wallpaperSeed = p[Keys.K_wallpaperSeed] ?: 0,
+        themeSeed = p[Keys.K_themeSeed] ?: 0,
+        chatWallpaper = p[Keys.K_chatWallpaper] ?: "",
         themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.Theme] } ?: ThemeMode.System,
         dynamicColor = p[Keys.Dynamic] ?: (Build.VERSION.SDK_INT >= 31),
         dynamicIcon = p[Keys.DynamicIcon] ?: false,
@@ -312,8 +336,22 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         scope.launch {
             var pending: AppearanceSettings? = null
             context.store.edit { p ->
-                val next = change(read(p))
+                val previous = read(p)
+                val requested = change(previous)
+                val next = when {
+                    requested.wallpaperColors && !previous.wallpaperColors -> requested.copy(dynamicColor = false, monochrome = false)
+                    requested.dynamicColor || requested.monochrome -> requested.copy(wallpaperColors = false)
+                    else -> requested
+                }
                 p[Keys.Theme] = next.themeMode.name
+                p[Keys.K_settingsShapes] = next.settingsShapes
+                p[Keys.K_themeReplies] = next.themeReplies
+                p[Keys.K_themeWallpapers] = next.themeWallpapers
+                p[Keys.K_threeLines] = next.threeLines
+                p[Keys.K_wallpaperColors] = next.wallpaperColors
+                p[Keys.K_wallpaperSeed] = next.wallpaperSeed
+                p[Keys.K_themeSeed] = next.themeSeed
+                p[Keys.K_chatWallpaper] = next.chatWallpaper
                 p[Keys.Dynamic] = next.dynamicColor
                 p[Keys.DynamicIcon] = next.dynamicIcon
                 p[Keys.CustomIcon] = next.customIcon

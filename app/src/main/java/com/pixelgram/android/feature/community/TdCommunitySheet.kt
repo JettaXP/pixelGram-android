@@ -154,7 +154,13 @@ fun TdCommunitySheet(graph: AppGraph, communityId: Long, navigator: Navigator, o
                 group.forEachIndexed { index, (entry, chat) ->
                     val (position, count) = segmentPosition(index, group.size).index()
                     SegmentedListItem(
-                        onClick = { close(); navigator.open(ChatKey(entry.chatId)) },
+                        onClick = {
+                            scope.launch {
+                                val key = com.pixelgram.android.feature.pixel.communityDestination(graph, entry.chatId)
+                                close()
+                                navigator.open(key)
+                            }
+                        },
                         shapes = ListItemDefaults.segmentedShapes(position, count),
                         colors = segmentedColors(),
                         leadingContent = {

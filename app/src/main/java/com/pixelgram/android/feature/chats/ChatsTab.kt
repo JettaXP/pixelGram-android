@@ -805,21 +805,19 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                 !com.pixelgram.android.feature.security.ChatLock.preview(rowContext, row.id)
             if (hidden) {
                 Text(stringResource(R.string.chat_lock_locked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else androidx.compose.animation.Crossfade(row.typing, label = "typing") { typing ->
-                if (typing) TypingLine() else PreviewText(row, Modifier.fillMaxWidth().then(with(com.pixelgram.android.feature.chat.FadeEnd) { Modifier.fade() }))
+            } else androidx.compose.animation.Crossfade(row.activity, label = "typing") { action ->
+                if (action != null) TypingLine(com.pixelgram.android.feature.chat.activityLabel(action)) else PreviewText(row, Modifier.fillMaxWidth().then(with(com.pixelgram.android.feature.chat.FadeEnd) { Modifier.fade() }))
             }
         },
     ) {
         Row(Modifier.height(24.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = when {
+            com.pixelgram.android.ui.components.MarqueeText(
+                when {
                     row.kind == ChatKind.Saved -> stringResource(R.string.drawer_saved)
                     row.deleted -> stringResource(R.string.chat_deleted_account)
                     else -> row.title
                 },
                 fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (row.kind != ChatKind.Saved) NameBadges(row.userId, row.verified, 18.dp, row.scam, row.fake, official = row.official)
@@ -830,13 +828,21 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
 
 private class AlbumThumb(val thumb: ByteArray?, val fileId: Int, val playable: Boolean)
 
-private class AlbumInfo(val thumbs: List<AlbumThumb>, val count: Int, val videos: Int)
+private class AlbumInfo(val thumbs: List<AlbumThumb>, val count: Int, val videos: Int, val caption: TdApi.FormattedText?)
 
 private val albumCache = java.util.concurrent.ConcurrentHashMap<Long, AlbumInfo>()
 
 @Composable
 private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val preview = row.preview
+    val lines = if (com.pixelgram.android.ui.theme.LocalAppearance.current.threeLines) 2 else 1
+    if (preview?.service != null) {
+        val label = com.pixelgram.android.feature.chat.serviceLabel(preview.service, preview.senderId, preview.sender.orEmpty())
+        if (label != null) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            return
+        }
+    }
     if (preview?.call != null) {
         Text(preview.call.label(androidx.compose.ui.platform.LocalContext.current), modifier = modifier,
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -845,6 +851,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val graph = com.pixelgram.android.LocalGraph.current
     val album by androidx.compose.runtime.produceState(preview?.albumId?.takeIf { it != 0L }?.let { albumCache[it] }, preview?.albumId, preview?.messageId) {
         val albumId = preview?.albumId ?: 0L
+        value = albumCache[albumId]
         if (albumId == 0L) return@produceState
         val history = runCatching { graph.td.send(TdApi.GetChatHistory(preview!!.chatId, preview.messageId, 0, 12, false)).messages.toList() }.getOrDefault(emptyList())
         val parts = history.filter { it.mediaAlbumId == albumId }.reversed()
@@ -856,10 +863,19 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
                 else -> AlbumThumb(null, 0, false)
             }
         }
-        val info = AlbumInfo(thumbs, parts.size, parts.count { it.content is TdApi.MessageVideo })
+        val caption = parts.firstNotNullOfOrNull { part ->
+            when (val content = part.content) {
+                is TdApi.MessagePhoto -> content.caption
+                is TdApi.MessageVideo -> content.caption
+                else -> null
+            }?.takeIf { it.text.isNotBlank() }
+        }
+        val info = AlbumInfo(thumbs, parts.size, parts.count { it.content is TdApi.MessageVideo }, caption)
         albumCache[albumId] = info
         value = info
     }
+    val caption = album?.caption?.takeIf { preview?.albumId != 0L }
+    val raw = caption?.text ?: preview?.text.orEmpty()
     val kindLabel = preview?.kind?.let { previewLabel(it) }
     val albumLabel = album?.let { a ->
         when {
@@ -884,14 +900,14 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             append(" ")
         }
         val label = albumLabel ?: kindLabel
-        if (label != null && !((hasThumb || fileIcon || audioIcon) && preview?.text.orEmpty().isNotBlank())) {
+        if (label != null && !((hasThumb || fileIcon || audioIcon) && raw.isNotBlank())) {
             append(label)
-            if (preview?.text.orEmpty().isNotBlank()) append(", ")
+            if (raw.isNotBlank()) append(", ")
         }
     }
-    val raw = preview?.text.orEmpty()
     val body = prefix + raw.replace('\n', ' ')
-    val shifted = preview?.entities.orEmpty().map { org.drinkless.tdlib.TdApi.TextEntity(it.offset + prefix.length, it.length, it.type) }
+    val entities = caption?.let { com.pixelgram.android.td.LocalPremiumEmoji.incoming(it.text, it.entities.toList()) } ?: preview?.entities.orEmpty()
+    val shifted = entities.map { org.drinkless.tdlib.TdApi.TextEntity(it.offset + prefix.length, it.length, it.type) }
     val annotated = androidx.compose.ui.text.buildAnnotatedString {
         append(body)
         shifted.forEach { e ->
@@ -943,11 +959,11 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
         com.pixelgram.android.ui.components.customEmojiSlots(shifted, body, clickable = false) + slots,
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        softWrap = false,
-        maxLines = 1,
+        softWrap = lines > 1,
+        maxLines = lines,
         overflow = TextOverflow.Clip,
         modifier = modifier
-            .height(with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() })
+            .height(with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() * lines })
             .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
     )
 }
@@ -1227,10 +1243,10 @@ private fun NewMessageSheet(graph: AppGraph, navigator: Navigator, onDismiss: ()
 }
 
 @Composable
-private fun TypingLine() {
+private fun TypingLine(label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TypingDots(MaterialTheme.colorScheme.primary)
-        Text(stringResource(R.string.chat_typing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
     }
 }
 

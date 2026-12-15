@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material.icons.rounded.SwipeRight
@@ -153,6 +154,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
         "icons" -> stringResource(R.string.pixel_app_icon)
+        "experimental" -> stringResource(R.string.pixel_experimental)
         "chats" -> stringResource(R.string.pixel_chats)
         "variables" -> stringResource(R.string.variables_title)
         "translation" -> stringResource(R.string.ai_translation)
@@ -178,6 +180,9 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "icons" -> IconsPage(appearance, navigator) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
+                    "experimental" -> SettingsGroup {
+                        SettingsSwitch(stringResource(R.string.settings_shapes), appearance.settingsShapes, { value -> graph.appearance.update { it.copy(settingsShapes = value) } }, SegmentPosition.Single, stringResource(R.string.settings_shapes_sub))
+                    }
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "variables" -> VariablesPage(graph.variables(graph.store.snapshot.collectAsState().value.meId))
                     "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -245,6 +250,7 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
         SettingsItem(stringResource(R.string.pixel_general), SegmentPosition.Top, stringResource(R.string.pixel_general_sub), Icons.Rounded.Tune, onClick = { open("general") }, link = "pg://pixel/general")
         SettingsItem(stringResource(R.string.pixel_appearance), SegmentPosition.Middle, stringResource(R.string.pixel_appearance_sub), Icons.Rounded.Palette, onClick = { open("appearance") }, link = "pg://pixel/appearance")
         SettingsItem(stringResource(R.string.pixel_chats), SegmentPosition.Middle, stringResource(R.string.pixel_chats_sub), Icons.Rounded.Chat, onClick = { open("chats") }, link = "pg://pixel/chats")
+        SettingsItem(stringResource(R.string.pixel_experimental), SegmentPosition.Middle, stringResource(R.string.settings_shapes), Icons.Rounded.Science, onClick = { open("experimental") }, link = "pg://pixel/experimental")
         val otherIcon = if (settings.customIconPack == null && settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
         SettingsItem(stringResource(R.string.pixel_other), SegmentPosition.Bottom, stringResource(R.string.pixel_other_sub), otherIcon, onClick = { open("about") }, link = "pg://pixel/about")
     }
@@ -316,7 +322,7 @@ private enum class ChatSection(vararg val titles: Int) {
         R.string.cursor_stretch, R.string.cursor_handle, R.string.cursor_pull, R.string.cursor_speed,
         R.string.cursor_trail_front, R.string.cursor_trail_end, R.string.cursor_trail_start, R.string.cursor_blink,
         R.string.cursor_width, R.string.cursor_blink_cycle, R.string.cursor_blink_smooth),
-    Messages(R.string.pixel_messages, R.string.pixel_typing_bubble, R.string.pixel_previews_above, R.string.pixel_inline_math, R.string.pixel_double_tap),
+    Messages(R.string.pixel_messages, R.string.pixel_typing_bubble, R.string.pixel_previews_above, R.string.pixel_inline_math),
     Rates(R.string.chat_rates, R.string.rate_highlight, R.string.inline_rates),
     Notifications(R.string.notify_settings, R.string.notify_keep_alive),
     Folders(R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
@@ -441,10 +447,7 @@ private fun MessageSettings(settings: AppearanceSettings, open: (androidx.naviga
     SettingsGroup(stringResource(R.string.pixel_messages)) {
         SettingsSwitch(stringResource(R.string.pixel_typing_bubble), settings.typingBubble, { v -> update { it.copy(typingBubble = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_typing_bubble_sub))
         SettingsSwitch(stringResource(R.string.pixel_previews_above), settings.previewsAboveText, { v -> update { it.copy(previewsAboveText = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_previews_above_sub))
-        SettingsSwitch(stringResource(R.string.pixel_inline_math), settings.inlineMath, { v -> update { it.copy(inlineMath = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_inline_math_sub))
-        SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Bottom, stringResource(R.string.pixel_double_tap_sub), onClick = { open(com.pixelgram.android.nav.QuickReactionKey) }) {
-            com.pixelgram.android.feature.chat.ReactionGlyph(settings.doubleTapEmoji, 26.dp)
-        }
+        SettingsSwitch(stringResource(R.string.pixel_inline_math), settings.inlineMath, { v -> update { it.copy(inlineMath = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_inline_math_sub))
     }
 }
 
@@ -618,7 +621,7 @@ private fun ThemeSettings(settings: AppearanceSettings, update: ((AppearanceSett
 }
 
 @Composable
-private fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
+internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.pixel_app_icon),
@@ -1248,13 +1251,15 @@ private val MainTab.label: Int
     }
 
 @Composable
-private fun BubblePreview(settings: AppearanceSettings) {
+internal fun BubblePreview(settings: AppearanceSettings) {
     val big = settings.bubbleRadius.dp
     val small = settings.bubbleTailRadius.dp
     androidx.compose.material3.Card(
         shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(0, 3).shape,
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
+        Box {
+        com.pixelgram.android.feature.settings.ChatWallpaper(settings.chatWallpaper, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val style = MaterialTheme.typography.bodyLarge.copy(fontSize = settings.messageFontSize.sp)
             androidx.compose.material3.Surface(
@@ -1279,6 +1284,7 @@ private fun BubblePreview(settings: AppearanceSettings) {
                     )
                 }
             }
+        }
         }
     }
 }

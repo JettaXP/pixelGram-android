@@ -24,12 +24,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
@@ -74,6 +72,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     private var meId = 0L
     val cast = CastLink(context)
     private var currentPath: String? = null
+    private var streaming = false
     private var currentCover: String? = null
     private var castEnded = false
     private var castLoadedAt = 0L
@@ -96,6 +95,10 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     }
 
     private fun handOff() {
+        if (streaming) {
+            load(index, position = exo.currentPosition, complete = true, autoplay = exo.playWhenReady)
+            return
+        }
         if (currentPath == null) return
         val position = exo.currentPosition
         val playing = stateFlow.value.playing
@@ -178,11 +181,9 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             if (cast.active) return
-            val position = exo.currentPosition
-            main.launch {
-                delay(300)
-                recover(position)
-            }
+            if (streaming && index in queue.indices) {
+                load(index, position = exo.currentPosition, complete = true, autoplay = exo.playWhenReady)
+            } else playbackFailed()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -217,7 +218,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
             }
             if (playbackState == Player.STATE_READY) {
                 val rate = exo.audioFormat?.sampleRate ?: 0
-                stateFlow.update { it.copy(duration = exo.duration.coerceAtLeast(0), sampleRate = rate) }
+                stateFlow.update { it.copy(loading = false, duration = exo.duration.coerceAtLeast(0), sampleRate = rate) }
             }
         }
     }
@@ -326,6 +327,15 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     fun toggle() {
         if (stateFlow.value.track == null) return
         fadeJob?.cancel()
+        if (stateFlow.value.loading && exo.mediaItemCount == 0) {
+            loadJob?.cancel()
+            stateFlow.update { it.copy(loading = false, playing = false) }
+            return
+        }
+        if (!cast.active && (exo.mediaItemCount == 0 || exo.playerError != null || exo.playbackState == Player.STATE_IDLE)) {
+            if (index in queue.indices) load(index, position = stateFlow.value.position)
+            return
+        }
         if (cast.active) {
             val playing = !stateFlow.value.playing
             if (castEnded) castCurrent(0, true) else cast.toggle { castCurrent(cast.position.coerceAtLeast(0), true) }
@@ -411,6 +421,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         if (cast.active) cast.client?.stop()
         runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
         resumeOnGain = false
+        streaming = false
         currentPath = null
         currentCover = null
         exo.stop()
@@ -421,12 +432,26 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         stateFlow.value = PlayerState(speed = keep.speed, shuffle = keep.shuffle, repeat = keep.repeat)
     }
 
-    private fun load(target: Int, direction: Int = 1) {
+    private fun playbackFailed() {
+        ticker?.cancel()
+        stateFlow.update { it.copy(loading = false, playing = false) }
+        com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.music_failed))
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun load(target: Int, direction: Int = 1, position: Long = 0L, complete: Boolean = false, autoplay: Boolean = true) {
         index = target
         val audio = queue[target]
         loadJob?.cancel()
+        fadeJob?.cancel()
+        currentPath = null
+        currentCover = null
+        streaming = false
+        stalledTicks = 0
+        lastTick = -1L
         scrub(0)
         ticker?.cancel()
+        exo.pause()
         exo.stop()
         exo.clearMediaItems()
         val cover = audio.albumCoverThumbnail?.file
@@ -436,52 +461,66 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                 audio = audio,
                 loading = true,
                 playing = false,
-                position = 0,
+                position = position,
                 duration = audio.duration * 1000L,
                 direction = direction,
             )
         }
         publishQueue()
         loadJob = main.launch {
-            val coverJob = main.async {
-                cover?.let { runCatching { td.send(TdApi.DownloadFile(it.id, 32, 0, 0, true)).local.path }.getOrNull() }
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.also { found -> stateFlow.update { s -> if (s.audio?.audio?.id == audio.audio.id) s.copy(track = s.track?.copy(cover = found)) else s } }
+            currentCover = stateFlow.value.track?.cover
+            launch {
+                val found = cover?.let { runCatching { td.send(TdApi.DownloadFile(it.id, 16, 0, 0, true)).local.path }.getOrNull() }
+                if (isActive && !found.isNullOrBlank() && currentCover == null) updateCover(found)
             }
-            val external = covers?.let { art ->
-                art.key(audio, large = true)?.let { key ->
-                    kotlinx.coroutines.withTimeoutOrNull(ArtworkWaitMs) { art.found.first { key in it }[key] }
+            launch {
+                covers?.let { art ->
+                    val key = art.key(audio, large = true) ?: return@let
+                    withTimeoutOrNull(ArtworkWaitMs) { art.found.first { key in it }[key] }?.let(::updateCover)
                 }
             }
-            val path = playablePath(audio.audio.id)
-            val coverPath = external ?: kotlinx.coroutines.withTimeoutOrNull(ArtworkWaitMs) { coverJob.await() }
-            if (path.isNullOrEmpty()) {
-                stateFlow.update { it.copy(loading = false) }
-                return@launch
+            val fileId = audio.audio.id
+            val file = runCatching { td.send(TdApi.GetFile(fileId)) }.getOrNull() ?: audio.audio
+            ensureActive()
+            val cached = file.local?.takeIf { it.isDownloadingCompleted }?.path?.takeIf { it.isNotBlank() && File(it).length() > 0 }
+            val path = if (cached == null && (complete || cast.active || file.size <= 0)) playablePath(fileId) else cached
+            ensureActive()
+            if (path == null && (complete || cast.active || file.size <= 0)) {
+                return@launch playbackFailed()
             }
-            stateFlow.update { it.copy(loading = false, track = it.track?.copy(cover = coverPath ?: it.track.cover)) }
             currentPath = path
-            currentCover = coverPath ?: stateFlow.value.track?.cover
             if (cast.active) {
-                castCurrent(0, true)
-                stateFlow.update { it.copy(playing = true) }
+                castCurrent(position, autoplay)
+                stateFlow.update { it.copy(loading = false, playing = autoplay) }
                 startTicker()
                 return@launch
             }
             val metadata = MediaMetadata.Builder()
                 .setTitle(audio.title.ifBlank { audio.fileName })
                 .setArtist(audio.performer)
-                .apply { coverPath?.let { setArtworkUri(Uri.fromFile(File(it))) } }
+                .apply { currentCover?.let { setArtworkUri(Uri.fromFile(File(it))) } }
                 .build()
-            exo.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaMetadata(metadata).build())
+            val item = MediaItem.Builder().setMediaMetadata(metadata).setMediaId(fileId.toString())
+            if (path != null) {
+                exo.setMediaItem(item.setUri(Uri.fromFile(File(path))).build(), position)
+            } else {
+                streaming = true
+                val factory = androidx.media3.datasource.DataSource.Factory { com.pixelgram.android.feature.chat.TdStreamSource(td, fileId) }
+                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory)
+                    .createMediaSource(item.setUri("tdfile://$fileId").setMimeType(mime(audio)).build())
+                exo.setMediaSource(source, position)
+            }
             exo.prepare()
             exo.setPlaybackSpeed(stateFlow.value.speed)
             exo.volume = 1f
-            exo.play()
-            stateFlow.update { it.copy(playing = true) }
-            startTicker()
+            exo.playWhenReady = autoplay
             connect()
         }
+    }
+
+    private fun updateCover(path: String) {
+        currentCover = path
+        stateFlow.update { it.copy(track = it.track?.copy(cover = path)) }
     }
 
     private fun startTicker() {
@@ -563,18 +602,15 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     private var stalledTicks = 0
 
     private suspend fun playablePath(fileId: Int): String? {
-        val file = runCatching { td.send(TdApi.DownloadFile(fileId, 32, 0, 0, false)) }.getOrNull() ?: return null
-        val local = file.local
-        if (local.isDownloadingCompleted) return local.path.takeIf { it.isNotEmpty() }
-        if (local.downloadedSize > StreamLeadBytes && local.path.isNotEmpty()) return local.path
-        return kotlinx.coroutines.withTimeoutOrNull(StreamWaitMs) {
-            td.updates.mapNotNull { update -> (update as? TdApi.UpdateFile)?.file?.takeIf { it.id == fileId }?.local }
-                .firstOrNull { it.isDownloadingCompleted || (it.downloadedSize > StreamLeadBytes && it.path.isNotEmpty()) }
-                ?.path?.takeIf { it.isNotEmpty() }
-        }
+        val file = runCatching { td.send(TdApi.DownloadFile(fileId, 32, 0, 0, true)) }.getOrNull() ?: return null
+        return file.local.path.takeIf { file.local.isDownloadingCompleted && it.isNotEmpty() }
     }
 
     private fun recover(position: Long) {
+        if (streaming && index in queue.indices) {
+            load(index, position = position, complete = true)
+            return
+        }
         val path = currentPath ?: return
         val audio = stateFlow.value.audio ?: return
         if (exo.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return
@@ -602,8 +638,6 @@ private const val ArtworkWaitMs = 3_000L
 private const val FadeTickMs = 16
 private const val CastSettleMs = 2_000L
 private const val StallTicks = 8
-private const val StreamLeadBytes = 256 * 1024
-private const val StreamWaitMs = 30_000L
 private const val DuckVolume = 0.25f
 
 fun TdApi.Audio.profileKeys(): List<String> = listOfNotNull(

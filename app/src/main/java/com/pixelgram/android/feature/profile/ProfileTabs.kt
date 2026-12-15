@@ -389,14 +389,15 @@ private fun GroupsList(graph: AppGraph, navigator: Navigator, userId: Long) {
     }
 }
 
-private suspend fun search(graph: AppGraph, userId: Long, chatId: Long, filter: TdApi.SearchMessagesFilter?): List<TdApi.Message> {
+private suspend fun search(graph: AppGraph, userId: Long, chatId: Long, filter: TdApi.SearchMessagesFilter?, topicId: Int): List<TdApi.Message> {
     val chat = if (userId != 0L) runCatching { graph.td.send(TdApi.CreatePrivateChat(userId, true)).id }.getOrNull() ?: return emptyList() else chatId
-    return runCatching { graph.td.send(TdApi.SearchChatMessages(chat, null, "", null, 0, 0, 60, filter)).messages.toList() }.getOrNull() ?: emptyList()
+    val topic = if (topicId != 0) TdApi.MessageTopicForum(topicId) else null
+    return runCatching { graph.td.send(TdApi.SearchChatMessages(chat, topic, "", null, 0, 0, 60, filter)).messages.filterNotNull() }.getOrNull() ?: emptyList()
 }
 
 @Composable
-private fun MediaGrid(graph: AppGraph, navigator: Navigator, userId: Long, chatId: Long) {
-    val messages by produceState<List<TdApi.Message>?>(null, userId, chatId) { value = search(graph, userId, chatId, ProfileTab.Media.filter()) }
+private fun MediaGrid(graph: AppGraph, navigator: Navigator, userId: Long, chatId: Long, topicId: Int = 0) {
+    val messages by produceState<List<TdApi.Message>?>(null, userId, chatId, topicId) { value = search(graph, userId, chatId, ProfileTab.Media.filter(), topicId) }
     val list = messages ?: return Loading()
     var viewer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
     val ui = androidx.compose.runtime.remember(list) { with(com.pixelgram.android.feature.chat.ChatUiMapper) { list.map { it.ui() } } }
@@ -405,7 +406,7 @@ private fun MediaGrid(graph: AppGraph, navigator: Navigator, userId: Long, chatI
         val photos = ui.filter { it.content is TdApi.MessagePhoto }
         val at = photos.indexOfFirst { it.id == ui[start].id }
         if (at >= 0) com.pixelgram.android.feature.chat.PhotoViewer(photos, at, snapshot.files, graph.store::requestFileAsync) { viewer = null }
-        else { viewer = null; navigator.open(ChatKey(list[start].chatId)); com.pixelgram.android.nav.PendingNav.jump = list[start].chatId to list[start].id }
+        else { viewer = null; navigator.open(ChatKey(list[start].chatId, topicId)); com.pixelgram.android.nav.PendingNav.jump = list[start].chatId to list[start].id }
     }
     Grid(list.withIndex().toList()) { (index, message) ->
         val shape = cellShape(index, list.size, 3)
@@ -422,8 +423,8 @@ private fun MediaGrid(graph: AppGraph, navigator: Navigator, userId: Long, chatI
 }
 
 @Composable
-private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, chatId: Long, tab: ProfileTab) {
-    val messages by produceState<List<TdApi.Message>?>(null, userId, chatId, tab) { value = search(graph, userId, chatId, tab.filter()) }
+private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, chatId: Long, tab: ProfileTab, topicId: Int = 0) {
+    val messages by produceState<List<TdApi.Message>?>(null, userId, chatId, tab, topicId) { value = search(graph, userId, chatId, tab.filter(), topicId) }
     val list = messages ?: return Loading()
     val music = graph.music
     val musicState by music.state.collectAsState()
@@ -447,7 +448,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
             androidx.compose.material3.SegmentedListItem(
                 onClick = {
                     if (MediaSelection.items.isNotEmpty()) MediaSelection.toggle(message) else {
-                        navigator.open(ChatKey(message.chatId))
+                        navigator.open(ChatKey(message.chatId, topicId))
                         com.pixelgram.android.nav.PendingNav.jump = message.chatId to message.id
                     }
                 },
@@ -547,6 +548,27 @@ internal fun SavedMediaTab(graph: AppGraph, navigator: Navigator, chatId: Long, 
         2 -> MessageList(graph, navigator, 0L, chatId, ProfileTab.Links)
         3 -> MessageList(graph, navigator, 0L, chatId, ProfileTab.Music)
         else -> MessageList(graph, navigator, 0L, chatId, ProfileTab.Voice)
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun TopicMedia(graph: AppGraph, navigator: Navigator, chatId: Long, topicId: Int) {
+    val tabs = ProfileTab.entries.filter { it.filter() != null }
+    var selected by rememberSaveable(chatId, topicId) { mutableStateOf(0) }
+    androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = selected, edgePadding = 12.dp) {
+        tabs.forEachIndexed { index, tab ->
+            val count by produceState<Int?>(null, chatId, topicId, tab) {
+                value = runCatching { graph.td.send(TdApi.GetChatMessageCount(chatId, TdApi.MessageTopicForum(topicId), tab.filter(), false)).count }.getOrNull()
+            }
+            androidx.compose.material3.Tab(selected == index, onClick = { selected = index }, text = {
+                Text(stringResource(tab.title) + (count?.let { " $it" } ?: ""))
+            })
+        }
+    }
+    androidx.compose.runtime.key(chatId, topicId, selected) {
+        if (tabs[selected] == ProfileTab.Media) MediaGrid(graph, navigator, 0L, chatId, topicId)
+        else MessageList(graph, navigator, 0L, chatId, tabs[selected], topicId)
     }
 }
 

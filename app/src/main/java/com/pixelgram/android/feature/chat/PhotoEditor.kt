@@ -3,6 +3,7 @@
 package com.pixelgram.android.feature.chat
 
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.TextFields
@@ -169,19 +170,30 @@ fun MediaEditScreen(
     onApply: (PhotoEdit) -> Unit,
     onClose: () -> Unit,
     onSend: () -> Unit,
+    above: Boolean = false,
+    onPositionChange: ((Boolean) -> Unit)? = null,
 ) {
     var page by remember { mutableStateOf(EditorPage.Main) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "editor-page") { current ->
                 when (current) {
-                    EditorPage.Main -> MainPage(path, edit, hd, caption, onCaption, onHd, onClose, onSend) { page = it }
+                    EditorPage.Main -> MainPage(path, edit, hd, caption, onCaption, onHd, onClose, onSend, above, onPositionChange) { page = it }
                     EditorPage.Crop -> CropPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
                     EditorPage.Draw -> DrawPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
                     EditorPage.Adjust -> AdjustPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun CaptionPosition(above: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(above, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = change).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.material3.Checkbox(checked = above, onCheckedChange = null)
+        Text(stringResource(R.string.caption_above))
     }
 }
 
@@ -195,11 +207,14 @@ private fun MainPage(
     onHd: () -> Unit,
     onClose: () -> Unit,
     onSend: () -> Unit,
+    above: Boolean,
+    onPositionChange: ((Boolean) -> Unit)?,
     open: (EditorPage) -> Unit,
 ) {
     val bitmap = rememberRendered(path, edit)
     Box(Modifier.fillMaxSize()) {
-        FittedImage(bitmap, Modifier.fillMaxSize().padding(bottom = 140.dp))
+        val canMove = caption.isNotBlank() && onPositionChange != null
+        FittedImage(bitmap, Modifier.fillMaxSize().padding(bottom = if (canMove) 204.dp else 140.dp))
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White)
         }
@@ -216,6 +231,9 @@ private fun MainPage(
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (canMove && onPositionChange != null) {
+                Surface(shape = CircleShape) { CaptionPosition(above, onPositionChange) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.12f), contentColor = Color.White, modifier = Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()).fillMaxWidth()) {

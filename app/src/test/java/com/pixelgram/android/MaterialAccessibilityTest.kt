@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -241,6 +242,12 @@ class MaterialAccessibilityTest {
 
     @Test @Config(qualifiers = "en-w320dp-h320dp-xhdpi")
     fun shortWindowCanScrollToTheLastMessageAction() {
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.GetMessageAvailableReactions) TdApi.AvailableReactions(
+                arrayOf("👍", "🔥", "❤", "👎", "🎉", "🤔").map { TdApi.AvailableReaction(TdApi.ReactionTypeEmoji(it), false) }.toTypedArray(),
+                emptyArray(), emptyArray(), false, false, null,
+            ) else null
+        }
         val controller = ChatController(graph, 73)
         val message = UiMessage(1, 42, false, 0, "Hello", emptyList(), TdApi.MessageText(), 0,
             pending = false, failed = false, edited = false, read = true, service = false,
@@ -256,8 +263,105 @@ class MaterialAccessibilityTest {
             val context = ApplicationProvider.getApplicationContext<Application>()
             rule.onNodeWithContentDescription(context.getString(R.string.admin_reactions_all)).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             rule.onNodeWithText(context.getString(R.string.action_select)).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            rule.onNodeWithContentDescription("🤔").assertDoesNotExist()
+            rule.onNodeWithContentDescription(context.getString(R.string.admin_reactions_all)).performClick()
+            rule.onNodeWithContentDescription("🤔").assertIsDisplayed()
+            rule.onNodeWithText(context.getString(R.string.action_close)).performClick()
+            rule.onNodeWithContentDescription("🤔").assertDoesNotExist()
         } finally {
             controller.close()
         }
+    }
+
+    @Test fun serviceEventsDistinguishPeopleWithIdenticalNames() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        fun label(event: TdApi.MessageContent) = serviceText(context, event, "Alex", 42L) { "Alex" }
+        assertEquals("Alex left the group", label(TdApi.MessageChatDeleteMember(42)))
+        assertEquals(context.getString(R.string.service_removed, "Alex", "Alex"), label(TdApi.MessageChatDeleteMember(43)))
+        assertEquals("Alex added Alex", label(TdApi.MessageChatAddMembers(longArrayOf(43))))
+        assertEquals("Alex joined via the community", label(TdApi.MessageChatJoinFromCommunity(3)))
+    }
+
+    @Test fun topicMediaUsesSelectedTopicForCountsAndResults() {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Int>>()
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetChatMessageCount -> {
+                    calls.add("count" to (request.topicId as TdApi.MessageTopicForum).forumTopicId)
+                    TdApi.Count(0)
+                }
+                is TdApi.SearchChatMessages -> {
+                    calls.add("media" to (request.topicId as TdApi.MessageTopicForum).forumTopicId)
+                    TdApi.FoundChatMessages().apply { messages = emptyArray() }
+                }
+                else -> null
+            }
+        }
+        var id by mutableStateOf(11)
+        show { com.pixelgram.android.feature.profile.TopicMedia(graph, remember { com.pixelgram.android.nav.Navigator(mutableListOf()) }, -73, id) }
+        rule.waitForIdle()
+        assertTrue("media" to 11 in calls && "count" to 11 in calls)
+        rule.runOnIdle { calls.clear(); id = 12 }
+        rule.waitForIdle()
+        assertTrue("media" to 12 in calls && "count" to 12 in calls && calls.all { it.second == 12 })
+    }
+
+    @Test fun repeatedTapNeedsBothProximityAndTime() {
+        val first = androidx.compose.ui.geometry.Offset(80f, 120f)
+        assertTrue(isRepeatTap(first, first.copy(x = 84f), 225, 300, 32f))
+        assertTrue(!isRepeatTap(first, first.copy(x = 160f), 150, 300, 32f))
+        assertTrue(!isRepeatTap(first, first, 302, 300, 32f))
+    }
+
+    @Test fun themePreviewOnlyPersistsAfterApply() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val initial = graph.appearance.state.value.themeSeed
+        val seed = if (initial == 0xff2376cc.toInt()) 0xff008570.toInt() else 0xff2376cc.toInt()
+        val label = "#%06X".format(seed and 0xffffff)
+        show {
+            com.pixelgram.android.feature.settings.SettingsSectionScreen(graph, "Chats", remember { com.pixelgram.android.nav.Navigator(mutableListOf()) })
+        }
+        fun preview() {
+            rule.onNodeWithText(context.getString(R.string.chat_themes)).performScrollTo().performClick()
+            rule.onNode(hasContentDescription(label) and hasAnyAncestor(isDialog())).performClick().assertIsSelected()
+        }
+        preview()
+        rule.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+        rule.waitForIdle()
+        assertEquals(initial, graph.appearance.state.value.themeSeed)
+        preview()
+        rule.onNodeWithText(context.getString(R.string.action_apply)).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.themeSeed == seed }
+        assertTrue(!graph.appearance.state.value.dynamicColor && !graph.appearance.state.value.wallpaperColors)
+    }
+
+    @Test fun reactionPermissionsAndDuplicatesApplyAcrossAllSections() {
+        val regular = TdApi.AvailableReaction(TdApi.ReactionTypeEmoji("🔥"), false)
+        val custom = TdApi.AvailableReaction(TdApi.ReactionTypeCustomEmoji(81), true)
+        val allowed = TdApi.AvailableReactions(arrayOf(regular), arrayOf(custom), arrayOf(regular, custom), true, false, null)
+        assertEquals(listOf("🔥"), allowed.keysFor(false))
+        assertEquals(listOf("🔥", "ce:81"), allowed.keysFor(true))
+    }
+
+    @Test fun activityChangesAndCancellationAreScopedToTheForumTopic() {
+        val sender = TdApi.MessageSenderUser(8)
+        val snapshot = graph.store.snapshot
+        fun emit(id: Int, action: TdApi.ChatAction) {
+            graph.td.emit(TdApi.UpdateChatAction(-73L, TdApi.MessageTopicForum(id), sender, action))
+        }
+        show {
+            val state by snapshot.collectAsState()
+            state.chatActivity(-73L, 12)?.let { Text(activityLabel(it.action)) }
+        }
+        emit(12, TdApi.ChatActionUploadingPhoto(41))
+        emit(13, TdApi.ChatActionRecordingVideoNote())
+        rule.waitUntil(5000) { snapshot.value.chatActivity(-73L, 13) != null }
+        rule.onNodeWithText("sending a photo…").assertIsDisplayed()
+        emit(12, TdApi.ChatActionWatchingAnimations("❤️"))
+        rule.waitUntil(5000) { snapshot.value.chatActivity(-73L, 12)?.action is TdApi.ChatActionWatchingAnimations }
+        rule.onNodeWithText("watching ❤️").assertIsDisplayed()
+        emit(12, TdApi.ChatActionCancel())
+        rule.waitUntil(5000) { snapshot.value.chatActivity(-73L, 12) == null }
+        assertTrue(snapshot.value.chatActivity(-73L, 13)?.action is TdApi.ChatActionRecordingVideoNote)
     }
 }

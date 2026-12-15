@@ -203,7 +203,7 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                         row,
                         count = entry?.count,
                         isChannel = entry?.isChannel ?: (row.id == channelId),
-                        onClick = { close(); navigator.open(ChatKey(row.id)) },
+                        onClick = { scope.launch { val key = communityDestination(graph, row.id); close(); navigator.open(key) } },
                     )
                 }
             }
@@ -224,8 +224,11 @@ private fun CommunitySheet(graph: AppGraph, navigator: Navigator, onDismiss: () 
                         topCorners = index == 0,
                         bottomCorners = index == cards.lastIndex,
                         onClick = {
-                            close()
-                            scope.launch { navigator.open(ChatKey(cardChatId)) }
+                            scope.launch {
+                                val key = communityDestination(graph, cardChatId)
+                                close()
+                                navigator.open(key)
+                            }
                         },
                     )
                 }
@@ -347,6 +350,7 @@ private data class CommunityHit(val chatId: Long, val title: String, val message
 
 @Composable
 private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismiss: () -> Unit) {
+    val searchScope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<CommunityHit>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -458,7 +462,7 @@ private fun CommunitySearchScreen(graph: AppGraph, navigator: Navigator, onDismi
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onDismiss(); navigator.open(ChatKey(hit.chatId)) }
+                        .clickable { searchScope.launch { val key = communityDestination(graph, hit.chatId); onDismiss(); navigator.open(key) } }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     CommunityLogo(32.dp, chat = hit.chatId == (resolved["chat"]?.chatId ?: Community.CHAT_CHAT_ID))
@@ -487,4 +491,12 @@ private fun SkeletonRow() {
         }
         Box(Modifier.width(48.dp).height(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)))
     }
+}
+
+internal suspend fun communityDestination(graph: AppGraph, id: Long): androidx.navigation3.runtime.NavKey {
+    val chat = graph.store.chat(id) ?: runCatching { graph.td.send(TdApi.GetChat(id)) }.getOrNull()
+    val group = chat?.type as? TdApi.ChatTypeSupergroup
+    val forum = graph.store.snapshot.value.lists.values.any { rows -> rows.any { it.id == id && it.forum } } ||
+        group != null && runCatching { graph.td.send(TdApi.GetSupergroup(group.supergroupId)).isForum }.getOrDefault(false)
+    return if (forum) com.pixelgram.android.nav.ForumKey(id) else ChatKey(id)
 }

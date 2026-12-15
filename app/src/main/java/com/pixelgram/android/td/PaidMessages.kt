@@ -31,7 +31,7 @@ object PaidMessages {
         val chat = query(TdApi.GetChat(chatId)) as? TdApi.Chat ?: return 0
         val stars = when (val type = chat.type) {
             is TdApi.ChatTypePrivate -> (query(TdApi.GetUserFullInfo(type.userId)) as? TdApi.UserFullInfo)?.outgoingPaidMessageStarCount ?: 0
-            is TdApi.ChatTypeSupergroup -> (query(TdApi.GetSupergroupFullInfo(type.supergroupId)) as? TdApi.SupergroupFullInfo)?.outgoingPaidMessageStarCount ?: 0
+            is TdApi.ChatTypeSupergroup -> if (type.isChannel) 0 else (query(TdApi.GetSupergroupFullInfo(type.supergroupId)) as? TdApi.SupergroupFullInfo)?.outgoingPaidMessageStarCount ?: 0
             else -> 0
         }
         prices[chatId] = Price(stars, now)

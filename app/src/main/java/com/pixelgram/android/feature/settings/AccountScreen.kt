@@ -25,6 +25,9 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Notes
@@ -140,7 +143,7 @@ private fun Note(text: androidx.compose.ui.text.AnnotatedString, onClick: (() ->
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InfoRow(icon: ImageVector, text: String, position: SegmentPosition, copyValue: String?, tapCopies: Boolean = false, onClick: () -> Unit) {
+private fun InfoRow(icon: ImageVector, text: String, position: SegmentPosition, copyValue: String?, onClick: () -> Unit) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -149,7 +152,7 @@ private fun InfoRow(icon: ImageVector, text: String, position: SegmentPosition, 
             title = text,
             position = position,
             icon = icon,
-            onClick = if (tapCopies) ({ menu = true }) else onClick,
+            onClick = onClick,
             onLongClick = if (copyValue != null) ({
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 menu = true
@@ -217,7 +220,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
     Header(stringResource(R.string.account_your_info))
     SettingsGroup {
         val phone = me?.phone?.let { "+" + com.pixelgram.android.util.formatPhone(it) }.orEmpty()
-        InfoRow(Icons.Rounded.Call, phone, SegmentPosition.Top, phone, tapCopies = true) {}
+        InfoRow(Icons.Rounded.Call, phone, SegmentPosition.Top, phone) { navigator.open(com.pixelgram.android.nav.ChangeNumberKey) }
         val username = me?.username
         InfoRow(Icons.Rounded.AlternateEmail, username?.let { "@$it" } ?: stringResource(R.string.account_set_username), SegmentPosition.Middle, username?.let { "@$it" }) { navigator.open(com.pixelgram.android.nav.UsernameKey) }
         val birth = full?.birthdate
@@ -233,6 +236,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
         if (isSupporter) SettingsItem(
             stringResource(R.string.account_scrobbling),
             SegmentPosition.Top,
+            icon = Icons.Rounded.MusicNote,
             onClick = { navigator.open(com.pixelgram.android.nav.NowPlayingKey) },
             trailing = { Text(serviceLabel(service), color = MaterialTheme.colorScheme.primary) },
         )
@@ -240,13 +244,15 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
         SettingsItem(
             stringResource(R.string.account_personal_channel),
             if (isSupporter) SegmentPosition.Middle else SegmentPosition.Top,
+            icon = Icons.Rounded.Campaign,
             onClick = { personal = true },
             trailing = { Text(if (personalId != 0L) graph.store.chat(personalId)?.title.orEmpty() else stringResource(R.string.account_add), color = MaterialTheme.colorScheme.primary) },
         )
         SettingsItem(
             stringResource(R.string.account_automation),
             SegmentPosition.Bottom,
-            onClick = { navigator.open(com.pixelgram.android.nav.BusinessKey) },
+            icon = Icons.Rounded.SmartToy,
+            onClick = { navigator.open(com.pixelgram.android.nav.AutomationKey) },
         )
     }
     Note(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.account_automation_note)))

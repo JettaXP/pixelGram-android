@@ -28,7 +28,8 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "chats" to R.string.rate_highlight,
     "chats" to R.string.inline_rates,
     "chats" to R.string.stickers_title,
-    "chats" to R.string.pixel_double_tap,
+    "experimental" to R.string.pixel_experimental,
+    "experimental" to R.string.settings_shapes,
     "chats" to R.string.notify_settings,
     "chats" to R.string.notify_keep_alive,
     "chats" to R.string.pixel_chat_list,
@@ -116,7 +117,7 @@ object SettingsLinks {
     private var cachedLocale: String? = null
 
     private fun targets(): List<Pair<String, Int>> = PixelSettingsIndex +
-        listOf("pixel" to R.string.pixel_settings, "premium" to R.string.premium_title, "stars" to R.string.stars_title, "business" to R.string.business_title) +
+        listOf("section:Chats" to R.string.pixel_double_tap, "section:Chats" to R.string.chat_wallpaper, "section:Chats" to R.string.theme_replies, "pixel" to R.string.pixel_settings, "premium" to R.string.premium_title, "stars" to R.string.stars_title, "business" to R.string.business_title) +
         com.pixelgram.android.feature.settings.SettingsSection.entries.map { "section:" + it.name to it.title }
 
     private fun prepare(context: android.content.Context) {

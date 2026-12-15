@@ -36,7 +36,7 @@ data class ChatRow(
     val lastMessageId: Long = 0,
     val outbox: Int = 0,
     val list: String = LIST_MAIN,
-    val typing: Boolean = false,
+    val activity: TdApi.ChatAction? = null,
     val deleted: Boolean = false,
     val scam: Boolean = false,
     val fake: Boolean = false,
@@ -108,6 +108,7 @@ data class StoreSnapshot(
     val progress: Map<Int, FileProgress> = emptyMap(),
     val communities: Map<Long, CommunityInfo> = emptyMap(),
     val chatCommunities: Map<Long, Long> = emptyMap(),
+    val activities: Map<Long, List<TdApi.UpdateChatAction>> = emptyMap(),
 )
 
 private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
@@ -172,7 +173,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val localPhotos = HashMap<Long, String>()
     private val progress = HashMap<Int, FileProgress>()
     private val supergroups = HashMap<Long, TdApi.Supergroup>()
-    private val typing = HashMap<Long, HashMap<Long, Long>>()
+    private val activities = HashMap<Long, LinkedHashMap<Pair<Long, Int>, TdApi.UpdateChatAction>>()
     private val communities = HashMap<Long, TdApi.Community>()
     private val supergroupCommunity = HashMap<Long, Long>()
     private val supergroupRequests = HashSet<Long>()
@@ -180,6 +181,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val dirty = MutableStateFlow(0L)
     private val snapshotFlow = MutableStateFlow(StoreSnapshot())
     val snapshot: StateFlow<StoreSnapshot> = snapshotFlow.asStateFlow()
+    private val chatThemesFlow = MutableStateFlow<List<TdApi.EmojiChatTheme>>(emptyList())
+    val chatThemes = chatThemesFlow.asStateFlow()
+    private val backgroundChanges = MutableStateFlow(0L)
+    val backgroundVersion = backgroundChanges.asStateFlow()
     private val savedTopicsFlow = kotlinx.coroutines.flow.MutableStateFlow<Map<Long, TdApi.SavedMessagesTopic>>(emptyMap())
     val savedTopics: StateFlow<Map<Long, TdApi.SavedMessagesTopic>> = savedTopicsFlow.asStateFlow()
     private val connectionFlow = MutableStateFlow<TdApi.ConnectionState>(TdApi.ConnectionStateReady())
@@ -192,7 +197,6 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         sellStarCount > 0 && date > 0 && date.toLong() + giftSellPeriod > System.currentTimeMillis() / 1000L
 
     init {
-        EmojiTaps.client = td
         scope.launch(worker) { td.updates.collect(::apply) }
         scope.launch(worker) { dirty.sample(50).collect { publish() } }
     }
@@ -208,7 +212,6 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateAccentColors -> AccentColors.update(update.colors)
             is TdApi.UpdateProfileAccentColors -> ProfileAccentColors.update(update.colors)
             is TdApi.UpdateNewChat -> chats[update.chat.id] = update.chat
-            is TdApi.UpdateAnimatedEmojiMessageClicked -> EmojiTaps.received(update.chatId, update.messageId, update.sticker)
             is TdApi.UpdateAvailableMessageEffects -> MessageEffects.ids = update.reactionEffectIds.toList() + update.stickerEffectIds.toList()
             is TdApi.UpdateChatTitle -> chats[update.chatId]?.title = update.title
             is TdApi.UpdateChatPhoto -> chats[update.chatId]?.photo = update.photo
@@ -233,6 +236,15 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 }
             }
             is TdApi.UpdateUnconfirmedSession -> unconfirmedSession.value = update.session
+            is TdApi.UpdateEmojiChatThemes -> chatThemesFlow.value = update.chatThemes.toList()
+            is TdApi.UpdateChatBackground -> {
+                chats[update.chatId]?.background = update.background
+                backgroundChanges.value++
+            }
+            is TdApi.UpdateChatTheme -> {
+                chats[update.chatId]?.theme = update.theme
+                backgroundChanges.value++
+            }
             is TdApi.UpdateSupergroup -> supergroups[update.supergroup.id] = update.supergroup
             is TdApi.UpdateCommunity -> {
                 communities[update.community.id] = update.community
@@ -261,16 +273,21 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                     is TdApi.MessageSenderChat -> from.chatId
                     else -> 0L
                 }
-                val actions = typing.getOrPut(update.chatId) { HashMap() }
-                if (update.action is TdApi.ChatActionCancel) actions.remove(sender) else actions[sender] = System.currentTimeMillis()
-                if (actions.isEmpty()) typing.remove(update.chatId)
-                scope.launch(worker) {
-                    kotlinx.coroutines.delay(TypingTimeoutMs + 100)
-                    val now = System.currentTimeMillis()
-                    typing.values.forEach { map -> map.entries.removeAll { now - it.value >= TypingTimeoutMs } }
-                    typing.entries.removeAll { it.value.isEmpty() }
-                    touch()
+                if (sender == 0L || sender == meId) return
+                val key = sender to ((update.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0)
+                val actions = activities.getOrPut(update.chatId) { linkedMapOf() }
+                actions.remove(key)
+                if (update.action !is TdApi.ChatActionCancel) {
+                    actions[key] = update
+                    scope.launch(worker) {
+                        kotlinx.coroutines.delay(TypingTimeoutMs)
+                        if (actions[key] !== update) return@launch
+                        actions.remove(key)
+                        if (actions.isEmpty()) activities.remove(update.chatId)
+                        touch()
+                    }
                 }
+                if (actions.isEmpty()) activities.remove(update.chatId)
             }
             is TdApi.UpdateChatActiveStories -> {
                 val active = update.activeStories
@@ -336,7 +353,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             val communityId = supergroupCommunity[supergroupId] ?: continue
             if (communityId != 0L) chatCommunities[chat.id] = communityId
         }
-        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities)
+        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() })
         for (community in communityInfos.values) if (community.photoFileId != 0) requestFile(community.photoFileId)
         for (owner in storyRow.take(20)) chats[owner.chatId]?.photo?.small?.id?.let { requestFile(it) }
         val wanted = sorted[LIST_MAIN].orEmpty().take(60).mapNotNull { it.photoFileId.takeIf { id -> id != 0 } }
@@ -380,7 +397,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             verified = user?.verificationStatus?.isVerified == true || (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.verificationStatus?.isVerified } == true,
             scam = user?.verificationStatus?.isScam == true || (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.verificationStatus?.isScam } == true,
             fake = user?.verificationStatus?.isFake == true || (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.verificationStatus?.isFake } == true,
-            online = user?.status is TdApi.UserStatusOnline,
+            online = user?.status is TdApi.UserStatusOnline && user.type !is TdApi.UserTypeBot,
             order = position.order,
             lastMessageId = last?.id ?: 0,
             outbox = when {
@@ -391,7 +408,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 else -> 1
             },
             list = position.list.key(),
-            typing = typing[chat.id]?.isNotEmpty() == true,
+            activity = activities[chat.id]?.values?.lastOrNull()?.action,
             deleted = user?.type is TdApi.UserTypeDeleted,
             forum = (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.isForum } == true,
             official = isOfficial(chat.id),
@@ -470,7 +487,7 @@ private fun TdApi.User.info() = UserInfo(
     lastName = lastName,
     username = usernames?.activeUsernames?.firstOrNull(),
     phone = phoneNumber,
-    online = status is TdApi.UserStatusOnline,
+    online = status is TdApi.UserStatusOnline && type !is TdApi.UserTypeBot,
     lastSeen = (status as? TdApi.UserStatusOffline)?.wasOnline ?: 0,
     photoFileId = profilePhoto?.small?.id ?: 0,
     bigPhotoFileId = profilePhoto?.big?.id ?: 0,
@@ -489,7 +506,7 @@ private fun TdApi.User.info() = UserInfo(
     backgroundEmojiId = backgroundCustomEmojiId,
     profileAccentColorId = profileAccentColorId,
     profileEmojiId = profileBackgroundCustomEmojiId,
-    seen = when (status) {
+    seen = if (type is TdApi.UserTypeBot) Seen.LongAgo else when (status) {
         is TdApi.UserStatusOnline -> Seen.Online
         is TdApi.UserStatusOffline -> Seen.Offline
         is TdApi.UserStatusLastWeek -> Seen.Week

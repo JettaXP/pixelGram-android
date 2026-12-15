@@ -122,7 +122,7 @@ class VideoActions(
 internal val LocalOpenVideo = androidx.compose.runtime.compositionLocalOf<(UiMessage) -> Unit> { {} }
 
 @UnstableApi
-private class TdStreamSource(private val td: TdClient, private val fileId: Int) : BaseDataSource(true) {
+internal class TdStreamSource(private val td: TdClient, private val fileId: Int) : BaseDataSource(true) {
     private var uri: Uri? = null
     private var file: RandomAccessFile? = null
     private var path: String = ""
@@ -130,7 +130,11 @@ private class TdStreamSource(private val td: TdClient, private val fileId: Int) 
     private var remaining = 0L
     private var opened = false
 
-    private fun info(): TdApi.File = runBlocking { td.send(TdApi.GetFile(fileId)) }
+    private fun info(): TdApi.File = try {
+        runBlocking { td.send(TdApi.GetFile(fileId)) }
+    } catch (e: Exception) {
+        throw java.io.IOException("Media file unavailable", e)
+    }
 
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
@@ -153,14 +157,30 @@ private class TdStreamSource(private val td: TdClient, private val fileId: Int) 
         while (available <= 0L) {
             available = runBlocking { runCatching { td.send(TdApi.GetFileDownloadedPrefixSize(fileId, position)).size }.getOrDefault(0L) }
             if (available > 0L) break
-            if (waited % 40 == 0) runBlocking { runCatching { td.send(TdApi.DownloadFile(fileId, StreamPriority, position, 0, false)) } }
+            if (waited % 40 == 0) {
+                val current = info()
+                if (current.local.isDownloadingCompleted) {
+                    available = File(current.local.path).length() - position
+                    if (available <= 0) return C.RESULT_END_OF_INPUT
+                    break
+                }
+                if (waited >= 1200) throw java.io.IOException("Timed out waiting for media data")
+                runBlocking { runCatching { td.send(TdApi.DownloadFile(fileId, StreamPriority, position, 0, false)) } }
+            }
             Thread.sleep(25)
             waited++
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         }
         if (file == null || path.isEmpty()) {
             path = info().local.path
-            file = RandomAccessFile(path, "r")
+            file = try {
+                RandomAccessFile(path, "r")
+            } catch (e: java.io.FileNotFoundException) {
+                val updated = info().local.path
+                if (updated == path) throw e
+                path = updated
+                RandomAccessFile(path, "r")
+            }
         }
         val chunk = minOf(length.toLong(), remaining, available).toInt()
         val raf = file ?: return C.RESULT_END_OF_INPUT

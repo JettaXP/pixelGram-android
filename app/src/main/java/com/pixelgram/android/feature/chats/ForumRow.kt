@@ -176,8 +176,9 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                     if (preview != null) {
                         Spacer(Modifier.width(6.dp))
                         val you = stringResource(R.string.preview_you)
+                        val service = com.pixelgram.android.feature.chat.serviceLabel(preview.service, preview.senderId, preview.sender.orEmpty())
                         val senderTitle = if (row.outgoing) you else (senderUser?.firstName ?: preview.sender.orEmpty())
-                        if (!row.outgoing) {
+                        if (service == null && !row.outgoing) {
                             Avatar(
                                 title = senderTitle,
                                 seed = preview.senderId,
@@ -188,9 +189,9 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                             )
                             Spacer(Modifier.width(4.dp))
                         }
-                        Text("$senderTitle:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        if (service == null) Text("$senderTitle:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                         Spacer(Modifier.width(4.dp))
-                        val body = preview.text.ifBlank { previewLabel(preview.kind).orEmpty() }.replace('\n', ' ')
+                        val body = service ?: preview.text.ifBlank { previewLabel(preview.kind).orEmpty() }.replace('\n', ' ')
                         com.pixelgram.android.ui.components.OverlayEmojiText(
                             androidx.compose.ui.text.AnnotatedString(body),
                             com.pixelgram.android.ui.components.customEmojiSlots(preview.entities, body, clickable = false),

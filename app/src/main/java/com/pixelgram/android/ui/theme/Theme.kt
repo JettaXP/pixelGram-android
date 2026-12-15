@@ -26,11 +26,13 @@ fun PixelTheme(settings: AppearanceSettings, content: @Composable () -> Unit) {
         ThemeMode.Dark -> true
     }
     val context = LocalContext.current
-    val scheme = remember(dark, settings.dynamicColor, settings.monochrome) {
+    val seed = if (settings.wallpaperColors) settings.wallpaperSeed else settings.themeSeed
+    val scheme = remember(dark, settings.dynamicColor, settings.monochrome, seed) {
         when {
             settings.monochrome -> if (dark) MonochromeDarkScheme else MonochromeLightScheme
             settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            seed != 0 -> com.pixelgram.android.feature.player.schemeFromSeed(seed, dark)
             dark -> PixelDarkScheme
             else -> PixelLightScheme
         }

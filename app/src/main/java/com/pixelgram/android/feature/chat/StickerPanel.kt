@@ -69,8 +69,10 @@ fun EmojiStickerPanel(
     onSticker: (TdApi.Sticker) -> Unit,
     onGif: (TdApi.Animation) -> Unit,
     modifier: Modifier = Modifier,
+    onTab: (PanelTab) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(PanelTab.Emoji) }
+    LaunchedEffect(tab) { onTab(tab) }
     LaunchedEffect(PanelRequest.tab) {
         PanelRequest.tab?.let { tab = it }
         PanelRequest.tab = null
@@ -127,7 +129,7 @@ fun EmojiStickerPanel(
 }
 
 @Composable
-private fun SetHeader(sets: List<TdApi.StickerSetInfo>, selected: Long, leading: List<Pair<Long, androidx.compose.ui.graphics.vector.ImageVector>>, onSelect: (Long) -> Unit) {
+internal fun SetHeader(sets: List<TdApi.StickerSetInfo>, selected: Long, leading: List<Pair<Long, androidx.compose.ui.graphics.vector.ImageVector>>, onSelect: (Long) -> Unit) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     LazyRow(
@@ -205,7 +207,7 @@ internal fun EmojiTab(onEmoji: (String) -> Unit, onCustomEmoji: (Long, String) -
 }
 
 @Composable
-private fun rememberSet(id: Long): List<TdApi.Sticker> {
+internal fun rememberSet(id: Long): List<TdApi.Sticker> {
     val graph = LocalGraph.current
     val stickers by produceState(emptyList<TdApi.Sticker>(), id) {
         value = runCatching {

@@ -285,7 +285,7 @@ fun ScheduledMessagesScreen(controller: ChatController, onDismiss: () -> Unit) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.scheduled_title)) },
+                    title = { com.pixelgram.android.ui.components.MarqueeText(stringResource(R.string.scheduled_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                 )
             },

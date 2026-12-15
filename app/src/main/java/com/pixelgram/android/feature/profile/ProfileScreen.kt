@@ -544,7 +544,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
 }
 
 @Composable
-private fun CommunityProfileCard(graph: AppGraph, chatId: Long) {
+internal fun CommunityProfileCard(graph: AppGraph, chatId: Long) {
     val snapshot by graph.store.snapshot.collectAsState()
     androidx.compose.runtime.LaunchedEffect(chatId) { graph.store.ensureChatCommunity(chatId) }
     val communityId = snapshot.chatCommunities[chatId] ?: return
@@ -1175,7 +1175,17 @@ private fun PersonalChannelCard(graph: AppGraph, chatId: Long, onOpen: () -> Uni
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val thumb = (last?.content as? TdApi.MessagePhoto)?.photo?.sizes?.minByOrNull { it.width }?.photo
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (thumb != null) {
+                            LaunchedEffect(thumb.id) { graph.store.requestFileAsync(thumb.id) }
+                            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp), modifier = Modifier.size(24.dp)) {
+                                coil.compose.AsyncImage(snapshot.files[thumb.id] ?: thumb.local.path, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            }
+                        }
+                        val label = if (thumb == null) preview else stringResource(R.string.preview_photo)
+                        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

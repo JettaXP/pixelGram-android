@@ -90,7 +90,7 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
                 if (graph.store.snapshot.value.users[type.userId]?.bot == true) navigator.open(ChatKey(chat.id))
                 else navigator.open(ProfileKey(type.userId, chat.id))
             }
-            else -> navigator.open(ChatKey(chat.id))
+            else -> navigator.open(com.pixelgram.android.feature.pixel.communityDestination(graph, chat.id))
         }
     }
 

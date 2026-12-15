@@ -344,7 +344,7 @@ private fun CodeScreen(step: AuthStep.Code, ui: AuthUi, controller: AuthControll
 }
 
 @Composable
-private fun codeSubtitle(type: CodeType, phone: String): String = when (type) {
+internal fun codeSubtitle(type: CodeType, phone: String): String = when (type) {
     CodeType.App -> stringResource(R.string.auth_code_app)
     CodeType.Sms -> stringResource(R.string.auth_code_sms, phone)
     CodeType.Call -> stringResource(R.string.auth_code_call, phone)

@@ -254,7 +254,7 @@ fun SavedTopicScreen(graph: AppGraph, navigator: Navigator, topicId: Long) {
                     reply = null,
                     replySender = null,
                     senderName = if (!joinsAbove && !hidden) sender?.name else null,
-                    onTap = {
+                    onTap = { _, _ ->
                         navigator.open(ChatKey(snapshot.meId))
                         com.pixelgram.android.nav.PendingNav.jump = snapshot.meId to message.id
                     },

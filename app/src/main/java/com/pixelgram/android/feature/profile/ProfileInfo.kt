@@ -250,7 +250,7 @@ fun UserInfoRows(
                             onLongClick = long,
                             headlineContent = {
                                 Column {
-                                    Text("@$main", color = MaterialTheme.colorScheme.onSurface)
+                                    com.pixelgram.android.ui.components.MarqueeText("@$main", color = MaterialTheme.colorScheme.onSurface)
                                     val extra = names.drop(1)
                                     if (extra.isNotEmpty()) {
                                         val muted = MaterialTheme.colorScheme.onSurfaceVariant

@@ -436,7 +436,7 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
                         onNeedFile = { me?.photoFileId?.let(graph.store::requestFileAsync) },
                     )
                     Column(Modifier.weight(1f)) {
-                        Text(me?.name.orEmpty(), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        com.pixelgram.android.ui.components.MarqueeText(me?.name.orEmpty(), style = MaterialTheme.typography.titleMediumEmphasized)
                         if (me != null) HiddenPhone("+" + me.phone, hidden = appearance.hidePhone)
                     }
                     val turn by androidx.compose.animation.core.animateFloatAsState(if (accountsOpen) 180f else 0f, label = "accounts-arrow")

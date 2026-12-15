@@ -53,7 +53,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
     private val scopes = ConcurrentHashMap<Class<*>, TdApi.ScopeNotificationSettings>()
     private val delivered = DeliveredMessages()
 
-    private class Line(val text: String, val time: Long, val sender: String, val senderId: Long)
+    private class Line(val text: String, val time: Long, val sender: String, val senderId: Long, val preview: android.net.Uri? = null)
 
     init {
         createChannels(context)
@@ -98,10 +98,16 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         if (chat.lastReadInboxMessageId >= push.messageId) return
         val content = push.content as? TdApi.PushMessageContentText
         if (content?.isPinned == true && chat.type is TdApi.ChatTypeSupergroup) return
-        val body = content?.text.orEmpty().ifBlank { context.getString(R.string.notify_message) }
+        val media = push.content
+        val photo = (media as? TdApi.PushMessageContentPhoto)?.takeUnless { it.isSecret }
+        val video = (media as? TdApi.PushMessageContentVideo)?.takeUnless { it.isSecret }
+        val preview = if (chat.type is TdApi.ChatTypeSecret) null else thumbnail(photo?.photo, video?.video)
+        val body = (content?.text ?: photo?.caption ?: video?.caption).orEmpty().ifBlank {
+            if (preview == null) context.getString(R.string.notify_message) else ""
+        }
         val sender = push.senderName.orEmpty().ifBlank { chat.title }
         val senderId = (push.senderId as? TdApi.MessageSenderUser)?.userId ?: chatId
-        deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId), silent)
+        deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId, preview), silent)
     }
 
     private suspend fun onMessage(message: TdApi.Message, silent: Boolean = false) {
@@ -121,9 +127,28 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         val senderId = (message.senderId as? TdApi.MessageSenderUser)?.userId ?: (message.senderId as? TdApi.MessageSenderChat)?.chatId ?: 0L
         val sender = store.snapshot.value.users[senderId]?.name ?: chat.title
         val (kind, text) = contentPreview(message.content)
-        val body = text.ifBlank { context.getString(kindLabel(kind)) }
-        deliver(chat, message.id, Line(body, message.date * 1000L, sender, senderId), silent)
+        val preview = if (chat.type is TdApi.ChatTypeSecret || message.selfDestructType != null) null else when (val media = message.content) {
+            is TdApi.MessagePhoto -> if (media.hasSpoiler || media.isSecret) null else thumbnail(media.photo, null)
+            is TdApi.MessageVideo -> if (media.hasSpoiler || media.isSecret) null else thumbnail(null, media.video)
+            else -> null
+        }
+        val body = if (preview == null) text.ifBlank { context.getString(kindLabel(kind)) } else text
+        deliver(chat, message.id, Line(body, message.date * 1000L, sender, senderId, preview), silent)
     }
+
+    private fun thumbnail(photo: TdApi.Photo?, video: TdApi.Video?): android.net.Uri? = runCatching {
+        val file = photo?.sizes?.minByOrNull { it.width }?.photo ?: video?.thumbnail?.file
+        val data = photo?.minithumbnail?.data ?: video?.minithumbnail?.data
+        val path = file?.let { store.snapshot.value.files[it.id] ?: it.local?.takeIf { local -> local.isDownloadingCompleted }?.path }
+        val bitmap = path?.let { BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 2 }) }
+            ?: data?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return null
+        val image = android.media.ThumbnailUtils.extractThumbnail(bitmap, 128, 128)
+        val dir = java.io.File(context.cacheDir, "notification_thumbs").apply { mkdirs() }
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(80)?.forEach { it.delete() }
+        val target = java.io.File.createTempFile("media-", ".jpg", dir)
+        target.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+    }.getOrNull()
 
     private fun deliver(chat: TdApi.Chat, messageId: Long, line: Line, silent: Boolean) {
         if (!delivered.firstDelivery(chat.id, messageId)) return
@@ -162,7 +187,9 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             val person = Person.Builder().setName(line.sender).setKey(line.senderId.toString())
                 .apply { if (!group) setIcon(avatarIcon) }
                 .build()
-            style.addMessage(line.text, line.time, person)
+            val message = NotificationCompat.MessagingStyle.Message(line.text, line.time, person)
+            line.preview?.let { message.setData("image/jpeg", it) }
+            style.addMessage(message)
         }
         val id = chat.id.hashCode()
         val open = PendingIntent.getActivity(
@@ -266,8 +293,13 @@ class Notifier(private val context: Context, private val td: TdClient, private v
 
     fun clear(chatId: Long) {
         history.remove(chatId)
-        runCatching { manager.cancel(chatId.hashCode()) }
-        if (history.isEmpty()) runCatching { manager.cancel(SummaryId) }
+        val id = chatId.hashCode()
+        val bubbles = if (Build.VERSION.SDK_INT >= 29) runCatching {
+            context.getSystemService(NotificationManager::class.java).activeNotifications
+                .filter { it.notification.group == GroupKey && it.notification.flags and android.app.Notification.FLAG_BUBBLE != 0 }
+        }.getOrDefault(emptyList()) else emptyList()
+        if (bubbles.none { it.id == id }) runCatching { manager.cancel(id) }
+        if (history.isEmpty() && bubbles.isEmpty()) runCatching { manager.cancel(SummaryId) }
     }
 
     fun replied(chatId: Long, text: String) {

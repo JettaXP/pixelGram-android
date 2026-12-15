@@ -44,7 +44,7 @@ class MessagePreviewTest {
         }
     }
 
-    @Test fun captionOrderAndTimeFollowThePreviewSetting() {
+    @Test fun serverCaptionPositionIsIndependentOfLinkPreviewPreference() {
         val graph = AppGraph(context, offline = true)
         val photo = UiMessage(1, 42, true, 3600, "У озера", emptyList(), TdApi.MessagePhoto(), 0,
             pending = false, failed = false, edited = false, read = true, service = false,
@@ -73,7 +73,8 @@ class MessagePreviewTest {
         }
         val images = rule.onAllNodesWithContentDescription(context.getString(R.string.preview_photo), useUnmergedTree = true)
         val time = rule.onNodeWithText(messageTime(photo.date), useUnmergedTree = true)
-        for (message in listOf(link, photo, album)) {
+        val topCaption = TdApi.MessagePhoto().apply { showCaptionAboveMedia = true }
+        for (message in listOf(link, photo, album, photo.copy(content = topCaption), album.copy(content = topCaption))) {
             for (first in listOf(false, true)) {
                 rule.runOnIdle {
                     current.value = message
@@ -81,14 +82,15 @@ class MessagePreviewTest {
                 }
                 val caption = rule.onNodeWithText(message.text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 val preview = if (message === link) rule.onNodeWithText("Горные озёра", useUnmergedTree = true) else {
-                    images.assertCountEquals(if (message === album) 2 else 1)
+                    images.assertCountEquals(if (message.parts.isNotEmpty()) 2 else 1)
                     images[0]
                 }
                 val bounds = preview.fetchSemanticsNode().boundsInRoot
-                assertTrue(if (first) bounds.bottom <= caption.top else caption.bottom <= bounds.top)
+                val mediaFirst = if (message === link) first else message.content !== topCaption
+                assertTrue(if (mediaFirst) bounds.bottom <= caption.top else caption.bottom <= bounds.top)
                 val clock = time.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
                 assertTrue(clock.top >= maxOf(bounds.top, caption.top))
-                if (message === album) assertTrue(clock.top >= maxOf(bounds.bottom, caption.bottom))
+                if (message.parts.isNotEmpty()) assertTrue(clock.top >= maxOf(bounds.bottom, caption.bottom))
                 if (message === link) capture(if (first) "preview-above" else "preview-below")
             }
         }

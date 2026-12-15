@@ -1,5 +1,7 @@
 package com.pixelgram.android.ui.components
 
+import androidx.lifecycle.compose.currentStateAsState
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Handler
@@ -114,11 +116,16 @@ object EmojiRenderer {
                 entry.failed = true
                 return
             }
-            val createdBuffers = Array(Buffers) { Bitmap.createBitmap(entry.px, entry.px, Bitmap.Config.ARGB_8888) }
-            entry.drawable = LottieDrawable().apply {
-                this.composition = composition
-                setBounds(0, 0, entry.px, entry.px)
+            entry.drawable = try {
+                LottieDrawable().apply {
+                    this.composition = composition
+                    setBounds(0, 0, entry.px, entry.px)
+                }
+            } catch (_: RuntimeException) {
+                entry.failed = true
+                return
             }
+            val createdBuffers = Array(Buffers) { Bitmap.createBitmap(entry.px, entry.px, Bitmap.Config.ARGB_8888) }
             entry.duration = composition.duration.toLong().coerceAtLeast(1L)
             entry.buffers = createdBuffers
             entry.canvases = Array(Buffers) { Canvas(createdBuffers[it]) }
@@ -224,7 +231,8 @@ object EmojiRenderer {
                     release(path, px)
                 }
             }
-            if (animate) {
+            val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+            if (animate && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 DisposableEffect(path, px) {
                     setAnimating(path, px, true)
                     onDispose { setAnimating(path, px, false) }

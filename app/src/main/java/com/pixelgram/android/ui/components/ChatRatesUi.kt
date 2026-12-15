@@ -10,7 +10,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -32,6 +34,7 @@ import com.pixelgram.android.R
 import com.pixelgram.android.settings.AppearanceSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.async
 import java.math.BigDecimal
 
 internal class RateContext(
@@ -49,7 +52,13 @@ internal fun ChatRatesHost(graph: AppGraph, settings: AppearanceSettings, conten
     val phone by phones.collectAsState(null)
     val home = remember(phone) { ChatRates.home(phone.orEmpty()) }
     val rates = remember(graph, home, settings.chatRates, settings.inlineRates) {
-        RateContext(home, settings.chatRates, settings.inlineRates)
+        val options = graph.scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            runCatching { graph.td.send(org.drinkless.tdlib.TdApi.GetStarPaymentOptions()).options.toList() }.getOrDefault(emptyList())
+        }
+        RateContext(home, settings.chatRates, settings.inlineRates) { price, target ->
+            val quote = if (price.code == "XTR") kotlinx.coroutines.withTimeoutOrNull(3500) { ChatRates.starQuote(price, target, options.await()) } else null
+            quote ?: ChatRates.convert(price, target)
+        }
     }
     ChatRatesHost(rates, content)
 }
@@ -107,7 +116,15 @@ internal fun PricedText(
         }.toAnnotatedString()
     }
     var layout by remember(linked) { mutableStateOf<TextLayoutResult?>(null) }
-    Box(modifier) {
+    val press = remember { arrayOf<androidx.compose.ui.geometry.Offset?>(null) }
+    Box(modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val pointer = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull() ?: continue
+                if (pointer.pressed && !pointer.previousPressed) press[0] = pointer.position
+            }
+        }
+    }) {
         val highlights = Modifier.drawWithCache {
             val boxes = layout?.let { result -> amounts.flatMap { result.amountBounds(it.range) } }.orEmpty()
             val radius = CornerRadius(4.dp.toPx())
@@ -121,7 +138,7 @@ internal fun PricedText(
         }
         selected?.let { price ->
             val lines = layout?.amountBounds(price.range).orEmpty()
-            val anchor = lines.firstOrNull()?.copy(bottom = lines.last().bottom)
+            val anchor = press[0]?.let { p -> lines.firstOrNull { it.contains(p) }?.copy(left = p.x, right = p.x) } ?: lines.firstOrNull()
             if (anchor == null || com.pixelgram.android.feature.security.PasscodeLock.locked) {
                 LaunchedEffect(price) { selected = null }
             } else key(price) {
@@ -167,18 +184,24 @@ private fun RatePopup(price: ChatAmount, rates: RateContext, anchor: IntRect, cl
     Popup(
         popupPositionProvider = remember(anchor, gap) { RatePosition(anchor, gap) },
         onDismissRequest = close,
-        properties = PopupProperties(focusable = true),
+        properties = PopupProperties(focusable = false),
     ) {
-        Surface(onClick = close, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 4.dp) {
+        val entrance = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { entrance.animateTo(1f, tween(180)) }
+        Surface(onClick = close, modifier = Modifier.graphicsLayer {
+            alpha = entrance.value
+            scaleX = 0.84f + 0.16f * entrance.value
+            scaleY = scaleX
+        }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp) {
             Column(Modifier.widthIn(min = 104.dp, max = 260.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text("${price.amount.toPlainString()} ${price.code}", style = MaterialTheme.typography.labelMedium)
                 val value = result
                 when {
                     failed -> Text(stringResource(R.string.rate_unavailable))
                     value == null -> Text(stringResource(R.string.rate_loading))
-                    else -> Text(ChatRates.format(value.multiply(progress.value.toBigDecimal()), target, true),
-                        color = MaterialTheme.colorScheme.inversePrimary, style = MaterialTheme.typography.titleMedium)
+                    else -> Text((if (price.code == "XTR") "≈ " else "") + ChatRates.format(value.multiply(progress.value.toBigDecimal()), target, true),
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

@@ -132,7 +132,7 @@ class AuthController(private val td: TdClient, private val scope: CoroutineScope
     }
 }
 
-private fun TdApi.AuthenticationCodeType.describe(): Pair<CodeType, Int> = when (this) {
+internal fun TdApi.AuthenticationCodeType.describe(): Pair<CodeType, Int> = when (this) {
     is TdApi.AuthenticationCodeTypeTelegramMessage -> CodeType.App to length
     is TdApi.AuthenticationCodeTypeSms -> CodeType.Sms to length
     is TdApi.AuthenticationCodeTypeCall -> CodeType.Call to length

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.runtime.*
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lock
@@ -53,7 +55,22 @@ import org.drinkless.tdlib.TdApi
 fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
     val snapshot by graph.store.snapshot.collectAsState()
     val chat = graph.store.chat(chatId)
-    val topics by produceState<List<TdApi.ForumTopic>?>(null, chatId) {
+    var creating by remember(chatId) { mutableStateOf(false) }
+    var revision by remember(chatId) { mutableIntStateOf(0) }
+    val group = (chat?.type as? TdApi.ChatTypeSupergroup)?.supergroupId
+    val canManage by produceState(false, group) {
+        if (group != null) value = when (val status = runCatching { graph.td.send(TdApi.GetSupergroup(group)).status }.getOrNull()) {
+            is TdApi.ChatMemberStatusCreator -> true
+            is TdApi.ChatMemberStatusAdministrator -> status.rights.canManageTopics
+            else -> false
+        }
+    }
+    if (creating) NewTopic(graph, chatId, { creating = false }) { id ->
+        creating = false
+        revision++
+        navigator.open(ChatKey(chatId, id))
+    }
+    val topics by produceState<List<TdApi.ForumTopic>?>(null, chatId, revision) {
         value = runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }.getOrDefault(emptyList())
     }
     Scaffold(
@@ -62,6 +79,9 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                 title = { Text(chat?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                 actions = {
+                    if (canManage || chat?.permissions?.canCreateTopics == true) {
+                        IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.new_topic)) }
+                    }
                     IconButton(onClick = { navigator.open(ProfileKey(0, chatId)) }) {
                         val photo = chat?.photo?.small?.id ?: 0
                         Avatar(chat?.title.orEmpty(), chatId, snapshot.files[photo], chat?.photo?.minithumbnail?.data, 36.dp, onNeedFile = { graph.store.requestFileAsync(photo) })
@@ -123,9 +143,10 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                             else -> null
                         }
                         val (kind, text) = last?.let { contentPreview(it.content) } ?: (com.pixelgram.android.td.PreviewKind.Text to "")
-                        val label = if (kind == com.pixelgram.android.td.PreviewKind.Text || text.isNotBlank()) text else contentPreviewLabelFor(kind)
+                        val service = if (kind == com.pixelgram.android.td.PreviewKind.Service) serviceLabel(msg.content, senderUser ?: senderChat ?: 0L, senderTitle.orEmpty()) else null
+                        val label = service ?: if (kind == com.pixelgram.android.td.PreviewKind.Text || text.isNotBlank()) text else contentPreviewLabelFor(kind)
                         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (senderTitle != null) {
+                            if (senderTitle != null && service == null) {
                                 val id = senderUser ?: senderChat ?: 0L
                                 val photoId = user?.photoFileId ?: senderChat?.let { graph.store.chat(it)?.photo?.small?.id } ?: 0
                                 if (last?.isOutgoing != true) Avatar(senderTitle, id, user?.localPhoto ?: snapshot.files[photoId], user?.minithumb, 18.dp, onNeedFile = { if (photoId != 0) graph.store.requestFileAsync(photoId) })

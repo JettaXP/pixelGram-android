@@ -7,6 +7,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRatesTest {
+    @Test fun currencyNamesAndStarPackages() {
+        val text = "1 бакс, 5 bucks, 3 доллара, 5 гривен, 5 hryvnas, 5 рублей, 5 rubles, 7 тенге, 4 белорусских рубля, 100 stars, 50 звёзд, 12 звезд"
+        val prices = ChatRates.amounts(text)
+        assertEquals(text.split(", "), prices.map { text.substring(it.range) })
+        assertEquals(listOf("USD", "USD", "USD", "UAH", "UAH", "RUB", "RUB", "KZT", "BYN", "XTR", "XTR", "XTR"), prices.map { it.code })
+        val packs = listOf(
+            org.drinkless.tdlib.TdApi.StarPaymentOption("USD", 199, 100, "", false),
+            org.drinkless.tdlib.TdApi.StarPaymentOption("UAH", 6000, 100, "", false),
+            org.drinkless.tdlib.TdApi.StarPaymentOption("UAH", 25000, 500, "", false),
+        )
+        assertEquals(0, ChatRates.starQuote(prices[9], "UAH", packs)!!.compareTo(60.toBigDecimal()))
+        assertEquals(0, ChatRates.starQuote(prices[10], "UAH", packs)!!.compareTo(30.toBigDecimal()))
+        assertNull(ChatRates.starQuote(prices[9], "EUR", packs))
+    }
+
     @Test fun regionsAndSharedCallingCodes() {
         val phones = PhoneNumberUtil.getInstance()
         for (region in phones.supportedRegions) {

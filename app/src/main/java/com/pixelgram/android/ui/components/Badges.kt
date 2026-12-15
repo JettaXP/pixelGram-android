@@ -97,13 +97,13 @@ fun NameBadges(userId: Long, verified: Boolean, size: Dp = 18.dp, scam: Boolean 
         Box(
             Modifier
                 .padding(start = 4.dp)
-                .clickable(interactionSource = null, indication = null) {
+                .clickable(enabled = label, interactionSource = null, indication = null) {
                     com.pixelgram.android.feature.premium.EmojiStatusSheet.userId = userId
                     com.pixelgram.android.feature.premium.EmojiStatusSheet.emojiId = status
                 },
         ) { CustomEmojiView(status, "⭐", size = size, tint = MaterialTheme.colorScheme.primary) }
     }
-    if (official) OfficialBadge(size)
+    if (official) OfficialBadge(size, label)
     if (verified) VerifiedBadge(size)
     if (scam || fake) {
         Box(
@@ -117,7 +117,7 @@ fun NameBadges(userId: Long, verified: Boolean, size: Dp = 18.dp, scam: Boolean 
         }
     }
     val official = UserBadge.of(userId)
-    if (official != null) UserBadgeView(official, size) else if (userId > 0) SupporterBadge(userId, name, size, label)
+    if (official != null) UserBadgeView(official, size, label) else if (userId > 0) SupporterBadge(userId, name, size, label)
     }
 }
 
@@ -137,7 +137,7 @@ fun SupporterBadge(userId: Long, name: String, size: Dp = 18.dp, label: Boolean 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val notice = custom?.text?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.badge_supporter, name.ifBlank { stringResource(R.string.badge_supporter_someone) }, number?.toString().orEmpty())
-    var showLabel by remember(userId) { androidx.compose.runtime.mutableStateOf(label && number != null) }
+    var showLabel by remember(userId) { androidx.compose.runtime.mutableStateOf(false) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -145,10 +145,12 @@ fun SupporterBadge(userId: Long, name: String, size: Dp = 18.dp, label: Boolean 
             .size(size)
             .then(if (custom == null) Modifier.clip(MaterialShapes.Cookie12Sided.toShape()).background(scheme.primary) else Modifier)
             .combinedClickable(
+                enabled = label,
                 interactionSource = null,
                 indication = null,
                 onClick = {
                     if (custom != null) Notice.show(notice)
+                    else if (number != null && !showLabel) showLabel = true
                     else if (number != null) {
                         if (userId == meId) com.pixelgram.android.feature.pixel.SupporterWindows.perks = true
                         else com.pixelgram.android.feature.pixel.SupporterWindows.other = userId
@@ -217,7 +219,7 @@ private fun BadgeLabel(text: String, onDone: () -> Unit) {
 private const val LabelMs = 5_000L
 
 @Composable
-fun OfficialBadge(size: Dp = 18.dp) {
+fun OfficialBadge(size: Dp = 18.dp, profile: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val notice = stringResource(R.string.badge_official)
     Box(
@@ -227,7 +229,7 @@ fun OfficialBadge(size: Dp = 18.dp) {
             .size(size)
             .clip(MaterialShapes.Cookie12Sided.toShape())
             .background(scheme.primary)
-            .clickable(interactionSource = null, indication = null) { Notice.show(notice) },
+            .clickable(enabled = profile, interactionSource = null, indication = null) { Notice.show(notice) },
     ) {
         Icon(painterResource(R.drawable.ic_pixelgram), contentDescription = notice, tint = scheme.onPrimary, modifier = Modifier.size(size * LogoIconScale))
     }
@@ -245,7 +247,7 @@ fun VerifiedBadge(size: Dp = 18.dp) {
 }
 
 @Composable
-fun UserBadgeView(badge: UserBadge, size: Dp = 18.dp) {
+fun UserBadgeView(badge: UserBadge, size: Dp = 18.dp, profile: Boolean = false) {
     val graph = LocalGraph.current
     val scheme = MaterialTheme.colorScheme
     val custom by remember { graph.remote.badges }.collectAsState()
@@ -264,6 +266,7 @@ fun UserBadgeView(badge: UserBadge, size: Dp = 18.dp) {
             .size(size)
             .then(if (own == null) Modifier.clip(MaterialShapes.Cookie12Sided.toShape()).background(scheme.primary) else Modifier)
             .combinedClickable(
+                enabled = profile,
                 interactionSource = null,
                 indication = null,
                 onClick = { Notice.show(text) },

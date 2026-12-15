@@ -1,6 +1,11 @@
 package com.pixelgram.android.feature.chat
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -669,39 +674,65 @@ object EmojiEffects {
     private const val InteractionsPack = "EmojiAnimations"
 }
 
-private class TapEffect(val id: Int, val sticker: TdApi.Sticker, val dx: Float, val dy: Float)
+private class TapEffect(val id: Int, val sticker: TdApi.Sticker, val dx: Float, val dy: Float, val remote: Boolean)
 
 @Composable
 internal fun EmojiTapEffect(
     emoji: String,
-    outgoing: Boolean,
+    message: UiMessage,
     size: androidx.compose.ui.unit.Dp,
     files: Map<Int, String>,
     onNeedFile: (Int) -> Unit,
-    content: @Composable (Modifier) -> Unit,
+    content: @Composable (Modifier, Int) -> Unit,
 ) {
     val graph = com.pixelgram.android.LocalGraph.current
+    val outgoing = message.outgoing
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    var visible by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val effects = remember { androidx.compose.runtime.mutableStateListOf<TapEffect>() }
-    var counter by remember { mutableStateOf(0) }
-    LaunchedEffect(emoji) { EmojiEffects.load(graph.td, emoji)?.let { onNeedFile(it.sticker.id) } }
+    val effects = remember(graph, message.chatId, message.id) { androidx.compose.runtime.mutableStateListOf<TapEffect>() }
+    var counter by remember(message.id) { mutableStateOf(0) }
+    var runs by remember(message.id) { mutableStateOf(1) }
+    fun play(sticker: TdApi.Sticker, remote: Boolean) {
+        if (effects.size >= MaxTapEffects || !visible || lifecycle != Lifecycle.State.RESUMED || !window.isWindowFocused) return
+        val random = kotlin.random.Random
+        effects += TapEffect(++counter, sticker, random.nextFloat() / 2f - 0.25f, random.nextFloat() / 2f - 0.25f, remote)
+    }
+    LaunchedEffect(graph, message.chatId, message.id, visible, lifecycle, window.isWindowFocused) {
+        if (!visible || lifecycle != Lifecycle.State.RESUMED || !window.isWindowFocused) {
+            effects.clear()
+            return@LaunchedEffect
+        }
+        graph.td.updates.collect { event ->
+            if (event is TdApi.UpdateAnimatedEmojiMessageClicked && event.chatId == message.chatId && event.messageId == message.id) {
+                runs++
+                play(event.sticker, true)
+            }
+        }
+    }
     Box(contentAlignment = Alignment.Center) {
         content(
-            Modifier.clickable(interactionSource = null, indication = null) {
+            Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }.clickable(interactionSource = null, indication = null) {
+                runs++
                 if (effects.size >= MaxTapEffects) return@clickable
                 scope.launch {
-                    val sticker = EmojiEffects.load(graph.td, emoji) ?: return@launch
-                    val random = java.util.Random()
-                    counter++
-                    effects += TapEffect(counter, sticker, (random.nextInt() % 101) / 100f / 4f, (random.nextInt() % 101) / 100f / 4f)
+                    val interaction = if (message.chatId != 0L && !message.pending && !message.failed) runCatching {
+                        graph.td.send(TdApi.ClickAnimatedEmojiMessage(message.chatId, message.id))
+                    }.getOrNull() else null
+                    val sticker = interaction ?: if (message.content is TdApi.MessageText) EmojiEffects.load(graph.td, emoji) else null
+                    if (sticker == null) return@launch
+                    play(sticker, false)
                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 }
             },
+            runs,
         )
         val density = androidx.compose.ui.platform.LocalDensity.current
         effects.forEach { effect ->
             androidx.compose.runtime.key(effect.id) {
+                LaunchedEffect(effect) { delay(8000); effects.remove(effect) }
                 val w = with(density) { size.toPx() }
                 val pad = with(density) { 24.dp.toPx() }
                 val x = (if (outgoing) -2f * w + pad else -pad) + w * effect.dx
@@ -718,6 +749,11 @@ internal fun EmojiTapEffect(
                         1,
                         Modifier.size(size * EffectScale).graphicsLayer { if (!outgoing) scaleX = -1f },
                         fallback = null,
+                        onStart = {
+                            if (effect.remote && visible && window.isWindowFocused && lifecycle == Lifecycle.State.RESUMED) {
+                                graph.td.fire(TdApi.SendChatAction(message.chatId, null, null, TdApi.ChatActionWatchingAnimations(emoji)))
+                            }
+                        },
                     ) { effects.removeAll { it.id == effect.id } }
                 }
             }
@@ -1005,16 +1041,17 @@ internal fun DownloadBadge(fileId: Int, modifier: Modifier = Modifier) {
     }
 }
 
-internal fun serviceText(context: Context, content: TdApi.MessageContent, sender: String, name: (Long) -> String): String? {
+internal fun serviceText(context: Context, content: TdApi.MessageContent, sender: String, senderId: Long, name: (Long) -> String): String? {
     fun s(id: Int, vararg args: Any) = context.getString(id, *args)
     return when (content) {
         is TdApi.MessageChatAddMembers -> {
             val ids = content.memberUserIds.toList()
-            if (ids.size == 1 && name(ids[0]) == sender) s(R.string.service_joined, sender) else s(R.string.service_added, sender, ids.joinToString(", ") { name(it) })
+            if (ids.size == 1 && ids[0] == senderId) s(R.string.service_joined, sender) else s(R.string.service_added, sender, ids.joinToString(", ") { name(it) })
         }
+        is TdApi.MessageChatJoinFromCommunity -> s(R.string.service_community, sender)
         is TdApi.MessageChatJoinByLink -> s(R.string.service_joined_link, sender)
         is TdApi.MessageChatJoinByRequest -> s(R.string.service_joined_request, sender)
-        is TdApi.MessageChatDeleteMember -> if (name(content.userId) == sender) s(R.string.service_left_plain) else s(R.string.service_removed, sender, name(content.userId))
+        is TdApi.MessageChatDeleteMember -> if (content.userId == senderId) s(R.string.service_left, sender) else s(R.string.service_removed, sender, name(content.userId))
         is TdApi.MessageChatChangeTitle -> s(R.string.service_title, sender, content.title)
         is TdApi.MessageChatChangePhoto -> s(R.string.service_photo, sender)
         is TdApi.MessageChatDeletePhoto -> s(R.string.service_photo_removed, sender)
@@ -1058,58 +1095,10 @@ internal val StickerSize = 180.dp
 @Composable
 private fun AnimatedEmojiContent(message: UiMessage, content: TdApi.MessageAnimatedEmoji, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val sticker = content.animatedEmoji?.sticker
-    val size = EmojiSize
-    if (sticker == null) {
-        Text(content.emoji, fontSize = 64.sp, modifier = Modifier.padding(8.dp))
-        return
-    }
-    val key = message.chatId to message.id
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var runs by remember(key) { mutableStateOf(1) }
-    var effect by remember(key) { mutableStateOf<TdApi.Sticker?>(null) }
-    var effectRuns by remember(key) { mutableStateOf(0) }
-    val remote by com.pixelgram.android.td.EmojiTaps.remote.collectAsState()
-    val incoming = remote[key]
-    LaunchedEffect(incoming) {
-        if (incoming == null) return@LaunchedEffect
-        com.pixelgram.android.td.EmojiTaps.consume(key)
-        runs++
-        if (effect == null) {
-            effect = incoming
-            effectRuns++
-        }
-    }
-    Box(
-        Modifier.padding(4.dp).size(size).clickable(interactionSource = null, indication = null) {
-            runs++
-            if (effect == null && message.chatId != 0L) {
-                scope.launch {
-                    val result = com.pixelgram.android.td.EmojiTaps.click(message.chatId, message.id)
-                    if (result != null && effect == null) {
-                        effect = result
-                        effectRuns++
-                    }
-                }
-            }
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        OneShotSticker(sticker, files, onNeedFile, runs, Modifier.fillMaxSize(), fallback = content.emoji) {}
-        effect?.let { shown ->
-            val shift = with(androidx.compose.ui.platform.LocalDensity.current) { (size * EffectShift).roundToPx() }
-            androidx.compose.ui.window.Popup(
-                alignment = Alignment.Center,
-                offset = androidx.compose.ui.unit.IntOffset(if (message.outgoing) -shift else shift, 0),
-            ) {
-                OneShotSticker(
-                    shown,
-                    files,
-                    onNeedFile,
-                    effectRuns,
-                    Modifier.size(size * EffectScale).graphicsLayer { if (!message.outgoing) scaleX = -1f },
-                    fallback = null,
-                ) { effect = null }
-            }
+    EmojiTapEffect(content.emoji, message, EmojiSize, files, onNeedFile) { tap, runs ->
+        Box(tap.size(EmojiSize), contentAlignment = Alignment.Center) {
+            if (sticker == null) Text(content.emoji, fontSize = 64.sp)
+            else OneShotSticker(sticker, files, onNeedFile, runs, Modifier.fillMaxSize(), fallback = content.emoji) {}
         }
     }
 }
@@ -1122,6 +1111,7 @@ private fun OneShotSticker(
     runs: Int,
     modifier: Modifier,
     fallback: String?,
+    onStart: () -> Unit = {},
     onEnd: () -> Unit,
 ) {
     val path = localPath(sticker.sticker, files)
@@ -1129,7 +1119,7 @@ private fun OneShotSticker(
     if (path == null || sticker.format !is TdApi.StickerFormatTgs) {
         if (path != null) AsyncImage(model = File(path), contentDescription = sticker.emoji, modifier = modifier)
         else if (fallback != null) Box(modifier, contentAlignment = Alignment.Center) { Text(fallback, fontSize = 64.sp) }
-        if (fallback == null && path != null) LaunchedEffect(runs) { delay(1500); onEnd() }
+        if (fallback == null && path != null) LaunchedEffect(runs) { onStart(); delay(1500); onEnd() }
         return
     }
     val cached = remember(path) { com.pixelgram.android.ui.components.EmojiStickers.cachedTgs(path) }
@@ -1141,7 +1131,8 @@ private fun OneShotSticker(
     val animatable = com.airbnb.lottie.compose.rememberLottieAnimatable()
     LaunchedEffect(composition, runs) {
         val loaded = composition ?: return@LaunchedEffect
-        if (runs > 0) animatable.animate(loaded, iterations = 1)
+        onStart()
+        if (runs > 0) animatable.animate(loaded, iterations = 1, initialProgress = 0f)
         onEnd()
     }
     com.airbnb.lottie.compose.LottieAnimation(composition, { animatable.progress }, modifier = modifier)
@@ -1149,7 +1140,6 @@ private fun OneShotSticker(
 
 private val EmojiSize = 128.dp
 private const val EffectScale = 3f
-private const val EffectShift = 1f
 
 @Composable
 internal fun LinkPreviewCard(preview: TdApi.LinkPreview, files: Map<Int, String>, onNeedFile: (Int) -> Unit, content: Color) {

@@ -116,6 +116,39 @@ internal fun ComposerSuggestions(
 }
 
 @Composable
+internal fun CommandSuggestions(graph: com.pixelgram.android.AppGraph, controller: ChatController, query: String, onPick: (String) -> Unit) {
+    if (!query.matches(Regex("/[a-zA-Z0-9_]*"))) return
+    val snapshot by graph.store.snapshot.collectAsState()
+    val groups by produceState<List<TdApi.BotCommands>>(emptyList(), controller) {
+        value = runCatching {
+            when (val type = graph.store.chat(controller.chatId)?.type) {
+                is TdApi.ChatTypePrivate -> if (snapshot.users[type.userId]?.bot == true) {
+                    val info = graph.td.send(TdApi.GetUserFullInfo(type.userId))
+                    listOf(TdApi.BotCommands(type.userId, info.botInfo?.commands.orEmpty().toList().toTypedArray()))
+                } else emptyList()
+                is TdApi.ChatTypeBasicGroup -> graph.td.send(TdApi.GetBasicGroupFullInfo(type.basicGroupId)).botCommands.toList()
+                is TdApi.ChatTypeSupergroup -> if (type.isChannel) emptyList() else graph.td.send(TdApi.GetSupergroupFullInfo(type.supergroupId)).botCommands.toList()
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+    }
+    val choices = groups.flatMap { group ->
+        val username = snapshot.users[group.botUserId]?.username
+        val suffix = if (groups.size > 1) "@${username ?: return@flatMap emptyList()}" else ""
+        group.commands.filter { it.command.startsWith(query.drop(1), true) }.map { Triple("/${it.command}$suffix", it.description, group.botUserId) }
+    }
+    if (choices.isEmpty()) return
+    SuggestionList {
+        items(choices) { (command, description, id) ->
+            val user = snapshot.users[id]
+            SuggestionRow(command, description, { onPick(command) }) {
+                Avatar(user?.name.orEmpty(), id, user?.photoFileId?.let(snapshot.files::get), user?.minithumb, 36.dp, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
+            }
+        }
+    }
+}
+
+@Composable
 private fun MentionList(chatId: Long, query: String, onPick: (String) -> Unit) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()

@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.animation.animateBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -154,9 +155,30 @@ private fun baseLabel(base: Base): String = stringResource(when (base) {
 })
 
 @Composable
-private fun summary(parsed: ParsedRules?): String {
+private fun memberTotal(graph: AppGraph, ids: List<Long>): Int? {
+    val groups = ids.filter { it < 0 }.distinct()
+    if (groups.isEmpty()) return ids.size
+    val count by androidx.compose.runtime.key(groups) {
+        produceState<Int?>(null) {
+            value = runCatching {
+                groups.sumOf { id ->
+                    when (val type = (graph.store.chat(id) ?: graph.td.send(TdApi.GetChat(id))).type) {
+                        is TdApi.ChatTypeBasicGroup -> graph.td.send(TdApi.GetBasicGroup(type.basicGroupId)).memberCount
+                        is TdApi.ChatTypeSupergroup -> graph.td.send(TdApi.GetSupergroup(type.supergroupId)).memberCount.takeIf { it > 0 }
+                            ?: graph.td.send(TdApi.GetSupergroupFullInfo(type.supergroupId)).memberCount
+                        else -> 0
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+    return count?.plus(ids.count { it > 0 })
+}
+
+@Composable
+private fun summary(graph: AppGraph, parsed: ParsedRules?): String {
     if (parsed == null) return "…"
-    val extra = listOfNotNull(parsed.deny.size.takeIf { it > 0 }?.let { "-$it" }, parsed.allow.size.takeIf { it > 0 }?.let { "+$it" })
+    val extra = listOfNotNull(memberTotal(graph, parsed.deny)?.takeIf { it > 0 }?.let { "-$it" }, memberTotal(graph, parsed.allow)?.takeIf { it > 0 }?.let { "+$it" })
     return baseLabel(parsed.base) + if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
 }
 
@@ -204,7 +226,7 @@ fun PrivacySection(graph: AppGraph, navigator: Navigator) {
     }
     SettingsGroup(stringResource(R.string.privacy_title)) {
         Kinds.forEachIndexed { i, kind ->
-            SettingsItem(stringResource(kind.title), segmentPosition(i, Kinds.size), trailing = { value(summary(rules[i])) }, onClick = { editing = i })
+            SettingsItem(stringResource(kind.title), segmentPosition(i, Kinds.size), trailing = { value(summary(graph, rules[i])) }, onClick = { editing = i })
         }
     }
     SettingsGroup(stringResource(R.string.privacy_unknown_header)) {
@@ -340,11 +362,11 @@ private fun PrivacyRuleEditor(graph: AppGraph, kind: PrivacyKind, initial: Parse
                     if (base != Base.Nobody) add(false)
                 }
                 rows.forEachIndexed { i, allowRow ->
-                    val count = if (allowRow) allow.size else deny.size
+                    val count = memberTotal(graph, if (allowRow) allow else deny)
                     SettingsItem(
                         stringResource(if (allowRow) R.string.privacy_always_allow else R.string.privacy_never_allow),
                         segmentPosition(i, rows.size),
-                        trailing = { Text(if (count == 0) stringResource(R.string.privacy_add_users) else stringResource(R.string.privacy_users_count, count), color = MaterialTheme.colorScheme.primary) },
+                        trailing = { Text(if (count == null) "…" else if (count == 0) stringResource(R.string.privacy_add_users) else stringResource(R.string.privacy_users_count, count), color = MaterialTheme.colorScheme.primary) },
                         onClick = { picking = allowRow },
                     )
                 }
@@ -366,7 +388,7 @@ private fun PrivacyRuleEditor(graph: AppGraph, kind: PrivacyKind, initial: Parse
 
 private class Candidate(val id: Long, val title: String, val subtitle: String, val photo: Int, val local: String?, val mini: ByteArray?)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, onDismiss: () -> Unit, everything: Boolean = false, onDone: (List<Long>) -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
@@ -390,14 +412,21 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
         Column(Modifier.fillMaxSize()) {
             val chips = remember { mutableStateListOf<Long>().apply { addAll(initial) } }
             var focused by remember { mutableStateOf<Long?>(null) }
+            androidx.compose.ui.layout.LookaheadScope {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState()).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).padding(horizontal = 12.dp),
             ) {
-                chips.forEach { id ->
+                chips.forEach { id -> androidx.compose.runtime.key(id) {
+                    val visibility = remember { androidx.compose.animation.core.MutableTransitionState(id in initial && id in selected) }
+                    visibility.targetState = id in selected
+                    LaunchedEffect(visibility.isIdle, visibility.currentState, visibility.targetState) {
+                        if (visibility.isIdle && !visibility.currentState && id !in selected) chips.remove(id)
+                    }
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = id in selected,
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
+                        visibleState = visibility,
+                        modifier = Modifier.animateBounds(this@LookaheadScope),
+                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.expandHorizontally(),
                         exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.shrinkHorizontally(),
                     ) {
                         val c = candidates.firstOrNull { it.id == id }
@@ -407,7 +436,6 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                             onClick = {
                                 if (active) {
                                     selected.remove(id)
-                                    chips.remove(id)
                                     focused = null
                                 } else {
                                     focused = id
@@ -423,11 +451,12 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                             },
                         )
                     }
-                }
+                } }
+            }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
                 OutlinedTextField(query, { query = it }, placeholder = { Text(stringResource(R.string.privacy_search)) }, singleLine = true, shape = CircleShape, modifier = Modifier.weight(1f))
-                if (selected.isNotEmpty()) TextButton(onClick = { selected.clear() }) { Text(stringResource(R.string.privacy_deselect_all)) }
+                if (selected.isNotEmpty()) TextButton(onClick = { focused = null; selected.clear() }) { Text(stringResource(R.string.privacy_deselect_all)) }
             }
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                 item { Spacer(Modifier.height(8.dp)) }
@@ -435,6 +464,7 @@ internal fun PeoplePicker(graph: AppGraph, title: String, initial: List<Long>, o
                     val checked = c.id in selected
                     androidx.compose.material3.SegmentedListItem(
                         onClick = {
+                            focused = null
                             if (checked) selected.remove(c.id) else {
                                 selected.add(c.id)
                                 if (c.id !in chips) chips.add(c.id)
