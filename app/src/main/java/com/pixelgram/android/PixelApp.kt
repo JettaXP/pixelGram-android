@@ -13,6 +13,7 @@ class PixelApp : Application() {
     override fun onCreate() {
         androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = false
         super.onCreate()
+        if (com.pixelgram.android.account.AccountSwitchActivity.inSwitchProcess(this)) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             val log = "pixelGram ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(error)

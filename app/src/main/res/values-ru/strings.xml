@@ -963,6 +963,7 @@
     <string name="gif_send">Отправить GIF</string>
     <string name="sticker_view_set">Открыть набор</string>
     <string name="stickers_title">Стикеры и эмодзи</string>
+    <string name="stickers_radius">Скругление стикеров</string>
     <string name="stickers_sub">Быстрая реакция, наборы, крупные эмодзи</string>
     <string name="stickers_archived">Архивные стикеры</string>
     <string name="stickers_emoji">Наборы эмодзи</string>
@@ -993,6 +994,8 @@
     <string name="inline_empty">Нет результатов</string>
     <string name="pixel_inline_math">Калькулятор в поле ввода</string>
     <string name="pixel_inline_math_sub">Напишите пример с = на конце, например 5+5=, ответ появится серым. Пробел вставит его.</string>
+    <string name="pixel_previews_above">Превью над текстом</string>
+    <string name="pixel_previews_above_sub">Показывать превью ссылок и фотографии над текстом сообщения в ваших чатах.</string>
     <string name="viewer_failed">Не удалось открыть файл</string>
     <string name="voice_record">Записать голосовое</string>
     <string name="voice_slide_cancel">Влево — отмена</string>

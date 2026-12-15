@@ -1103,7 +1103,6 @@ private fun CommunityAddedCard(chat: TdApi.Chat, message: UiMessage, communityId
     androidx.compose.runtime.LaunchedEffect(communityId) { graph.store.ensureChatCommunity(chat.id) }
     val info = snapshot.communities[communityId]
     val name = info?.name ?: stringResource(R.string.community_title)
-    val photoPath = info?.photoFileId?.takeIf { it != 0 }?.let { snapshot.files[it] }
     val isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1118,15 +1117,7 @@ private fun CommunityAddedCard(chat: TdApi.Chat, message: UiMessage, communityId
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 ) {
-                    com.pixelgram.android.ui.components.Avatar(
-                        title = name,
-                        seed = communityId,
-                        path = photoPath,
-                        minithumb = null,
-                        size = 72.dp,
-                        icon = androidx.compose.material.icons.Icons.Rounded.Groups,
-                        onNeedFile = if (info?.photoFileId != 0) ({ graph.store.requestFileAsync(info?.photoFileId ?: 0) }) else null,
-                    )
+                    com.pixelgram.android.feature.community.CommunityAvatar(graph, communityId, 72.dp)
                     Text(
                         stringResource(if (isChannel) R.string.community_added_channel else R.string.community_added_group, name),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1511,7 +1502,10 @@ internal fun MessageBubble(
                             )
                         }
                     }
-                    if (reply != null) Box(Modifier.layoutId(FillWidth)) { ReplyQuote(reply, replySender.orEmpty(), files, onReplyClick, Modifier.fillMaxWidth(), quote = message.replyQuote) }
+                    val sticker = message.content is TdApi.MessageSticker
+                    if (reply != null) Box(Modifier.layoutId(FillWidth).then(if (sticker) Modifier.widthIn(max = StickerSize + 8.dp) else Modifier)) {
+                        ReplyQuote(reply, replySender.orEmpty(), files, onReplyClick, Modifier.fillMaxWidth(), quote = message.replyQuote, compact = sticker)
+                    }
                     val meta: @Composable (Color) -> Unit = { tint ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (message.views > 0) {
@@ -1537,34 +1531,39 @@ internal fun MessageBubble(
                         }
                     }
                     val photos = if (message.parts.isNotEmpty()) message.parts else listOf(message).filter { it.mediaFileId != 0 && it.content is TdApi.MessagePhoto }
-                    val mediaOnly = photos.isNotEmpty() && message.text.isBlank() && message.reactions.isEmpty()
-                    if (photos.isNotEmpty()) Box {
-                        PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia)
-                        if (mediaOnly) {
-                            Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                                Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
-                            }
-                        }
-                    }
-                    (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
+                    val linkPreview = (message.content as? TdApi.MessageText)?.linkPreview
+                    val previewBelow = !prefs.previewsAboveText && message.text.isNotBlank() && (photos.isNotEmpty() || linkPreview != null)
                     var reactionGhosts by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
                     var previousReactions by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-                    LaunchedEffect(message.reactions) {
+                    LaunchedEffect(message.id, message.reactions) {
                         val current = message.reactions.map { it.emoji to it.count }
-                        if (previousReactions.isNotEmpty()) {
-                            val removed = previousReactions.filter { p -> current.none { it.first == p.first } }
-                            if (removed.isNotEmpty()) reactionGhosts = reactionGhosts + removed
-                        }
+                        reactionGhosts = (reactionGhosts + previousReactions).filter { old -> current.none { it.first == old.first } }
                         previousReactions = current
-                        if (reactionGhosts.isNotEmpty()) {
-                            kotlinx.coroutines.delay(320)
-                            reactionGhosts = emptyList()
-                        }
                     }
 
-                    val metaInside = message.content is TdApi.MessageVoiceNote && message.text.isBlank() && message.reactions.isEmpty()
-                    if (isRichContent(message.content)) RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = if (metaInside) ({ meta(onContainer.copy(alpha = 0.7f)) }) else null)
-                    (message.content as? TdApi.MessageText)?.linkPreview?.let { preview -> LinkPreviewCard(preview, files, onNeedFile, onContainer) }
+                    val showMeta = message.reactions.isEmpty()
+                    val photoMeta = photos.isNotEmpty() && (previewBelow || message.text.isBlank()) && showMeta
+                    val preview: @Composable () -> Unit = {
+                        if (photos.isNotEmpty()) Box {
+                            PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia)
+                            if (photoMeta) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+                                    Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
+                                }
+                            }
+                        }
+                        if (linkPreview != null) LinkPreviewCard(linkPreview, files, onNeedFile, onContainer)
+                    }
+                    if (!previewBelow) preview()
+                    (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
+                    val metaInside = (sticker || message.content is TdApi.MessageVoiceNote) && message.text.isBlank() && showMeta
+                    if (isRichContent(message.content)) {
+                        Box(if (sticker && message.outgoing) Modifier.layoutId(AlignEnd) else Modifier) {
+                            RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = if (metaInside) ({
+                                if (sticker) BareMeta { meta(Color.White) } else meta(onContainer.copy(alpha = 0.7f))
+                            }) else null)
+                        }
+                    }
                     (message.content as? TdApi.MessageDocument)?.let {
                         val music = musicDocument(message.content)
                         if (music != null) AudioRow(music, message.outgoing) { onPlayAudio(music) } else DocumentRow(it.document, onContainer)
@@ -1584,13 +1583,13 @@ internal fun MessageBubble(
                                 }
                             }
                         }
-                        if (message.reactions.isEmpty()) BareMeta(Modifier.layoutId(AlignEnd)) { meta(Color.White) }
                     } else if (message.text.isNotBlank()) {
                         val text = if (zalgo) com.pixelgram.android.util.stripZalgo(message.text) else message.text
                         val entities = if (zalgo) emptyList() else message.entities
                         val lastLine = remember(text) { androidx.compose.runtime.mutableFloatStateOf(-1f) }
                         val linkColor = if (kotlin.math.abs(MaterialTheme.colorScheme.primary.luminance() - baseContainer.luminance()) < 0.25f) onContainer else MaterialTheme.colorScheme.primary
-                        TextWithMeta(lastLine.floatValue, showMeta = message.reactions.isEmpty() && reactionGhosts.isEmpty(), modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (message.reactions.isEmpty() && reactionGhosts.isEmpty()) 5.dp else 2.dp)) {
+                        val inlineMeta = showMeta && !previewBelow
+                        TextWithMeta(lastLine.floatValue, showMeta = inlineMeta, modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (showMeta || previewBelow) 5.dp else 2.dp)) {
                             MessageText(
                                 text,
                                 entities,
@@ -1600,14 +1599,16 @@ internal fun MessageBubble(
                                 prefs.messageFontSize.toFloat(),
                                 onLastLine = { lastLine.floatValue = it },
                             )
-                            if (message.reactions.isEmpty()) meta(onContainer.copy(alpha = 0.7f))
+                            if (inlineMeta) meta(onContainer.copy(alpha = 0.7f))
                         }
-                    } else if (bare && bigEmoji == null && message.reactions.isEmpty() && reactionGhosts.isEmpty()) {
+                    }
+                    if (previewBelow) preview()
+                    if (bare && showMeta && !metaInside && (bigEmoji != null || message.text.isBlank())) {
                         BareMeta(Modifier.layoutId(AlignEnd)) { meta(Color.White) }
-                    } else if (message.reactions.isEmpty() && reactionGhosts.isEmpty() && !mediaOnly && !metaInside) {
+                    } else if (showMeta && !photoMeta && !metaInside && (message.text.isBlank() || previewBelow)) {
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
-                    if (message.reactions.isNotEmpty() || reactionGhosts.isNotEmpty()) {
+                    if (!showMeta || reactionGhosts.isNotEmpty()) {
                         ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 6.dp, top = 2.dp)) {
                             message.reactions.forEach { reaction -> androidx.compose.runtime.key(reaction.emoji) {
                                 val chosen = reaction.chosen
@@ -1659,7 +1660,10 @@ internal fun MessageBubble(
                             } }
                             reactionGhosts.forEach { (emoji, count) -> androidx.compose.runtime.key("ghost$emoji") {
                                 val shrink = remember { androidx.compose.animation.core.Animatable(1f) }
-                                LaunchedEffect(Unit) { shrink.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                                LaunchedEffect(Unit) {
+                                    shrink.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                    reactionGhosts = reactionGhosts.filterNot { it.first == emoji }
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = onContainer.copy(alpha = 0.1f),
@@ -1676,7 +1680,7 @@ internal fun MessageBubble(
                                     }
                                 }
                             } }
-                            meta(onContainer.copy(alpha = 0.7f))
+                            Box { if (!showMeta) meta(onContainer.copy(alpha = 0.7f)) }
                         }
                     }
                 }
@@ -2005,7 +2009,7 @@ private fun ReplyPreviewText(text: String, entities: List<TdApi.TextEntity>, max
 }
 
 @Composable
-private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>, onClick: () -> Unit = {}, modifier: Modifier = Modifier, quote: String = "") {
+private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>, onClick: () -> Unit = {}, modifier: Modifier = Modifier, quote: String = "", compact: Boolean = false) {
     val graph = com.pixelgram.android.LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     if (reply.senderId > 0 && snapshot.users[reply.senderId] == null) LaunchedEffect(reply.senderId) { runCatching { graph.td.send(TdApi.GetUser(reply.senderId)) } }
@@ -2019,7 +2023,7 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
     val thumb = reply.parts.firstOrNull() ?: reply.takeIf { it.mediaFileId != 0 }
     Box(
         modifier
-            .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp)
+            .padding(horizontal = if (compact) 4.dp else 10.dp).padding(top = 6.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .background(main.copy(alpha = 0.14f))
@@ -2121,7 +2125,7 @@ private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFi
                     Box(Modifier.weight(1f).aspectRatio(if (forceSquare) 1f else if (single) ratio else if (row.size == 1) 1.6f else 1f)) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current).data(path?.let(::File) ?: photo.mediaThumb).crossfade(true).build(),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.preview_photo),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -3121,7 +3125,11 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
             scope.launch {
                 if (round) {
                     val path = list.first()
-                    val edit = videoEdited[path]!!.let { if (it.endMs < 0 || it.endMs - it.startMs > 60_000) it.copy(endMs = it.startMs + minOf(60_000L, videoInfo(path).durationMs - it.startMs)) else it }
+                    val edit = videoEdited.getValue(path).let {
+                        val limit = it.startMs + 60_000L
+                        val end = it.endMs.takeIf { end -> end > 0 } ?: videoInfo(path).durationMs
+                        if (end <= 0 || end > limit) it.copy(endMs = limit) else it
+                    }
                     val out = try {
                         exportVideo(context, path, edit)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -4001,9 +4009,8 @@ private fun PlainText(
             .map { it.offset until it.offset + it.length }
     }
     val base = remember(text, entities, link, content) { formatted(text, entities, link, content, SpoilerMode.Shown) }
-    val priced = com.pixelgram.android.ui.components.pricedText(base, link, excluded)
     if (!hasSpoiler) {
-        com.pixelgram.android.ui.components.OverlayEmojiText(priced, inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier.then(wave), onTextLayout = reportAll)
+        com.pixelgram.android.ui.components.PricedText(base, link, modifier.then(wave), style = style, slots = inline, excluded = excluded, maxLines = maxLines, onTextLayout = reportAll)
         return
     }
     var revealed by remember(text, entities) { mutableStateOf(false) }
@@ -4026,7 +4033,6 @@ private fun PlainText(
             }
         }.toAnnotatedString()
     }
-    val hiddenPriced = com.pixelgram.android.ui.components.pricedText(hiddenText, link, excluded)
     val visibleEmoji = remember(inline, ranges) {
         inline.filterNot { slot -> ranges.any { it.first < slot.end && it.last >= slot.start } }
     }
@@ -4035,14 +4041,16 @@ private fun PlainText(
     }
     val trackLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = { spoilerLayout = it; report(it) }
     Box(modifier.padding(horizontal = 3.dp)) {
-        when {
-            revealed && radius == 0.dp -> com.pixelgram.android.ui.components.OverlayEmojiText(priced, inline, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = reportAll, modifier = wave)
-            !blurSupported -> com.pixelgram.android.ui.components.OverlayEmojiText(hiddenPriced, visibleEmoji, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = trackLayout)
-            else -> {
+        val shown = revealed && radius == 0.dp
+        com.pixelgram.android.ui.components.PricedText(
+            if (shown) base else hiddenText, link, if (shown) wave else Modifier, style = style,
+            slots = if (shown) inline else visibleEmoji, excluded = excluded, maxLines = maxLines,
+            onTextLayout = if (shown) reportAll else trackLayout,
+        )
+        if (!shown && blurSupported) {
                 val strength = radius / SpoilerBlur
-                com.pixelgram.android.ui.components.OverlayEmojiText(hiddenPriced, visibleEmoji, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = trackLayout)
                 Text(
-                    androidx.compose.ui.text.AnnotatedString(priced.text, priced.spanStyles, priced.paragraphStyles),
+                    androidx.compose.ui.text.AnnotatedString(base.text, base.spanStyles, base.paragraphStyles),
                     style = style,
                     maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
@@ -4051,7 +4059,6 @@ private fun PlainText(
                         .blur(SpoilerBlur * strength, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
                 )
                 if (!revealed) SpoilerShimmer(path, content, Modifier.matchParentSize())
-            }
         }
     }
 }

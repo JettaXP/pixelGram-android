@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -133,7 +134,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.runtime.LaunchedEffect
 import com.pixelgram.android.settings.FolderTitle
 import com.pixelgram.android.ui.components.FolderChips
 import com.pixelgram.android.ui.components.FolderTab
@@ -171,7 +171,8 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).let { if (page == "icons") it else it.verticalScroll(rememberScrollState()) }) {
+        val scrollsInternally = page == "icons" || page == "appearance" || page == "chats"
+        Column(Modifier.fillMaxSize().padding(padding).let { if (scrollsInternally) it else it.verticalScroll(rememberScrollState()) }) {
             Column {
                 when (page) {
                     "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -190,7 +191,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "links" -> AboutPage()
                     else -> HomePage(appearance) { target -> navigator.open(PixelSettingsKey(target)) }
                 }
-                Spacer(Modifier.height(24.dp))
+                if (!scrollsInternally) Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -305,11 +306,52 @@ internal fun GeneralPage(settings: AppearanceSettings, update: ((AppearanceSetti
     }
 }
 
+private enum class ChatSection(vararg val titles: Int) {
+    Tools(R.string.ai_translation, R.string.variables_title),
+    Channels(R.string.pixel_channel_button, R.string.pixel_channel_swipe),
+    Bubbles(R.string.pixel_bubbles, R.string.pixel_bubble_radius, R.string.pixel_bubble_tail, R.string.pixel_font_size),
+    Stickers(R.string.stickers_title),
+    Composer(R.string.composer_title, R.string.composer_left, R.string.composer_right, R.string.composer_extra),
+    Cursor(R.string.cursor_title, R.string.cursor_animated, R.string.cursor_style, R.string.cursor_smooth,
+        R.string.cursor_stretch, R.string.cursor_handle, R.string.cursor_pull, R.string.cursor_speed,
+        R.string.cursor_trail_front, R.string.cursor_trail_end, R.string.cursor_trail_start, R.string.cursor_blink,
+        R.string.cursor_width, R.string.cursor_blink_cycle, R.string.cursor_blink_smooth),
+    Messages(R.string.pixel_messages, R.string.pixel_typing_bubble, R.string.pixel_previews_above, R.string.pixel_inline_math, R.string.pixel_double_tap),
+    Rates(R.string.chat_rates, R.string.rate_highlight, R.string.inline_rates),
+    Notifications(R.string.notify_settings, R.string.notify_keep_alive),
+    Folders(R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
+        R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
+}
+
 @Composable
 internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    var preview by remember { mutableStateOf(0) }
-    var ready by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
+    val highlight = com.pixelgram.android.nav.SettingsLinks.highlight
+    val target = ChatSection.entries.firstOrNull { highlight != null && highlight in it.titles }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = target?.ordinal ?: 0)
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
+        items(ChatSection.entries, key = { it.name }) { section ->
+            when (section) {
+                ChatSection.Tools -> ChatTools(open)
+                ChatSection.Channels -> ChannelSettings(settings, update)
+                ChatSection.Bubbles -> BubbleSettings(settings, update)
+                ChatSection.Stickers -> SettingsGroup {
+                    SettingsItem(stringResource(R.string.stickers_title), SegmentPosition.Single, stringResource(R.string.stickers_sub), Icons.Rounded.EmojiEmotions, onClick = { open(com.pixelgram.android.nav.StickersKey) })
+                }
+                ChatSection.Composer -> ComposerSettings(settings, update)
+                ChatSection.Cursor -> CursorSettings(settings, update)
+                ChatSection.Messages -> MessageSettings(settings, open, update)
+                ChatSection.Rates -> RateSettings(settings, update)
+                ChatSection.Notifications -> SettingsGroup(stringResource(R.string.notify_settings)) {
+                    SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
+                }
+                ChatSection.Folders -> FolderTitleSettings(settings, update)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatTools(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.ai_translation),
@@ -327,6 +369,10 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
             onClick = { open(PixelSettingsKey("variables")) },
         )
     }
+}
+
+@Composable
+private fun ChannelSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup {
     var channelMenu by remember { mutableStateOf(false) }
     val channelLabel = when (settings.channelButton) {
@@ -346,7 +392,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
         }
         SettingsItem(
             stringResource(R.string.pixel_channel_button),
-            SegmentPosition.Single,
+            SegmentPosition.Top,
             channelLabel,
             Icons.Rounded.SmartButton,
             trailing = {
@@ -368,7 +414,7 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
         }
         SettingsItem(
             stringResource(R.string.pixel_channel_swipe),
-            SegmentPosition.Single,
+            SegmentPosition.Bottom,
             swipeLabel,
             Icons.Rounded.SwipeRight,
             trailing = {
@@ -378,38 +424,48 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
         )
     }
     }
-    val sample = listOf(
-        FolderTab(0, stringResource(R.string.folder_all), "All", 15, 3),
-        FolderTab(1, stringResource(R.string.pixel_folder_sample_private), "Private", 2, 0),
-        FolderTab(2, stringResource(R.string.pixel_folder_sample_work), "Work"),
-        FolderTab(3, stringResource(R.string.pixel_folder_sample_channels), "Channels", 1, 1),
-    )
+}
+
+@Composable
+private fun BubbleSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.pixel_bubbles)) {
         BubblePreview(settings)
         CapsuleSlider(stringResource(R.string.pixel_bubble_radius), settings.bubbleRadius, 4..28, SegmentPosition.Middle, default = SliderDefaults.bubbleRadius) { v -> update { it.copy(bubbleRadius = v) } }
         CapsuleSlider(stringResource(R.string.pixel_bubble_tail), settings.bubbleTailRadius, 0..18, SegmentPosition.Middle, default = SliderDefaults.bubbleTailRadius) { v -> update { it.copy(bubbleTailRadius = v) } }
         CapsuleSlider(stringResource(R.string.pixel_font_size), settings.messageFontSize, 12..24, SegmentPosition.Bottom, "sp", default = SliderDefaults.messageFontSize) { v -> update { it.copy(messageFontSize = v) } }
     }
-    SettingsGroup {
-        SettingsItem(stringResource(R.string.stickers_title), SegmentPosition.Single, stringResource(R.string.stickers_sub), androidx.compose.material.icons.Icons.Rounded.EmojiEmotions, onClick = { open(com.pixelgram.android.nav.StickersKey) })
-    }
-    ComposerSettings(settings, update)
-    if (ready) CursorSettings(settings, update)
-    if (ready) SettingsGroup(stringResource(R.string.pixel_messages)) {
+}
+
+@Composable
+private fun MessageSettings(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    SettingsGroup(stringResource(R.string.pixel_messages)) {
         SettingsSwitch(stringResource(R.string.pixel_typing_bubble), settings.typingBubble, { v -> update { it.copy(typingBubble = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_typing_bubble_sub))
+        SettingsSwitch(stringResource(R.string.pixel_previews_above), settings.previewsAboveText, { v -> update { it.copy(previewsAboveText = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_previews_above_sub))
         SettingsSwitch(stringResource(R.string.pixel_inline_math), settings.inlineMath, { v -> update { it.copy(inlineMath = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_inline_math_sub))
         SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Bottom, stringResource(R.string.pixel_double_tap_sub), onClick = { open(com.pixelgram.android.nav.QuickReactionKey) }) {
             com.pixelgram.android.feature.chat.ReactionGlyph(settings.doubleTapEmoji, 26.dp)
         }
     }
-    if (ready) SettingsGroup(stringResource(R.string.chat_rates)) {
+}
+
+@Composable
+private fun RateSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    SettingsGroup(stringResource(R.string.chat_rates)) {
         SettingsSwitch(stringResource(R.string.rate_highlight), settings.chatRates, { v -> update { it.copy(chatRates = v) } }, SegmentPosition.Top, stringResource(R.string.rate_highlight_sub))
         SettingsSwitch(stringResource(R.string.inline_rates), settings.inlineRates, { v -> update { it.copy(inlineRates = v) } }, SegmentPosition.Bottom, stringResource(R.string.inline_rates_sub))
     }
-    if (ready) SettingsGroup(stringResource(R.string.notify_settings)) {
-        SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
-    }
-    if (ready) SettingsGroup(stringResource(R.string.pixel_folder_title)) {
+}
+
+@Composable
+private fun FolderTitleSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    var preview by rememberSaveable { mutableStateOf(0) }
+    val sample = listOf(
+        FolderTab(0, stringResource(R.string.folder_all), "All", 15, 3),
+        FolderTab(1, stringResource(R.string.pixel_folder_sample_private), "Private", 2, 0),
+        FolderTab(2, stringResource(R.string.pixel_folder_sample_work), "Work"),
+        FolderTab(3, stringResource(R.string.pixel_folder_sample_channels), "Channels", 1, 1),
+    )
+    SettingsGroup(stringResource(R.string.pixel_folder_title)) {
         androidx.compose.material3.Card(
             shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(0, 3).shape,
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -444,12 +500,63 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private enum class AppearanceSection(vararg val titles: Int) {
+    Theme(R.string.pixel_theme, R.string.pixel_dynamic_color, R.string.pixel_monochrome, R.string.pixel_snow),
+    Fonts(R.string.font_title),
+    Emoji(R.string.emoji_style_title),
+    AppIcon(R.string.pixel_app_icon, R.string.pixel_app_icon_sub),
+    Navigation(R.string.pixel_nav_bar, R.string.pixel_panels, R.string.pixel_show_drawer, R.string.pixel_show_bottom_bar),
+    Icons(R.string.pixel_icon_pack, R.string.pixel_icons_rounded, R.string.pixel_custom_packs, R.string.pixel_import_icons),
+    Tabs(R.string.pixel_nav_tabs),
+    Drawer(R.string.pixel_drawer_items),
+    Capsule(R.string.pixel_capsule, R.string.pixel_capsule_inset, R.string.pixel_capsule_spacing, R.string.pixel_capsule_height),
+    Avatars(R.string.pixel_avatars, R.string.pixel_avatar_corner),
+    Privacy(R.string.pixel_privacy, R.string.pixel_hide_phone),
+}
+
 @Composable
 internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit = {}, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    var stage by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { while (stage < 4) { androidx.compose.runtime.withFrameNanos { }; stage++ } }
-    Column {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val highlight = com.pixelgram.android.nav.SettingsLinks.highlight
+    val target = AppearanceSection.entries.firstOrNull { highlight != null && highlight in it.titles }
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = target?.ordinal ?: 0)
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
+        items(AppearanceSection.entries, key = { it.name }) { section ->
+            when (section) {
+                AppearanceSection.Theme -> ThemeSettings(settings, update)
+                AppearanceSection.Fonts -> FontSettings(settings, update)
+                AppearanceSection.Emoji -> EmojiStyleSettings(settings, scope, update)
+                AppearanceSection.AppIcon -> AppIconSettings(open)
+                AppearanceSection.Navigation -> NavigationSettings(settings, update)
+                AppearanceSection.Icons -> IconPackSettings(settings, update)
+                AppearanceSection.Tabs -> SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
+                    NavTabsEditor(settings.navTabs, settings.navOrder) { tabs, order -> update { it.copy(navTabs = tabs, navOrder = order) } }
+                }
+                AppearanceSection.Drawer -> androidx.compose.animation.AnimatedVisibility(settings.showDrawer) {
+                    SettingsGroup(stringResource(R.string.pixel_drawer_items)) {
+                        DrawerEditor(settings.drawerItems, settings.drawerOrder) { items, order -> update { it.copy(drawerItems = items, drawerOrder = order) } }
+                    }
+                }
+                AppearanceSection.Capsule -> CapsuleSettings(settings, update)
+                AppearanceSection.Avatars -> AvatarSettings(settings, update)
+                AppearanceSection.Privacy -> SettingsGroup(stringResource(R.string.pixel_privacy)) {
+                    SettingsSwitch(
+                        stringResource(R.string.pixel_hide_phone),
+                        settings.hidePhone,
+                        { value -> update { it.copy(hidePhone = value) } },
+                        SegmentPosition.Single,
+                        stringResource(R.string.pixel_hide_phone_sub),
+                        Icons.Rounded.Phone,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ThemeSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.pixel_theme)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -508,9 +615,11 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             link = "pg://pixel/appearance",
         )
     }
-    if (stage >= 1) FontSettings(settings, update)
-    if (stage >= 1) EmojiStyleSettings(settings, update)
-    if (stage >= 1) SettingsGroup {
+}
+
+@Composable
+private fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
+    SettingsGroup {
         SettingsItem(
             stringResource(R.string.pixel_app_icon),
             SegmentPosition.Single,
@@ -521,7 +630,11 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
     }
-    if (stage >= 2) {
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NavigationSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.pixel_nav_bar)) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -545,6 +658,11 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
         SettingsSwitch(stringResource(R.string.pixel_show_drawer), settings.showDrawer, { v -> update { it.copy(showDrawer = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_show_drawer_sub), enabled = settings.showBottomBar || !settings.showDrawer)
         SettingsSwitch(stringResource(R.string.pixel_show_bottom_bar), settings.showBottomBar, { v -> update { it.copy(showBottomBar = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_show_bottom_bar_sub), enabled = settings.showDrawer || !settings.showBottomBar)
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IconPackSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     val customPacks = com.pixelgram.android.LocalGraph.current.iconPacks
     val selectedPack = settings.customIconPack?.let { customPacks.installed[it] }
     SettingsGroup(stringResource(R.string.pixel_icon_pack)) {
@@ -588,16 +706,10 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
         }
     }
     CustomIconPackSection(customPacks, selectedPack) { id -> update { it.copy(customIconPack = id) } }
-    }
-    if (stage >= 3) {
-    SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
-        NavTabsEditor(settings.navTabs, settings.navOrder) { tabs, order -> update { it.copy(navTabs = tabs, navOrder = order) } }
-    }
-    androidx.compose.animation.AnimatedVisibility(settings.showDrawer) {
-        SettingsGroup(stringResource(R.string.pixel_drawer_items)) {
-            DrawerEditor(settings.drawerItems, settings.drawerOrder) { items, order -> update { it.copy(drawerItems = items, drawerOrder = order) } }
-        }
-    }
+}
+
+@Composable
+private fun CapsuleSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     androidx.compose.animation.AnimatedVisibility(settings.navBarStyle == NavBarStyle.Expressive) {
         SettingsGroup(stringResource(R.string.pixel_capsule)) {
             CapsuleSlider(stringResource(R.string.pixel_capsule_inset), settings.capsuleInset, 4..20, SegmentPosition.Top, default = SliderDefaults.capsuleInset) { v -> update { it.copy(capsuleInset = v) } }
@@ -605,10 +717,13 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
             CapsuleSlider(stringResource(R.string.pixel_capsule_height), settings.capsuleHeight, 56..80, SegmentPosition.Bottom, default = SliderDefaults.capsuleHeight) { v -> update { it.copy(capsuleHeight = v) } }
         }
     }
-    }
-    if (stage >= 4) {
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AvatarSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.pixel_avatars)) {
-        var kind by remember { mutableStateOf<com.pixelgram.android.td.ChatKind?>(null) }
+        var kind by rememberSaveable { mutableStateOf<com.pixelgram.android.td.ChatKind?>(null) }
         val current = kind?.let { settings.kindShapes[it.name] } ?: settings.avatarShape
         AvatarKindPicker(settings, kind) { kind = it }
         AvatarShapePicker(current, settings.avatarCorner, kind, settings.kindShapes[kind?.name] != null, onReset = { update { s -> s.copy(kindShapes = s.kindShapes - kind!!.name) } }, last = current != AvatarShape.Custom) { shape ->
@@ -641,18 +756,6 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
                 }
             }
         }
-    }
-    SettingsGroup(stringResource(R.string.pixel_privacy)) {
-        SettingsSwitch(
-            stringResource(R.string.pixel_hide_phone),
-            settings.hidePhone,
-            { value -> update { it.copy(hidePhone = value) } },
-            SegmentPosition.Single,
-            stringResource(R.string.pixel_hide_phone_sub),
-            Icons.Rounded.Phone,
-        )
-    }
-    }
     }
 }
 
@@ -1001,7 +1104,7 @@ private fun BackupSection() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CapsuleSlider(title: String, value: Int, range: IntRange, position: SegmentPosition, unit: String = "dp", default: Int? = null, onChange: (Int) -> Unit) {
+internal fun CapsuleSlider(title: String, value: Int, range: IntRange, position: SegmentPosition, unit: String = "dp", default: Int? = null, onChange: (Int) -> Unit) {
     val (index, count) = position.index()
     androidx.compose.material3.SegmentedListItem(
         shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count),
@@ -1288,7 +1391,14 @@ private fun UpdateCard() {
 private fun CursorSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.cursor_title)) {
         SettingsSwitch(stringResource(R.string.cursor_animated), settings.liquidCursor, { v -> update { it.copy(liquidCursor = v) } }, if (settings.liquidCursor) SegmentPosition.Top else SegmentPosition.Single, stringResource(R.string.cursor_animated_sub))
-        androidx.compose.animation.AnimatedVisibility(settings.liquidCursor) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = settings.liquidCursor,
+            modifier = Modifier.fillMaxWidth(),
+            enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec(), expandFrom = Alignment.Top) +
+                androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
+                androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                 androidx.compose.material3.SegmentedListItem(
                     shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(1, 3),
@@ -1536,12 +1646,11 @@ private fun FontSettings(settings: AppearanceSettings, update: ((AppearanceSetti
 }
 
 @Composable
-private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+private fun EmojiStyleSettings(settings: AppearanceSettings, scope: kotlinx.coroutines.CoroutineScope, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val progress by com.pixelgram.android.ui.theme.AppFonts.progress.collectAsState()
     val failed = stringResource(R.string.emoji_style_failed)
-    var stamp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val sampleHeight = with(LocalDensity.current) { MaterialTheme.typography.titleLarge.lineHeight.toDp() }
     val options = listOf(
         com.pixelgram.android.ui.theme.AppFonts.EmojiSystem to R.string.emoji_style_system,
         com.pixelgram.android.ui.theme.AppFonts.EmojiNoto to R.string.emoji_style_noto,
@@ -1550,14 +1659,11 @@ private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((Appearanc
     )
     SettingsGroup(stringResource(R.string.emoji_style_title)) {
         options.forEachIndexed { index, (key, label) ->
-            val ready by androidx.compose.runtime.produceState(false, key, stamp) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    value = com.pixelgram.android.ui.theme.AppFonts.emojiReady(context, key)
-                }
-            }
-            val family by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, key, stamp, ready) {
-                if (ready) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    value = com.pixelgram.android.ui.theme.AppFonts.family(context, com.pixelgram.android.ui.theme.AppFonts.SystemKey, key)
+            val family by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, key, settings.fontStamp) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (com.pixelgram.android.ui.theme.AppFonts.emojiReady(context, key)) {
+                        com.pixelgram.android.ui.theme.AppFonts.family(context, com.pixelgram.android.ui.theme.AppFonts.SystemKey, key)
+                    } else null
                 }
             }
             val loading = progress?.first == key
@@ -1566,10 +1672,9 @@ private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((Appearanc
                 segmentPosition(index, options.size),
                 null,
                 onClick = {
-                    if (ready) update { it.copy(emojiStyle = key, fontStamp = it.fontStamp + 1) }
+                    if (family != null) update { it.copy(emojiStyle = key, fontStamp = it.fontStamp + 1) }
                     else if (progress == null) scope.launch {
                         val ok = com.pixelgram.android.ui.theme.AppFonts.download(context, key)
-                        stamp++
                         if (ok) update { it.copy(emojiStyle = key, fontStamp = it.fontStamp + 1) }
                         else android.widget.Toast.makeText(context, failed, android.widget.Toast.LENGTH_LONG).show()
                     }
@@ -1577,9 +1682,11 @@ private fun EmojiStyleSettings(settings: AppearanceSettings, update: ((Appearanc
                 headlineContent = {
                     androidx.compose.foundation.layout.Column {
                         Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
-                        if (family != null) Text("\uD83D\uDE00\uD83D\uDE02\uD83E\uDD70\uD83D\uDC4D\uD83D\uDD25\u2764\uFE0F", fontFamily = family, style = MaterialTheme.typography.titleLarge)
-                        else if (loading) androidx.compose.material3.LinearWavyProgressIndicator(progress = { progress?.second ?: 0f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                        else Text(stringResource(R.string.emoji_style_download), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.heightIn(min = sampleHeight), contentAlignment = Alignment.CenterStart) {
+                            if (family != null) Text("\uD83D\uDE00\uD83D\uDE02\uD83E\uDD70\uD83D\uDC4D\uD83D\uDD25\u2764\uFE0F", fontFamily = family, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                            else if (loading) androidx.compose.material3.LinearWavyProgressIndicator(progress = { progress?.second ?: 0f }, modifier = Modifier.fillMaxWidth())
+                            else Text(stringResource(R.string.emoji_style_download), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 },
             ) {

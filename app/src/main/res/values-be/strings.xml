@@ -962,6 +962,7 @@
     <string name="gif_send">Адправіць GIF</string>
     <string name="sticker_view_set">Паглядзець набор сцiкераў</string>
     <string name="stickers_title">Сцiкеры і эмодзі</string>
+    <string name="stickers_radius">Скругленне стыкераў</string>
     <string name="stickers_sub">Хуткая рэакцыя, наборы, вялікія эмодзі</string>
     <string name="stickers_archived">Архіваваныя сцiкеры</string>
     <string name="stickers_emoji">Наборы эмодзі</string>
@@ -992,6 +993,8 @@
     <string name="inline_empty">Няма вынікаў</string>
     <string name="pixel_inline_math">Калькулятар у полі паведамлення</string>
     <string name="pixel_inline_math_sub">Набярыце прыклад з = у канцы, напрыклад 5+5=, каб пабачыць адказ шэрым. Націсніце прабел, каб уставіць яго.</string>
+    <string name="pixel_previews_above">Перадпрагляд над тэкстам</string>
+    <string name="pixel_previews_above_sub">Паказваць перадпрагляд спасылак і фатаграфіі над тэкстам паведамлення ў вашых чатах.</string>
     <string name="viewer_failed">Не ўдаецца адкрыць гэты файл</string>
     <string name="voice_record">Запісаць галасавое паведамленне</string>
     <string name="voice_slide_cancel">Адвядзіце, каб скасаваць</string>

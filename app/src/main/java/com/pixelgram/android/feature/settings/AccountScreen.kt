@@ -253,7 +253,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
 
     Spacer(Modifier.height(8.dp))
     val accounts = remember { com.pixelgram.android.account.Accounts.all(context) }
-    val active = remember { com.pixelgram.android.account.Accounts.active(context) }
+    val active = graph.td.accountId
     val others = accounts.filter { it.id != active && it.userId != 0L }
     SettingsGroup {
         val total = others.size + 1
@@ -380,7 +380,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
                     graph.scope.launch {
                         runCatching { graph.td.send(TdApi.LogOut()) }
                         kotlinx.coroutines.delay(1_500)
-                        com.pixelgram.android.account.Accounts.forgetActive(context.applicationContext)
+                        com.pixelgram.android.account.Accounts.forgetActive(context.applicationContext, graph.td.accountId)
                     }
                 }) { Text(stringResource(R.string.settings_logout), color = MaterialTheme.colorScheme.error) }
             },

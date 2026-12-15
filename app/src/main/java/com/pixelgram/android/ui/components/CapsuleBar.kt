@@ -37,6 +37,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -60,26 +63,29 @@ fun <K> CapsuleBar(
     spacing: Dp = 4.dp,
     height: Dp = 64.dp,
 ) {
-    val itemHeight = (height - inset * 2).coerceAtLeast(48.dp)
-    val verticalInset = ((height - itemHeight) / 2).coerceAtLeast(0.dp)
+    val itemHeight = (height - inset * 2).coerceAtLeast(32.dp)
     val shapes = ToggleButtonShapes(CircleShape, RoundedCornerShape(itemHeight / 4), CircleShape)
     BoxWithConstraints(
         modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val available = (maxWidth - 48.dp * items.size - spacing * (items.size - 1)).coerceAtLeast(0.dp)
-        val side = minOf(inset, available / 6)
-        val labelWidth = (available - side * 2).coerceAtLeast(0.dp)
-        val showLabel = labelWidth >= 40.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var barHeight by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0.dp) }
+        val side = if (barHeight > itemHeight) (barHeight - itemHeight) / 2 else inset
+        val available = maxWidth - side * 2 - spacing * (items.size - 1)
+        val compact = available < 56.dp * items.size + 76.dp
+        val buttonWidth = if (compact) 48.dp else 56.dp
+        val activeWidth = (available - buttonWidth * (items.size - 1)).coerceAtLeast(buttonWidth)
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides NoHaptics) {
         HorizontalFloatingToolbar(
             modifier = Modifier
                 .pointerInput(Unit) { detectHorizontalDragGestures { _, _ -> } }
-                .selectableGroup(),
+                .selectableGroup()
+                .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
             expanded = true,
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceBright),
             expandedShadowElevation = 6.dp,
-            contentPadding = PaddingValues(horizontal = side, vertical = verticalInset),
+            contentPadding = PaddingValues(horizontal = side, vertical = inset),
         ) {
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.width(spacing))
@@ -89,8 +95,8 @@ fun <K> CapsuleBar(
                     onCheckedChange = { onSelect(item.key) },
                     shapes = shapes,
                     colors = ToggleButtonDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier.height(itemHeight).widthIn(min = 48.dp).semantics {
+                    contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 18.dp),
+                    modifier = Modifier.height(itemHeight).widthIn(min = buttonWidth, max = if (active) activeWidth else buttonWidth).semantics {
                         role = Role.Tab
                         this.selected = active
                     },
@@ -98,14 +104,14 @@ fun <K> CapsuleBar(
                     BadgedBox(badge = {
                         if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
                     }) {
-                        Icon(if (active) item.selectedIcon else item.icon, contentDescription = if (active && showLabel) null else item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
+                        Icon(if (active) item.selectedIcon else item.icon, contentDescription = if (active) null else item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
                     }
                     AnimatedVisibility(
-                        visible = active && showLabel,
+                        visible = active,
                         enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                         exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
-                        Text(item.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = labelWidth).padding(start = ToggleButtonDefaults.IconSpacing))
+                        Text(item.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
                     }
                 }
             }

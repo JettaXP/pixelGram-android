@@ -26,8 +26,8 @@ object Accounts {
 
     fun filesDir(id: Int): String = if (id == 0) "tdlib-files" else "tdlib-files-$id"
 
-    fun remember(context: Context, name: String, phone: String, userId: Long, photo: String? = null) {
-        val id = active(context)
+    fun remember(context: Context, id: Int, name: String, phone: String, userId: Long, photo: String? = null) {
+        if (id !in ids(context)) return
         val edit = prefs(context).edit().putString("name_$id", name).putString("phone_$id", phone).putLong("user_$id", userId)
         if (photo != null) {
             val copy = java.io.File(context.filesDir, "account-photos/$id.jpg")
@@ -60,6 +60,7 @@ object Accounts {
     }
 
     fun cancelAdd(context: Context) {
+        if (!canCancelAdd(context)) return
         val id = active(context)
         val rest = ids(context) - id
         val previous = prefs(context).getInt("previous", rest.first()).takeIf { it in rest } ?: rest.first()
@@ -71,20 +72,21 @@ object Accounts {
         switchTo(context, previous)
     }
 
-    fun forgetActive(context: Context) {
-        val id = active(context)
+    fun forgetActive(context: Context, id: Int) {
+        if (active(context) != id) return
         val rest = ids(context) - id
-        val p = prefs(context).edit().remove("name_$id").remove("phone_$id").remove("user_$id")
+        val p = prefs(context).edit().remove("name_$id").remove("phone_$id").remove("user_$id").remove("photo_$id")
         if (rest.isEmpty()) {
-            p.putString("ids", "0").putInt("active", 0).apply()
+            p.putString("ids", "$id").apply()
         } else {
             p.putString("ids", rest.joinToString(",")).apply()
             switchTo(context, rest.first())
         }
     }
 
+    @Synchronized
     fun switchTo(context: Context, id: Int) {
-        if (id == active(context)) return
+        if (id == active(context) || id !in ids(context)) return
         if (com.pixelgram.android.feature.security.PasscodeLock.enabled(context)) {
             if (com.pixelgram.android.feature.security.PasscodeLock.lockOnSwitch(context)) {
                 com.pixelgram.android.feature.security.PasscodeLock.setLockNext(context, true)
@@ -93,8 +95,8 @@ object Accounts {
             }
         }
         prefs(context).edit().putInt("active", id).commit()
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setClassName(context.packageName, "com.pixelgram.android.MainActivity")
+        val launch = Intent(context, AccountSwitchActivity::class.java)
+            .putExtras(android.os.Bundle().apply { putBinder("previous", android.os.Binder()) })
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)
         Runtime.getRuntime().exit(0)

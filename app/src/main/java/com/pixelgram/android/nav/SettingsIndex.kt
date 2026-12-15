@@ -23,6 +23,7 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "chats" to R.string.pixel_zalgo,
     "chats" to R.string.pixel_typing_bubble,
     "chats" to R.string.pixel_inline_math,
+    "chats" to R.string.pixel_previews_above,
     "chats" to R.string.chat_rates,
     "chats" to R.string.rate_highlight,
     "chats" to R.string.inline_rates,

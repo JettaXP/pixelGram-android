@@ -3,13 +3,9 @@ package com.pixelgram.android
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -106,11 +102,13 @@ class PackPreviewTest {
             val prefs = graph.appearance.state.collectAsState().value
             PixelTheme(prefs.copy(dynamicColor = false)) {
                 CompositionLocalProvider(LocalGraph provides graph) {
-                    Surface { Column(Modifier.verticalScroll(rememberScrollState())) { AppearancePage(prefs, update = graph.appearance::update) } }
+                    Surface { AppearancePage(prefs, update = graph.appearance::update) }
                 }
             }
         }
         rule.mainClock.advanceTimeBy(800)
+        val list = rule.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
+        list.performScrollToNode(hasText(imported.name))
         val row = rule.onNodeWithText(imported.name)
         row.performScrollTo().assertIsSelected()
         rule.onNodeWithText(context.getString(R.string.pixel_import_icons)).performScrollTo()

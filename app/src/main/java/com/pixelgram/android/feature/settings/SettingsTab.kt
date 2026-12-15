@@ -195,7 +195,7 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                         graph.scope.launch {
                             runCatching { graph.td.send(TdApi.LogOut()) }
                             kotlinx.coroutines.delay(LogoutSettleMs)
-                            com.pixelgram.android.account.Accounts.forgetActive(appContext)
+                            com.pixelgram.android.account.Accounts.forgetActive(appContext, graph.td.accountId)
                         }
                     },
                     shapes = ButtonDefaults.shapes(),

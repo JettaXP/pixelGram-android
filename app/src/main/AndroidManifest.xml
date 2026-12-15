@@ -42,6 +42,11 @@
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.pixelgram.android.music.CastOptionsProvider" />
         <activity
+            android:name=".account.AccountSwitchActivity"
+            android:exported="false"
+            android:process=":switch"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity
             android:name=".feature.chat.VideoActivity"
             android:exported="false"
             android:supportsPictureInPicture="true"

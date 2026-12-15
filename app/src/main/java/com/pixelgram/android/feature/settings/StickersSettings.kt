@@ -123,7 +123,10 @@ fun StickersSettingsScreen(graph: AppGraph, navigator: Navigator) {
                 }
             }
             SettingsGroup(stringResource(R.string.stickers_settings)) {
-                SettingsSwitch(stringResource(R.string.stickers_large_emoji), appearance.largeEmoji, { v -> graph.appearance.update { it.copy(largeEmoji = v) } }, SegmentPosition.Single, stringResource(R.string.stickers_large_emoji_sub))
+                SettingsSwitch(stringResource(R.string.stickers_large_emoji), appearance.largeEmoji, { v -> graph.appearance.update { it.copy(largeEmoji = v) } }, SegmentPosition.Top, stringResource(R.string.stickers_large_emoji_sub))
+                com.pixelgram.android.feature.pixel.CapsuleSlider(stringResource(R.string.stickers_radius), appearance.stickerRadius, 0..48, SegmentPosition.Bottom, default = 16) { radius ->
+                    graph.appearance.update { it.copy(stickerRadius = radius) }
+                }
             }
             androidx.compose.animation.AnimatedVisibility(showEmoji && emojiSets.isNotEmpty()) {
                 SetList(stringResource(R.string.stickers_emoji), emojiSets, snapshot.files, graph)

@@ -52,6 +52,7 @@ private val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List
 @Composable
 fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, count: Int, selected: Boolean, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier) {
     val snapshot by graph.store.snapshot.collectAsState()
+    LaunchedEffect(row.id) { graph.store.ensureChatCommunity(row.id) }
     val topics by produceState<List<TdApi.ForumTopic>?>(forumTopicsCache[row.id], row.id) {
         forumTopicsCache[row.id]?.let { value = it; return@produceState }
         value = runCatching { graph.td.send(TdApi.GetForumTopics(row.id, "", 0, 0, 0, 100)).topics.toList() }
@@ -65,7 +66,7 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
         runCatching { graph.td.send(TdApi.GetUser(preview.senderId)) }
     }
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
-    val pillBackground = MaterialTheme.colorScheme.surfaceContainerHighest
+    val pillBackground = if (row.outgoing) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest
     Row(
         modifier
             .fillMaxWidth()
@@ -75,16 +76,22 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(
-            title = row.title,
-            seed = row.id,
-            path = row.photoPath,
-            minithumb = row.minithumb,
-            size = 48.dp,
-            onNeedFile = onNeedPhoto,
-            kind = row.kind,
-            official = row.official,
-        )
+        Box {
+            Avatar(
+                title = row.title,
+                seed = row.id,
+                path = row.photoPath,
+                minithumb = row.minithumb,
+                size = 48.dp,
+                onNeedFile = onNeedPhoto,
+                kind = row.kind,
+                official = row.official,
+            )
+            val communityId = snapshot.chatCommunities[row.id] ?: row.communityId
+            if (!selected && communityId != 0L) {
+                CommunityArrow(communityId, snapshot.communities[communityId]?.name, Modifier.align(Alignment.BottomEnd))
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(

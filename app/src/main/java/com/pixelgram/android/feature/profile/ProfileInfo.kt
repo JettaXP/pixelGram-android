@@ -227,7 +227,7 @@ fun UserInfoRows(
                         pill = true,
                         onClick = click,
                         onLongClick = long,
-                        headlineContent = bioText?.let { { Text(it, color = MaterialTheme.colorScheme.onSurface) } },
+                        headlineContent = bioText?.let { { com.pixelgram.android.ui.components.PricedText(it, MaterialTheme.colorScheme.primary, color = MaterialTheme.colorScheme.onSurface) } },
                     )
                 }
                 "user" -> {

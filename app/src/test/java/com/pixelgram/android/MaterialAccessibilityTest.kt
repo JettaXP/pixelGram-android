@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Settings
@@ -17,6 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -109,6 +115,83 @@ class MaterialAccessibilityTest {
         assertEquals(1, changes)
     }
 
+    @Test fun videoSettingsKeepOneRowAndHighlightBothEndsOfLoop() {
+        var scale by mutableStateOf(1f)
+        var changes = 0
+        show {
+            var speed by remember { mutableStateOf(1f) }
+            var loop by remember { mutableStateOf(false) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                androidx.compose.foundation.layout.Column { VideoSettings(speed, loop, { speed = it }, { loop = it; changes++ }) }
+            }
+        }
+        val labels = listOf("0.5×", "1×", "1.5×", "2×")
+        for (fontScale in listOf(1f, 2f)) {
+            rule.runOnIdle { scale = fontScale }
+            val buttons = labels.map { rule.onNodeWithText(it).assertIsDisplayed() }
+            val bounds = buttons.map { it.fetchSemanticsNode().boundsInRoot }
+            assertTrue(bounds.all { it.center.y == bounds.first().center.y })
+            assertTrue(bounds.zipWithNext().all { (a, b) -> a.center.x < b.center.x })
+            buttons.forEachIndexed { index, button ->
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                val label = rule.onNodeWithText(labels[index], useUnmergedTree = true)
+                label.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+                val layout = results.single()
+                val rect = label.fetchSemanticsNode().boundsInRoot
+                val last = layout.getBoundingBox(layout.layoutInput.text.length - 1)
+                assertEquals(1, layout.lineCount)
+                assertTrue(!layout.isLineEllipsized(0) && last.right <= rect.width + 1 && last.bottom <= rect.height + 1)
+                assertTrue(rect.left >= bounds[index].left && rect.right <= bounds[index].right)
+                button.performClick().assertIsSelected()
+            }
+        }
+        val row = rule.onNodeWithText("Loop").assertIsOff()
+        fun pixels() = row.captureToImage().asAndroidBitmap()
+        val idle = pixels()
+        row.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        val held = pixels()
+        for (x in listOf(4, held.width - 5)) assertTrue(idle.getPixel(x, idle.height / 2) != held.getPixel(x, held.height / 2))
+        val directory = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
+        File(directory, "video-settings-held.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        row.performTouchInput { up() }.assertIsOn()
+        assertEquals(1, changes)
+    }
+
+    @Test fun noteWaveFlattensGraduallyOnPause() {
+        var paused by mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        show { Box(Modifier.size(220.dp).background(Color.Black)) { NoteProgress(paused) { 0.75f } } }
+        fun waveHeight(elapsed: Long): Double {
+            rule.mainClock.advanceTimeBy(elapsed)
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            val center = (image.width - 1) / 2.0
+            var inner = center
+            var outer = 0.0
+            val pixels = IntArray(image.width * image.height)
+            image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+            for (i in pixels.indices) {
+                if (android.graphics.Color.red(pixels[i]) <= 180) continue
+                val radius = kotlin.math.hypot(i % image.width - center, i / image.width - center)
+                inner = minOf(inner, radius)
+                outer = maxOf(outer, radius)
+            }
+            assertTrue(outer > center * 0.8)
+            return outer - inner
+        }
+        val active = waveHeight(600)
+        rule.runOnIdle { paused = true }
+        waveHeight(32)
+        val transition = List(10) { waveHeight(64) }
+        val flat = waveHeight(600)
+        assertTrue(active > flat * 2)
+        assertTrue(transition.zipWithNext().count { (a, b) -> a - b > 0.5 } >= 3)
+        rule.runOnIdle { paused = false }
+        waveHeight(32)
+        waveHeight(64)
+        assertEquals(active, waveHeight(650), active * 0.15)
+    }
+
     @Test fun editorHasNamedToolsAndAccessibleColorChoices() {
         val path = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "preview.jpg").path
         show { MediaEditScreen(path, PhotoEdit(), false, "", {}, {}, {}, {}, {}) }
@@ -127,6 +210,7 @@ class MaterialAccessibilityTest {
     @Test @Config(qualifiers = "en-w800dp-h700dp-xhdpi")
     fun navigationPreservesSelectionWhenTheWindowChangesSize() {
         var width by mutableStateOf(320.dp)
+        var style by mutableStateOf(NavBarStyle.Expressive)
         var visible by mutableStateOf(true)
         val tabs = MainTab.entries.map {
             val icon = if (it == MainTab.Settings) Icons.Rounded.Settings else Icons.Rounded.Chat
@@ -135,14 +219,18 @@ class MaterialAccessibilityTest {
         show {
             var selected by remember { mutableStateOf(MainTab.Chats) }
             Box(Modifier.width(width)) {
-                MainNavigationLayout(tabs, selected, { selected = it }, NavBarStyle.Expressive, visible, 12, 4, 64) { Text("Content") }
+                MainNavigationLayout(tabs, selected, { selected = it }, style, visible, 12, 4, 64) { Text("Content") }
             }
         }
         val compact = rule.onAllNodes(hasClickAction()).assertCountEquals(4)
-        for (i in 0..3) compact[i].assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        for (i in 0..3) compact[i].assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsEqualTo(40.dp)
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.onNodeWithText("Settings").assertIsSelected()
         rule.runOnIdle { width = 600.dp }
+        val active = rule.onNodeWithText("Settings").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val inactive = rule.onNodeWithContentDescription("Chats").fetchSemanticsNode().boundsInRoot
+        assertTrue(active.left >= inactive.right && active.top == inactive.top)
+        rule.runOnIdle { style = NavBarStyle.Classic }
         val settings = rule.onNodeWithText("Settings").assertIsSelected().fetchSemanticsNode().boundsInRoot
         val chats = rule.onNodeWithText("Chats").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(settings.top >= chats.bottom && settings.left == chats.left)

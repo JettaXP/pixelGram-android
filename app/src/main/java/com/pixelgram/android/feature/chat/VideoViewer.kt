@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import androidx.annotation.OptIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,10 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Forward
@@ -40,22 +41,21 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,7 +64,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
@@ -80,6 +79,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.toAndroidRect
@@ -99,6 +102,8 @@ import com.pixelgram.android.LocalGraph
 import com.pixelgram.android.R
 import com.pixelgram.android.td.TdClient
 import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.components.ExpressiveMenu
+import com.pixelgram.android.ui.components.PixelSwitch
 import com.pixelgram.android.ui.components.MenuEntry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,8 +210,8 @@ internal fun VideoActivity.VideoViewerHost(player: ExoPlayer, video: VideoReques
         var buffering by remember { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
         var position by remember { mutableLongStateOf(0L) }
         var length by remember { mutableLongStateOf(video.duration * 1000L) }
-        var speed by remember { mutableFloatStateOf(1f) }
-        var loop by remember { mutableStateOf(false) }
+        var speed by remember { mutableFloatStateOf(player.playbackParameters.speed) }
+        var loop by remember { mutableStateOf(player.repeatMode == Player.REPEAT_MODE_ONE) }
         var chrome by remember { mutableStateOf(true) }
         var menu by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
@@ -232,10 +237,10 @@ internal fun VideoActivity.VideoViewerHost(player: ExoPlayer, video: VideoReques
                 delay(ProgressTickMs)
             }
         }
-        LaunchedEffect(chrome, playing) {
-            if (chrome && playing) {
+        LaunchedEffect(chrome, playing, menu, settings) {
+            if (chrome && playing && !menu && !settings) {
                 delay(ChromeHideMs)
-                if (!menu && !settings) chrome = false
+                chrome = false
             }
         }
         val dc = video.dc
@@ -309,75 +314,41 @@ internal fun VideoActivity.VideoViewerHost(player: ExoPlayer, video: VideoReques
                         }
                         Box {
                             IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.Settings, stringResource(R.string.viewer_settings), tint = Color.White) }
-                            DropdownMenu(settings, { settings = false }, shape = RoundedCornerShape(20.dp)) {
-                                Column(Modifier.width(232.dp)) {
-                                Text(stringResource(R.string.viewer_speed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                                    Speeds.forEachIndexed { position, value ->
-                                        androidx.compose.material3.ToggleButton(
-                                            checked = speed == value,
-                                            onCheckedChange = { speed = value; player.playbackParameters = PlaybackParameters(value) },
-                                            shapes = when (position) {
-                                                0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                                Speeds.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                                else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                            },
-                                            colors = androidx.compose.material3.ToggleButtonDefaults.colors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                                            modifier = Modifier.weight(1f).height(36.dp),
-                                        ) {
-                                            Text(speedLabel(value), style = MaterialTheme.typography.labelLarge)
-                                        }
-                                    }
-                                }
-                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.viewer_loop)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Repeat, null, tint = if (loop) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    trailingIcon = { com.pixelgram.android.ui.components.PixelSwitch(checked = loop, onCheckedChange = { value -> loop = value; player.repeatMode = if (value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }) },
-                                    onClick = {
-                                        loop = !loop
-                                        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                                    },
-                                )
-                                }
+                            DropdownMenuPopup(expanded = settings, onDismissRequest = { settings = false }) {
+                                VideoSettings(speed, loop, onSpeed = {
+                                    speed = it
+                                    player.playbackParameters = PlaybackParameters(it)
+                                }, onLoop = {
+                                    loop = it
+                                    player.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                })
                             }
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_menu), tint = Color.White) }
                             val saved = stringResource(R.string.viewer_saved)
                             val waiting = stringResource(R.string.viewer_wait)
-                            androidx.compose.material3.DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
-                                androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-                                    com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Download, stringResource(R.string.viewer_save), segment(0)) {
-                                            menu = false
-                                            withVideo(graph, video.fileId, context, waiting) { path -> android.widget.Toast.makeText(context, if (saveVideo(context, File(path))) saved else waiting, android.widget.Toast.LENGTH_SHORT).show() }
-                                        }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.viewer_open_in), segment(1)) {
-                                            menu = false
-                                            player.pause()
-                                            withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_VIEW) }
-                                        }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Share, stringResource(R.string.action_share), segment(2)) {
-                                            menu = false
-                                            player.pause()
-                                            withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_SEND) }
-                                        }
-                                    }
-                                    com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat), segment(0)) { complete(VideoAction.Show) }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), segment(1)) { complete(VideoAction.Reply) }
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward), segment(2)) { complete(VideoAction.Forward) }
-                                    }
-                                    com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
-                                        com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.action_delete), segment(0), error = true) { complete(VideoAction.Delete) }
-                                    }
-                                }
-                            }
+                            ExpressiveMenu(menu, { menu = false }, listOf(
+                                listOf(
+                                    MenuEntry(Icons.Rounded.Download, stringResource(R.string.viewer_save)) {
+                                        withVideo(graph, video.fileId, context, waiting) { path -> android.widget.Toast.makeText(context, if (saveVideo(context, File(path))) saved else waiting, android.widget.Toast.LENGTH_SHORT).show() }
+                                    },
+                                    MenuEntry(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.viewer_open_in)) {
+                                        player.pause()
+                                        withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_VIEW) }
+                                    },
+                                    MenuEntry(Icons.Rounded.Share, stringResource(R.string.action_share)) {
+                                        player.pause()
+                                        withVideo(graph, video.fileId, context, waiting) { path -> openWith(context, path, Intent.ACTION_SEND) }
+                                    },
+                                ),
+                                listOf(
+                                    MenuEntry(Icons.Rounded.Visibility, stringResource(R.string.viewer_show_in_chat)) { complete(VideoAction.Show) },
+                                    MenuEntry(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply)) { complete(VideoAction.Reply) },
+                                    MenuEntry(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.action_forward)) { complete(VideoAction.Forward) },
+                                ),
+                                listOf(MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), error = true) { complete(VideoAction.Delete) }),
+                            ))
                         }
                     }
                     Box(
@@ -471,7 +442,56 @@ private fun viewerDate(context: Context, seconds: Int): String {
     else context.getString(R.string.viewer_date_at, java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(date), clockText)
 }
 
-private fun speedLabel(value: Float): String = if (value == value.toInt().toFloat()) "${value.toInt()}x" else "${value}x"
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun VideoSettings(speed: Float, loop: Boolean, onSpeed: (Float) -> Unit, onLoop: (Boolean) -> Unit) {
+    val width = Modifier.width(280.dp)
+    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2), modifier = width) {
+        MenuDefaults.DropdownMenuGroupLabel { Text(stringResource(R.string.viewer_speed)) }
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val labelSize = remember(measurer, style, density) {
+            val limit = with(density) { 54.dp.roundToPx() }
+            (14 downTo 8).firstOrNull { size ->
+                Speeds.all { measurer.measure(speedLabel(it), style.copy(fontSize = size.sp), softWrap = false).size.width <= limit }
+            } ?: 8
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Speeds.forEachIndexed { index, value ->
+                SegmentedButton(
+                    selected = speed == value,
+                    onClick = { onSpeed(value) },
+                    shape = SegmentedButtonDefaults.itemShape(index, Speeds.size),
+                    contentPadding = PaddingValues(vertical = 10.dp),
+                    icon = {},
+                ) {
+                    Text(speedLabel(value), style = style, fontSize = labelSize.sp, lineHeight = (labelSize + 4).sp, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(
+        checked = loop,
+        onCheckedChange = onLoop,
+        interactionSource = interaction,
+        shape = MenuDefaults.trailingGroupShape,
+        modifier = width.semantics { role = Role.Switch },
+        color = if (pressed) MaterialTheme.colorScheme.secondaryContainer else MenuDefaults.groupStandardContainerColor,
+        shadowElevation = MenuDefaults.ShadowElevation,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Repeat, null)
+            Text(stringResource(R.string.viewer_loop), Modifier.weight(1f).padding(horizontal = 12.dp))
+            PixelSwitch(loop, null)
+        }
+    }
+}
+
+private fun speedLabel(value: Float): String = "${value.toString().removeSuffix(".0")}×"
 
 private val Speeds = listOf(0.5f, 1f, 1.5f, 2f)
 

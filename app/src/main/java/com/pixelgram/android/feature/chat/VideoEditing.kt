@@ -57,10 +57,18 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.transformer.DefaultAssetLoaderFactory
+import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.AudioEncoderSettings
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
@@ -69,7 +77,6 @@ import androidx.media3.transformer.Transformer
 import com.pixelgram.android.R
 import com.pixelgram.android.ui.components.Icon
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -107,7 +114,7 @@ private fun hasAudioSamples(path: String, aacOnly: Boolean): Boolean {
             val mime = extractor.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME) ?: continue
             if (!mime.startsWith("audio/") || aacOnly && mime != MimeTypes.AUDIO_AAC) continue
             extractor.selectTrack(i)
-            if (extractor.sampleTime >= 0) return true
+            if (extractor.sampleTrackIndex == i) return true
             extractor.unselectTrack(i)
         }
         return false
@@ -116,15 +123,19 @@ private fun hasAudioSamples(path: String, aacOnly: Boolean): Boolean {
     }
 }
 
+internal fun VideoEdit.mediaItem(path: String): MediaItem {
+    val clipping = MediaItem.ClippingConfiguration.Builder()
+        .setStartPositionMs(startMs)
+        .apply { if (endMs > startMs) setEndPositionMs(endMs) }
+        .build()
+    return MediaItem.Builder().setUri(android.net.Uri.fromFile(File(path))).setClippingConfiguration(clipping).build()
+}
+
 @OptIn(UnstableApi::class)
 suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String {
     if (edit.untouched) return path
-    val target = File(context.cacheDir, "video-${System.currentTimeMillis()}.mp4")
-    val clipping = MediaItem.ClippingConfiguration.Builder()
-        .setStartPositionMs(edit.startMs)
-        .apply { if (edit.endMs > 0) setEndPositionMs(edit.endMs) }
-        .build()
-    val item = MediaItem.Builder().setUri(android.net.Uri.fromFile(File(path))).setClippingConfiguration(clipping).build()
+    val target = File(context.cacheDir, "video-${java.util.UUID.randomUUID()}.mp4")
+    val item = edit.mediaItem(path)
     val effects = mutableListOf<androidx.media3.common.Effect>()
     if (edit.round) {
         val info = videoInfo(path)
@@ -145,36 +156,78 @@ suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String
         if (height > 0) effects += Presentation.createForHeight(height)
     }
     val edited = EditedMediaItem.Builder(item).setRemoveAudio(edit.muted).setEffects(Effects(emptyList(), effects)).build()
-    val ok = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
+    var keep = false
+    try {
+        var failure = transformVideo(context, edited, edit, target, false)
+        if (failure?.errorCode == ExportException.ERROR_CODE_DECODER_INIT_FAILED || failure?.errorCode == ExportException.ERROR_CODE_DECODING_FAILED) {
+            target.delete()
+            failure = transformVideo(context, edited, edit, target, true)
+        }
+        if (failure != null || target.length() == 0L) {
+            if (edit.round) throw IllegalStateException("Video message export failed", failure)
+            return path
+        }
+        if (edit.round && !edit.muted) {
+            check(withContext(Dispatchers.IO) { hasAudioSamples(target.absolutePath, true) || !hasAudioSamples(path, false) }) {
+                "Video message audio missing"
+            }
+        }
+        keep = true
+        return target.absolutePath
+    } finally {
+        if (!keep) target.delete()
+    }
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun transformVideo(context: Context, edited: EditedMediaItem, edit: VideoEdit, target: File, preferSoftware: Boolean): ExportException? =
+    withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine<ExportException?> { continuation ->
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
-                .apply { if (edit.round && !edit.muted) setAudioMimeType(MimeTypes.AUDIO_AAC) }
+                .apply {
+                    if (preferSoftware) {
+                        val decoder = DefaultDecoderFactory.Builder(context)
+                            .setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
+                            .setEnableDecoderFallback(true)
+                            .build()
+                        setAssetLoaderFactory(DefaultAssetLoaderFactory(context, decoder, androidx.media3.common.util.Clock.DEFAULT, null))
+                    }
+                    if (edit.round && !edit.muted) {
+                        val audio = AudioEncoderSettings.Builder()
+                            .setProfile(android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                            .setBitrate(128_000)
+                            .build()
+                        setAudioMimeType(MimeTypes.AUDIO_AAC)
+                        setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedAudioEncoderSettings(audio).build())
+                    }
+                }
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                        if (continuation.isActive) continuation.resume(true)
+                        if (continuation.isActive) continuation.resume(null)
                     }
 
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                        if (continuation.isActive) continuation.resume(false)
+                        if (continuation.isActive) continuation.resume(exportException)
                     }
                 })
                 .build()
             transformer.start(edited, target.absolutePath)
-            continuation.invokeOnCancellation { transformer.cancel() }
+            continuation.invokeOnCancellation {
+                android.os.Handler(transformer.applicationLooper).post { transformer.cancel(); target.delete() }
+            }
         }
     }
-    if (edit.round) {
-        val valid = withContext(Dispatchers.IO) {
-            ok && target.length() > 0 && (edit.muted || hasAudioSamples(target.absolutePath, true) || !hasAudioSamples(path, false))
-        }
-        if (!valid) {
-            target.delete()
-            error("Video message export failed")
-        }
-    }
-    return if (ok && target.length() > 0) target.absolutePath else path
+
+@OptIn(UnstableApi::class)
+internal fun localVideoPlayer(context: Context, preferSoftware: Boolean): ExoPlayer {
+    val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+    if (preferSoftware) renderers.setMediaCodecSelector(MediaCodecSelector.PREFER_SOFTWARE)
+    return ExoPlayer.Builder(context, renderers).build()
 }
+
+internal fun PlaybackException.isDecoderFailure() =
+    errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED || errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
 
 private fun clock(ms: Long): String {
     val seconds = (ms / 1000).toInt()
@@ -185,31 +238,66 @@ private fun clock(ms: Long): String {
 fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true, onClose: () -> Unit, onDone: (VideoEdit) -> Unit) {
     val context = LocalContext.current
     val info = remember(path) { videoInfo(path) }
-    val duration = info.durationMs.coerceAtLeast(1L)
-    var edit by remember { mutableStateOf(initial) }
-    var playing by remember { mutableStateOf(true) }
-    val player = remember(path) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(path))))
-            repeatMode = ExoPlayer.REPEAT_MODE_OFF
-            prepare()
-            playWhenReady = true
+    var duration by remember(path) { mutableStateOf(info.durationMs) }
+    var edit by remember(path) { mutableStateOf(initial) }
+    var clip by remember(path) { mutableStateOf(initial) }
+    var playing by remember(path) { mutableStateOf(true) }
+    var failed by remember(path) { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var visible by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    var preferSoftware by remember(path) { mutableStateOf(false) }
+    val player = remember(path, preferSoftware) {
+        localVideoPlayer(context, preferSoftware).apply {
+            repeatMode = Player.REPEAT_MODE_ONE
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(edit.muted) { player.volume = if (edit.muted) 0f else 1f }
-    LaunchedEffect(playing) { player.playWhenReady = playing }
-    LaunchedEffect(edit.startMs, edit.endMs) {
-        player.seekTo(edit.startMs)
-        while (true) {
-            val end = if (edit.endMs > 0) edit.endMs else duration
-            if (player.currentPosition >= end || player.currentPosition < edit.startMs) player.seekTo(edit.startMs)
-            delay(60)
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && duration <= 0 && player.duration > 0) {
+                    duration = player.duration + clip.startMs
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!preferSoftware && error.isDecoderFailure()) {
+                    preferSoftware = true
+                    return
+                }
+                failed = true
+                playing = false
+            }
         }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(player, edit.muted) { player.volume = if (edit.muted) 0f else 1f }
+    LaunchedEffect(player, clip.startMs, clip.endMs) {
+        failed = false
+        player.setMediaItem(clip.mediaItem(path))
+        player.prepare()
+    }
+    LaunchedEffect(player, playing, visible) { player.playWhenReady = playing && visible }
+    val toggle = {
+        if (failed) {
+            failed = false
+            player.prepare()
+        }
+        playing = !playing
     }
     val end = if (edit.endMs > 0) edit.endMs else duration
     val estimate = run {
-        val ratio = (end - edit.startMs).toFloat() / duration
+        val ratio = if (duration > 0) (end - edit.startMs).toFloat() / duration else 1f
         val scale = when (edit.quality) { 0 -> 0.18f; 1 -> 0.3f; 2 -> 0.6f; else -> 1f }
         (info.bytes * ratio * scale).toLong()
     }
@@ -227,13 +315,15 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                 }
                 Spacer(Modifier.size(48.dp))
             }
-            Box(Modifier.weight(1f).fillMaxWidth().clickable(interactionSource = null, indication = null) { playing = !playing }, contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth().clickable(interactionSource = null, indication = null,
+                onClickLabel = stringResource(if (playing) R.string.player_pause else R.string.player_play), onClick = toggle), contentAlignment = Alignment.Center) {
                 Box(Modifier.aspectRatio(if (info.height > 0 && info.width > 0) info.width.toFloat() / info.height else 1f)) {
                     androidx.media3.ui.compose.PlayerSurface(player, modifier = Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
                     androidx.compose.animation.AnimatedVisibility(edit.round, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
                         RoundCropOverlay(edit) { x, y, size -> edit = edit.copy(cropX = x, cropY = y, cropSize = size) }
                     }
                 }
+                if (failed) Text(stringResource(R.string.viewer_failed), color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 androidx.compose.animation.AnimatedVisibility(!playing, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f)) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(36.dp))
@@ -245,13 +335,14 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                     Text(clock(edit.startMs), color = Color.White, modifier = Modifier.weight(1f))
                     Text(clock(end), color = Color.White)
                 }
-                RangeSlider(
+                if (duration > 0) RangeSlider(
                     value = edit.startMs.toFloat()..end.toFloat(),
                     onValueChange = { range ->
                         val start = range.start.toLong()
                         val stop = range.endInclusive.toLong()
                         if (stop - start >= 500) edit = edit.copy(startMs = start, endMs = if (stop >= duration - 50) -1L else stop)
                     },
+                    onValueChangeFinished = { clip = edit },
                     valueRange = 0f..duration.toFloat(),
                 )
                 androidx.compose.animation.AnimatedVisibility(!edit.round) {
@@ -265,7 +356,7 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(
-                        selected = edit.muted,
+                        selected = !edit.muted,
                         onClick = { edit = edit.copy(muted = !edit.muted) },
                         label = { androidx.compose.animation.AnimatedContent(edit.muted, label = "sound") { Text(stringResource(if (it) R.string.video_muted else R.string.video_sound)) } },
                         leadingIcon = { androidx.compose.animation.Crossfade(edit.muted, label = "volume") { Icon(if (it) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp)) } },
@@ -279,7 +370,7 @@ fun VideoEditScreen(path: String, initial: VideoEdit, allowRound: Boolean = true
                         modifier = Modifier.height48(),
                     )
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { playing = !playing }) {
+                    IconButton(onClick = toggle) {
                         androidx.compose.animation.Crossfade(playing, label = "playback") {
                             Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (it) R.string.player_pause else R.string.player_play), tint = Color.White)
                         }
@@ -317,7 +408,7 @@ private fun RoundCropOverlay(edit: VideoEdit, onChange: (Float, Float, Float) ->
             }
             awaitEachGesture {
                 val down = awaitFirstDown()
-                down.consume()
+                var dragging = false
                 val (cx0, cy0, side0) = geometry(latest.value)
                 val r = side0 / 2f
                 val handle = androidx.compose.ui.geometry.Offset(cx0 + r * 0.7071f, cy0 + r * 0.7071f)
@@ -326,6 +417,10 @@ private fun RoundCropOverlay(edit: VideoEdit, onChange: (Float, Float, Float) ->
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.changes.none { it.pressed }) break
+                    if (!dragging) {
+                        if (event.changes.size == 1 && (event.changes.first().position - down.position).getDistance() <= viewConfiguration.touchSlop) continue
+                        dragging = true
+                    }
                     val (cx, cy, side) = geometry(latest.value)
                     if (resizing) {
                         val p = event.changes.first().position

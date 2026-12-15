@@ -3,21 +3,27 @@ package com.pixelgram.android
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.ChatController
 import com.pixelgram.android.feature.chat.Composer
 import com.pixelgram.android.feature.chat.MessageBubble
 import com.pixelgram.android.feature.chat.UiMessage
 import com.pixelgram.android.ui.components.ChatRatesHost
+import com.pixelgram.android.ui.components.PricedText
+import com.pixelgram.android.ui.components.amountBounds
 import com.pixelgram.android.ui.components.RateContext
 import com.pixelgram.android.ui.theme.PixelTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -53,6 +59,27 @@ class ChatRatesUiTest {
         val layouts = mutableListOf<TextLayoutResult>()
         performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
+    }
+
+    @Test fun wrappedAmountOpensFromTheSecondLine() {
+        val text = "12345 USD"
+        val rates = RateContext("UAH", true, false) { _, _ -> BigDecimal("555") }
+        show(AppGraph(context, offline = true)) {
+            ChatRatesHost(rates) {
+                PricedText(AnnotatedString(text), androidx.compose.ui.graphics.Color.Blue, Modifier.width(62.dp))
+            }
+        }
+        val node = rule.onNodeWithText(text, useUnmergedTree = true)
+        val boxes = node.layout().amountBounds(text.indices)
+        assertEquals(2, boxes.size)
+        assertTrue(boxes.first().bottom <= boxes.last().top + 1f)
+        val amount = node.fetchSemanticsNode()
+        val bottom = amount.positionOnScreen.y + amount.size.height
+        node.performTouchInput { click(boxes.last().center) }
+        rule.mainClock.advanceTimeBy(1000)
+        val popup = rule.onNode(isPopup()).assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("Popup at ${popup.positionOnScreen.y}, amount ends at $bottom", popup.positionOnScreen.y >= bottom)
+        rule.onNodeWithText("555 ₴").assertIsDisplayed()
     }
 
     @Test fun composerAcceptsOnlyTheCurrentConversion() {
@@ -139,9 +166,11 @@ class ChatRatesUiTest {
             File(dir, "rates-spoiler.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
             tap("12 EUR")
             assertEquals(listOf("12 EUR-UAH"), requests)
-            rule.onNodeWithText("555 ₴").assertIsDisplayed()
-            rule.onNodeWithText(context.getString(R.string.action_close)).performClick()
+            rule.onNode(isDialog()).assertDoesNotExist()
+            rule.onNode(isPopup()).assertExists()
+            rule.onNodeWithText("555 ₴").assertIsDisplayed().performClick()
             rule.mainClock.advanceTimeBy(500)
+            rule.onNode(isPopup()).assertDoesNotExist()
             assertEquals(visible + "spoiler", links())
             tap("5 BTC")
             assertEquals(visible + "5 BTC", links())

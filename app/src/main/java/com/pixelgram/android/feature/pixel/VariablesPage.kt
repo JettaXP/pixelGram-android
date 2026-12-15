@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +43,7 @@ import com.pixelgram.android.ui.components.Icon
 import com.pixelgram.android.ui.components.SegmentPosition
 import com.pixelgram.android.ui.components.SettingsGroup
 import com.pixelgram.android.ui.components.SettingsItem
+import com.pixelgram.android.ui.components.SettingsSwitch
 import com.pixelgram.android.ui.components.segmentedColors
 import org.drinkless.tdlib.TdApi
 
@@ -57,9 +59,8 @@ internal fun VariablesPage(store: ChatVariableStore) {
             onClick = { triggerDialog = true }, trailing = {
                 Text(settings.trigger, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
             })
-        VariableSwitch(stringResource(R.string.variables_icons), settings.showIcons, 1, 2) {
-            store.update(settings.copy(showIcons = it))
-        }
+        SettingsSwitch(stringResource(R.string.variables_icons), settings.showIcons,
+            { store.update(settings.copy(showIcons = it)) }, SegmentPosition.Bottom)
         Text(stringResource(R.string.variables_hint, settings.trigger), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     }
@@ -127,18 +128,6 @@ internal fun VariablesPage(store: ChatVariableStore) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun VariableSwitch(label: String, checked: Boolean, index: Int, count: Int, onChange: (Boolean) -> Unit) {
-    SegmentedListItem(
-        checked = checked,
-        onCheckedChange = onChange,
-        colors = segmentedColors(),
-        shapes = ListItemDefaults.segmentedShapes(index, count),
-        trailingContent = { Switch(checked, onCheckedChange = null) },
-    ) { Text(label) }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VariableEditor(settings: ChatVariables, index: Int, onDismiss: () -> Unit, onSave: (ChatVariable) -> Unit) {
@@ -158,7 +147,8 @@ private fun VariableEditor(settings: ChatVariables, index: Int, onDismiss: () ->
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(if (item == null) R.string.variable_add else R.string.variable_edit), style = MaterialTheme.typography.titleLargeEmphasized)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalIconButton(onClick = { picking = true }, modifier = Modifier.size(56.dp).semantics { contentDescription = iconLabel }) {
+                val labelInset = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() / 2 }
+                FilledTonalIconButton(onClick = { picking = true }, modifier = Modifier.padding(top = labelInset).size(56.dp).semantics { contentDescription = iconLabel }) {
                     if (emojiId == 0L) Icon(Icons.Rounded.EmojiEmotions, null) else VariableIcon(entry)
                 }
                 OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f),
@@ -168,7 +158,7 @@ private fun VariableEditor(settings: ChatVariables, index: Int, onDismiss: () ->
             OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.variable_text)) },
                 minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(), isError = text.length > 4096,
                 supportingText = { Text("${text.length}/4096") })
-            VariableSwitch(stringResource(R.string.variable_mono), mono, 0, 1) { mono = it }
+            SettingsSwitch(stringResource(R.string.variable_mono), mono, { mono = it }, SegmentPosition.Single)
             Button(onClick = { onSave(entry) }, enabled = !duplicate && entry.name.isNotEmpty() && entry.text.isNotEmpty() && text.length <= 4096,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_save))

@@ -756,24 +756,8 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                 } else if (row.communityId != 0L) {
-                    val graph = com.pixelgram.android.LocalGraph.current
-                    val snapshot by graph.store.snapshot.collectAsState()
-                    val communityName = snapshot.communities[row.communityId]?.name
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(20.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.CircleShape)
-                            .padding(2.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.CircleShape)
-                            .clickable { com.pixelgram.android.feature.community.TdCommunityWindows.open = row.communityId },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            androidx.compose.material.icons.Icons.Rounded.ExpandMore,
-                            communityName,
-                            Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
+                    val snapshot by com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState()
+                    CommunityArrow(row.communityId, snapshot.communities[row.communityId]?.name, Modifier.align(Alignment.BottomEnd))
                 } else if (row.online && row.kind != ChatKind.Saved && row.userId != 777000L) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(16.dp)
@@ -986,6 +970,16 @@ internal fun previewLabel(kind: PreviewKind): String? = when (kind) {
     PreviewKind.Service -> stringResource(R.string.preview_service)
     PreviewKind.Gift -> "🎁 " + stringResource(R.string.preview_gift)
     PreviewKind.Other -> null
+}
+
+@Composable
+internal fun CommunityArrow(id: Long, name: String?, modifier: Modifier = Modifier) {
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = { com.pixelgram.android.feature.community.TdCommunityWindows.open = id },
+        modifier = modifier.size(22.dp).background(MaterialTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.CircleShape).padding(2.dp),
+    ) {
+        Icon(Icons.Rounded.ExpandMore, name ?: stringResource(R.string.community_title), Modifier.size(14.dp))
+    }
 }
 
 private fun ChatRow.removalRequest() = if (kind.canLeave) TdApi.LeaveChat(id) else TdApi.DeleteChatHistory(id, true, false)

@@ -962,6 +962,7 @@
     <string name="gif_send">Надіслати GIF</string>
     <string name="sticker_view_set">Переглянути набір стікерів</string>
     <string name="stickers_title">Стікери та емодзі</string>
+    <string name="stickers_radius">Заокруглення стікерів</string>
     <string name="stickers_sub">Швидка реакція, набори, великі емодзі</string>
     <string name="stickers_archived">Архівовані стікери</string>
     <string name="stickers_emoji">Набори емодзі</string>
@@ -992,6 +993,8 @@
     <string name="inline_empty">Немає результатів</string>
     <string name="pixel_inline_math">Калькулятор у полі повідомлення</string>
     <string name="pixel_inline_math_sub">Наберіть приклад із = в кінці, наприклад 5+5=, щоб побачити відповідь сірим. Натисніть пробіл, щоб вставити її.</string>
+    <string name="pixel_previews_above">Попередній перегляд над текстом</string>
+    <string name="pixel_previews_above_sub">Показувати попередній перегляд посилань і фотографії над текстом повідомлення у ваших чатах.</string>
     <string name="viewer_failed">Не вдається відкрити цей файл</string>
     <string name="voice_record">Записати голосове повідомлення</string>
     <string name="voice_slide_cancel">Відведіть, щоб скасувати</string>

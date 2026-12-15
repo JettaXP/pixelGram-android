@@ -31,6 +31,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventInput
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.feature.chat.ChatScreen
 import com.pixelgram.android.feature.main.MainShell
@@ -123,6 +125,14 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     val navigator = Navigator(stack)
     val backScope = androidx.compose.runtime.rememberCoroutineScope()
     val dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    val swipe = remember(dispatcher) { SwipeBackInput() }
+    androidx.compose.runtime.DisposableEffect(dispatcher, swipe) {
+        dispatcher?.addInput(swipe)
+        onDispose {
+            swipe.cancel()
+            dispatcher?.removeInput(swipe)
+        }
+    }
     val currentStack = androidx.compose.runtime.rememberUpdatedState(stack.toList())
     val appearance by graph.appearance.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dispatcher) {
@@ -136,7 +146,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().androidx_swipeBack(currentStack, backScope, appearance.inAppBackGesture) { navigator.back() },
+        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(currentStack, swipe, appearance.inAppBackGesture && dispatcher != null),
     ) {
     com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
     NavDisplay(
@@ -260,13 +270,36 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
 
 private const val HoldMs = 600
 
-private fun androidx.compose.ui.Modifier.androidx_swipeBack(
+private class SwipeBackInput : NavigationEventInput() {
+    private var started = false
+
+    fun update(event: NavigationEvent) {
+        if (!started) {
+            dispatchOnBackStarted(event)
+            started = true
+        }
+        dispatchOnBackProgressed(event)
+    }
+
+    fun finish() {
+        if (!started) return
+        started = false
+        dispatchOnBackCompleted()
+    }
+
+    fun cancel() {
+        if (!started) return
+        started = false
+        dispatchOnBackCancelled()
+    }
+}
+
+private fun androidx.compose.ui.Modifier.swipeBack(
     stack: androidx.compose.runtime.State<List<NavKey>>,
-    scope: kotlinx.coroutines.CoroutineScope,
+    input: SwipeBackInput,
     enabled: Boolean,
-    onBack: () -> Unit,
 ): androidx.compose.ui.Modifier = this.then(
-    androidx.compose.ui.Modifier.pointerInput(enabled) {
+    androidx.compose.ui.Modifier.pointerInput(enabled, input) {
         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -275,28 +308,29 @@ private fun androidx.compose.ui.Modifier.androidx_swipeBack(
             var total = androidx.compose.ui.geometry.Offset.Zero
             velocity.resetTracking()
             velocity.addPosition(down.uptimeMillis, down.position)
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-                if (!dragged) {
-                    if (change.isConsumed) return@awaitEachGesture
-                    total += change.positionChange()
-                    if (total.getDistance() < viewConfiguration.touchSlop) continue
-                    if (total.x <= 0f || kotlin.math.abs(total.x) < kotlin.math.abs(total.y) * 1.5f) return@awaitEachGesture
-                    dragged = true
+            val start = stack.value
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.singleOrNull { it.id == down.id } ?: break
+                    if (stack.value != start || change.isConsumed) break
+                    val fraction = ((change.position.x - down.position.x) / size.width).coerceIn(0f, 1f)
+                    if (!change.pressed) {
+                        if (dragged && (fraction > 0.35f || velocity.calculateVelocity().x > 1200f)) input.finish()
+                        break
+                    }
+                    if (!dragged) {
+                        total += change.positionChange()
+                        if (total.getDistance() < viewConfiguration.touchSlop) continue
+                        if (total.x <= 0f || kotlin.math.abs(total.x) < kotlin.math.abs(total.y) * 1.5f) break
+                        dragged = true
+                    }
+                    change.consume()
+                    velocity.addPosition(change.uptimeMillis, change.position)
+                    input.update(NavigationEvent(NavigationEvent.EDGE_LEFT, fraction, change.position.x.coerceAtLeast(0f), change.position.y.coerceAtLeast(0f), change.uptimeMillis))
                 }
-                change.consume()
-                velocity.addPosition(change.uptimeMillis, change.position)
-                val dx = (change.position.x - down.position.x).coerceAtLeast(0f)
-                PredictiveBack.manual(dx / size.width, change.position.y, stack.value)
+            } finally {
+                input.cancel()
             }
-            if (!dragged) return@awaitEachGesture
-            val speed = velocity.calculateVelocity().x
-            if (PredictiveBack.progress > 0.35f || speed > 1200f) {
-                PredictiveBack.commit(scope)
-                onBack()
-            } else PredictiveBack.released(scope)
         }
     },
 )
@@ -347,24 +381,6 @@ object PredictiveBack {
         }
         touchY = event.touchY
         progress = gesture.getInterpolation(event.progress.coerceIn(0f, 1f))
-    }
-
-    fun manual(fraction: Float, y: Float, stack: List<NavKey>) {
-        if (phase == Commit) return
-        if (phase != Drag) {
-            if (stack.size < 2) return
-            job?.cancel()
-            hidden = null
-            closingKey = stack[stack.lastIndex].toString()
-            enteringKey = stack[stack.lastIndex - 1].toString()
-            fromLeft = true
-            startY = y
-            scrim = 1f
-            commitRaw = 0f
-            phase = Drag
-        }
-        touchY = y
-        progress = gesture.getInterpolation(fraction.coerceIn(0f, 1f))
     }
 
     fun released(scope: kotlinx.coroutines.CoroutineScope) {

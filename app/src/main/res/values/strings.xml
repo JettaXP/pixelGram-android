@@ -924,6 +924,7 @@
     <string name="gif_send">Send GIF</string>
     <string name="sticker_view_set">View Sticker Set</string>
     <string name="stickers_title">Stickers and Emoji</string>
+    <string name="stickers_radius">Sticker corner radius</string>
     <string name="stickers_sub">Quick reaction, sets, large emoji</string>
     <string name="stickers_archived">Archived Stickers</string>
     <string name="stickers_emoji">Emoji Sets</string>
@@ -954,6 +955,8 @@
     <string name="inline_empty">No results</string>
     <string name="pixel_inline_math">Calculator in the message field</string>
     <string name="pixel_inline_math_sub">Type an example ending with =, like 5+5=, to see the answer in gray. Press space to insert it.</string>
+    <string name="pixel_previews_above">Previews above text</string>
+    <string name="pixel_previews_above_sub">Show link previews and photos above the message text in your chats.</string>
     <string name="viewer_failed">Can\'t open this file</string>
     <string name="voice_record">Record voice message</string>
     <string name="voice_slide_cancel">Slide to cancel</string>

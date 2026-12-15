@@ -123,7 +123,7 @@ internal fun RichContent(
         is TdApi.MessageVideoNote -> androidx.compose.runtime.key(message.id, c.videoNote.video.id) {
             VideoNoteView(c.videoNote, files, onNeedFile)
         }
-        is TdApi.MessageSticker -> StickerContent(c.sticker, files, onNeedFile)
+        is TdApi.MessageSticker -> StickerContent(c.sticker, files, onNeedFile, com.pixelgram.android.ui.theme.LocalAppearance.current.stickerRadius, meta)
         is TdApi.MessageAnimatedEmoji -> AnimatedEmojiContent(message, c, files, onNeedFile)
         is TdApi.MessageLocation -> PlaceCard(c.location, null, null, content)
         is TdApi.MessageVenue -> PlaceCard(c.venue.location, c.venue.title, c.venue.address, content)
@@ -444,9 +444,10 @@ internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNee
     val context = LocalContext.current
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     var visible by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
-    val player = remember(path, owner) {
+    var preferSoftware by remember(path, owner) { mutableStateOf(false) }
+    val player = remember(path, owner, preferSoftware) {
         path?.let {
-            ExoPlayer.Builder(context).build().apply {
+            localVideoPlayer(context, preferSoftware).apply {
                 setMediaItem(MediaItem.fromUri(Uri.fromFile(File(it))))
             }
         }
@@ -472,6 +473,10 @@ internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNee
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (!preferSoftware && error.isDecoderFailure()) {
+                    preferSoftware = true
+                    return
+                }
                 failed = true
                 if (ActiveNote.current === owner) ActiveNote.current = null
             }
@@ -580,8 +585,13 @@ internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNee
                 }
             }
         }
-        if (active) {
-            NoteProgress(paused) { progress }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = active,
+            modifier = Modifier.fillMaxSize(),
+            enter = androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(420)),
+        ) {
+            NoteProgress(paused || !active) { progress }
         }
         Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.55f), contentColor = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)) {
             Row(Modifier.padding(horizontal = 9.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -596,28 +606,35 @@ internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNee
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NoteProgress(paused: Boolean, progress: () -> Float) {
-    androidx.compose.animation.Crossfade(
-        targetState = paused,
+internal fun NoteProgress(paused: Boolean, progress: () -> Float) {
+    val trackAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (paused) 0.32f else 0.14f,
+        androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "video note track",
+    )
+    androidx.compose.material3.CircularWavyProgressIndicator(
+        progress = progress,
         modifier = Modifier.fillMaxSize().padding(9.dp),
-        animationSpec = androidx.compose.animation.core.tween(160),
-        label = "video note ring",
-    ) { wavy ->
-        androidx.compose.material3.CircularWavyProgressIndicator(
-            progress = progress,
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-            trackColor = Color.White.copy(alpha = if (wavy) 0.32f else 0.14f),
-            amplitude = { if (wavy) 1f else 0f },
-            wavelength = 26.dp,
-            waveSpeed = 0.dp,
-        )
-    }
+        color = Color.White,
+        trackColor = Color.White.copy(alpha = trackAlpha),
+        amplitude = { if (paused) 0f else 1f },
+        wavelength = 26.dp,
+        waveSpeed = 0.dp,
+    )
 }
 
 @Composable
-private fun StickerContent(sticker: TdApi.Sticker, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
-    StickerView(sticker, files, onNeedFile, Modifier.padding(4.dp).size(StickerSize).clickable(interactionSource = null, indication = null) { if (sticker.setId != 0L) EmojiPreview.pack = sticker.setId })
+private fun StickerContent(sticker: TdApi.Sticker, files: Map<Int, String>, onNeedFile: (Int) -> Unit, radius: Int? = null, meta: (@Composable () -> Unit)? = null) {
+    val ratio = if (radius != null && sticker.width > 0 && sticker.height > 0) sticker.width.toFloat() / sticker.height else 1f
+    val width = StickerSize * minOf(1f, ratio)
+    val height = StickerSize / maxOf(1f, ratio)
+    Box(Modifier.padding(4.dp), contentAlignment = Alignment.BottomEnd) {
+        val image = Modifier.size(width, height).clip(RoundedCornerShape((radius ?: 0).dp))
+        StickerView(sticker, files, onNeedFile, image.clickable(interactionSource = null, indication = null) {
+            if (sticker.setId != 0L) EmojiPreview.pack = sticker.setId
+        })
+        if (meta != null) Box(Modifier.padding((radius ?: 0).dp / 5)) { meta() }
+    }
 }
 
 object EmojiEffects {
@@ -1036,7 +1053,7 @@ private fun autoDelete(context: Context, seconds: Int): String = when {
 
 private const val VoiceBars = 32
 private val VideoNoteSize = 220.dp
-private val StickerSize = 180.dp
+internal val StickerSize = 180.dp
 
 @Composable
 private fun AnimatedEmojiContent(message: UiMessage, content: TdApi.MessageAnimatedEmoji, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {

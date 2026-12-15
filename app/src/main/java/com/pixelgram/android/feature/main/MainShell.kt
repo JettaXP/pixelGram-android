@@ -314,8 +314,8 @@ internal fun MainNavigationLayout(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val show = visible && tabs.size > 1
-        val rail = show && maxWidth >= 600.dp
         val floating = style == NavBarStyle.Expressive
+        val rail = show && !floating && maxWidth >= 600.dp
         val density = LocalDensity.current
         var measured by remember { mutableStateOf(0.dp) }
         val bottom = if (show && !rail) measured else 0.dp
@@ -450,14 +450,14 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
         val myPhoto = me?.photoFileId?.let { snapshot.files[it] }
         LaunchedEffect(me?.id, me?.name, me?.phone, myPhoto) {
             val current = me ?: return@LaunchedEffect
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.pixelgram.android.account.Accounts.remember(context, current.name, current.phone, current.id, myPhoto) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.pixelgram.android.account.Accounts.remember(context, graph.td.accountId, current.name, current.phone, current.id, myPhoto) }
         }
         androidx.compose.animation.AnimatedVisibility(
             accountsOpen,
             enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
             exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         ) {
-            val active = com.pixelgram.android.account.Accounts.active(context)
+            val active = graph.td.accountId
             val others = remember(accountsOpen) { com.pixelgram.android.account.Accounts.all(context).filter { it.id != active && it.userId != 0L } }
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
                 val count = others.size + 1

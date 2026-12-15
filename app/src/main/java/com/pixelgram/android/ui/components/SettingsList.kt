@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 
 enum class SegmentPosition { Single, Top, Middle, Bottom }
@@ -106,7 +108,6 @@ fun SettingsItem(
     headlineContent: (@Composable () -> Unit)? = null,
     link: String? = null,
     checked: Boolean? = null,
-    onCheckedChange: ((Boolean) -> Unit)? = null,
     trailing: @Composable (RowScope.() -> Unit)? = null,
 ) {
     val linkContext = androidx.compose.ui.platform.LocalContext.current
@@ -170,23 +171,10 @@ fun SettingsItem(
     val headline: @Composable () -> Unit = headlineContent ?: {
         Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
     }
-    val colors = segmentedColors(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value))
+    val container = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value)
+    val colors = ListItemDefaults.segmentedColors(containerColor = container, disabledContainerColor = container)
     val modifier = Modifier.bringIntoViewRequester(requester)
-    if (checked != null && onCheckedChange != null) {
-        SegmentedListItem(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            onLongClick = onLongClick,
-            shapes = shapes,
-            enabled = enabled,
-            leadingContent = leading,
-            trailingContent = trailingSlot,
-            supportingContent = supporting,
-            colors = colors,
-            modifier = modifier.semantics { role = Role.Switch },
-            content = headline,
-        )
-    } else if (onClick != null || onLongClick != null) {
+    if (onClick != null || onLongClick != null) {
         SegmentedListItem(
             onClick = onClick ?: {},
             onLongClick = onLongClick,
@@ -196,7 +184,10 @@ fun SettingsItem(
             trailingContent = trailingSlot,
             supportingContent = supporting,
             colors = colors,
-            modifier = modifier,
+            modifier = if (checked == null) modifier else modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            },
             content = headline,
         )
     } else {
@@ -231,7 +222,7 @@ fun SettingsSwitch(
         enabled = enabled,
         link = link,
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onClick = { onCheckedChange(!checked) },
     ) {
         PixelSwitch(checked, null, enabled)
     }

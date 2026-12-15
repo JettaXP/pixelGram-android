@@ -380,7 +380,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         val position = com.pixelgram.android.ui.components.segmentPosition(index, rows.size)
                         when {
                             row == "about" -> SettingsItem(about, position, stringResource(R.string.profile_description), Icons.Rounded.Info, pill = true, onLongClick = { copy(about) }, headlineContent = {
-                                Text(com.pixelgram.android.ui.components.pricedText(androidx.compose.ui.text.AnnotatedString(about), MaterialTheme.colorScheme.primary))
+                                com.pixelgram.android.ui.components.PricedText(androidx.compose.ui.text.AnnotatedString(about), MaterialTheme.colorScheme.primary)
                             })
                             row.startsWith("u:") -> {
                                 val name = row.removePrefix("u:")
@@ -495,7 +495,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     names = user?.usernames?.takeIf { it.isNotEmpty() } ?: listOfNotNull(username),
                     phoneDetails = phoneDetails,
                     hidePhone = appearance.hidePhone,
-                    bioText = bioText?.let { com.pixelgram.android.ui.components.pricedText(it, linkColor) },
+                    bioText = bioText,
                     onUsername = { if (self) navigator.open(com.pixelgram.android.nav.UsernameKey) else collectible = it },
                     onQr = { showQr = true },
                     onNoteChanged = { scope.launch { full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull() } },
@@ -563,15 +563,7 @@ private fun CommunityProfileCard(graph: AppGraph, chatId: Long) {
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            com.pixelgram.android.ui.components.Avatar(
-                title = info.name,
-                seed = communityId,
-                path = info.photoFileId.takeIf { it != 0 }?.let { snapshot.files[it] },
-                minithumb = null,
-                size = 44.dp,
-                icon = androidx.compose.material.icons.Icons.Rounded.Groups,
-                onNeedFile = if (info.photoFileId != 0) ({ graph.store.requestFileAsync(info.photoFileId) }) else null,
-            )
+            com.pixelgram.android.feature.community.CommunityAvatar(graph, communityId, 44.dp)
             Column {
                 Text(info.name, style = MaterialTheme.typography.titleSmall)
                 Text(

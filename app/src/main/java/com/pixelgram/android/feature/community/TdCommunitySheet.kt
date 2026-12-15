@@ -63,13 +63,31 @@ fun TdCommunityHost(graph: AppGraph, navigator: Navigator) {
     }
 }
 
+@Composable
+internal fun CommunityAvatar(graph: AppGraph, communityId: Long, size: androidx.compose.ui.unit.Dp) {
+    val snapshot by graph.store.snapshot.collectAsState()
+    val info = snapshot.communities[communityId]
+    val fileId = info?.photoFileId?.takeIf { it != 0 }
+    val path = fileId?.let { snapshot.files[it] }?.takeIf { it.isNotBlank() }
+    LaunchedEffect(fileId, path) {
+        if (fileId != null && path == null) graph.store.requestFileAsync(fileId)
+    }
+    Avatar(
+        title = info?.name.orEmpty(),
+        seed = communityId,
+        path = path,
+        minithumb = info?.minithumb,
+        size = size,
+        icon = if (path == null && info?.minithumb == null) Icons.Rounded.Groups else null,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TdCommunitySheet(graph: AppGraph, communityId: Long, navigator: Navigator, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snapshot by graph.store.snapshot.collectAsState()
     val info = snapshot.communities[communityId]
-    LaunchedEffect(communityId) { info?.photoFileId?.takeIf { it != 0 }?.let { graph.store.requestFileAsync(it) } }
     var chats by remember(communityId) { mutableStateOf<List<TdApi.CommunityChat>?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
@@ -100,19 +118,7 @@ fun TdCommunitySheet(graph: AppGraph, communityId: Long, navigator: Navigator, o
                 .navigationBarsPadding(),
         ) {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(88.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Avatar(
-                        title = info?.name.orEmpty(),
-                        seed = communityId,
-                        path = info?.photoFileId?.takeIf { it != 0 }?.let { snapshot.files[it] },
-                        minithumb = null,
-                        size = 88.dp,
-                        icon = Icons.Rounded.Groups,
-                    )
-                }
+                CommunityAvatar(graph, communityId, 88.dp)
                 Text(
                     info?.name ?: stringResource(R.string.community_title),
                     style = MaterialTheme.typography.titleLarge,

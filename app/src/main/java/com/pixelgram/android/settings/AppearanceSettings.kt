@@ -56,6 +56,7 @@ data class AppearanceSettings(
     val messageSeconds: Boolean = false,
     val largeEmoji: Boolean = true,
     val inlineMath: Boolean = true,
+    val previewsAboveText: Boolean = false,
     val chatRates: Boolean = true,
     val inlineRates: Boolean = true,
     val archivePull: Boolean = true,
@@ -83,6 +84,7 @@ data class AppearanceSettings(
     val aiTarget: String = "",
     val showBottomBar: Boolean = true,
     val bubbleRadius: Int = 18,
+    val stickerRadius: Int = 16,
     val bubbleTailRadius: Int = 4,
     val messageFontSize: Int = 16,
     val doubleTapEmoji: String = "❤",
@@ -137,6 +139,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_messageSeconds = booleanPreferencesKey("message_seconds")
         val K_largeEmoji = booleanPreferencesKey("large_emoji")
         val K_inlineMath = booleanPreferencesKey("inline_math")
+        val K_previewsAboveText = booleanPreferencesKey("previews_above_text")
         val K_chatRates = booleanPreferencesKey("chat_rates")
         val K_inlineRates = booleanPreferencesKey("inline_rates")
         val K_archivePull = booleanPreferencesKey("archive_pull")
@@ -165,6 +168,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_channelSwipe = stringPreferencesKey("channel_swipe")
         val K_bottomBar = booleanPreferencesKey("show_bottom_bar")
         val K_bubbleRadius = intPreferencesKey("bubble_radius")
+        val StickerRadius = intPreferencesKey("sticker_radius")
         val K_bubbleTailRadius = intPreferencesKey("bubble_tail")
         val K_messageFontSize = intPreferencesKey("message_font_size")
         val K_doubleTapEmoji = stringPreferencesKey("double_tap_emoji")
@@ -189,8 +193,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
-        val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
+        val booleans = listOf(C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
+        val ints = listOf(C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe)
     }
 
@@ -249,6 +253,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         messageSeconds = p[Keys.K_messageSeconds] ?: false,
         largeEmoji = p[Keys.K_largeEmoji] ?: true,
         inlineMath = p[Keys.K_inlineMath] ?: true,
+        previewsAboveText = p[Keys.K_previewsAboveText] ?: false,
         chatRates = p[Keys.K_chatRates] ?: true,
         inlineRates = p[Keys.K_inlineRates] ?: true,
         archivePull = p[Keys.K_archivePull] ?: true,
@@ -276,6 +281,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         channelSwipe = p[Keys.K_channelSwipe] ?: "reply",
         showBottomBar = p[Keys.K_bottomBar] ?: true,
         bubbleRadius = p[Keys.K_bubbleRadius] ?: 18,
+        stickerRadius = p[Keys.StickerRadius]?.coerceIn(0, 48) ?: 16,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
         messageFontSize = p[Keys.K_messageFontSize] ?: 16,
         doubleTapEmoji = (p[Keys.K_doubleTapEmoji] ?: "❤").let { it.fixEmoji() },
@@ -332,6 +338,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_messageSeconds] = next.messageSeconds
                 p[Keys.K_largeEmoji] = next.largeEmoji
                 p[Keys.K_inlineMath] = next.inlineMath
+                p[Keys.K_previewsAboveText] = next.previewsAboveText
                 p[Keys.K_chatRates] = next.chatRates
                 p[Keys.K_inlineRates] = next.inlineRates
                 p[Keys.K_archivePull] = next.archivePull
@@ -359,6 +366,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_channelSwipe] = next.channelSwipe
                 p[Keys.K_bottomBar] = next.showBottomBar
                 p[Keys.K_bubbleRadius] = next.bubbleRadius
+                p[Keys.StickerRadius] = next.stickerRadius
                 p[Keys.K_bubbleTailRadius] = next.bubbleTailRadius
                 p[Keys.K_messageFontSize] = next.messageFontSize
                 p[Keys.K_doubleTapEmoji] = next.doubleTapEmoji

@@ -1,0 +1,282 @@
+package com.pixelgram.android
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.pixelgram.android.feature.chat.MessageBubble
+import com.pixelgram.android.feature.chat.ReactionUi
+import com.pixelgram.android.feature.chat.UiMessage
+import com.pixelgram.android.nav.AppNavigation
+import com.pixelgram.android.nav.MainKey
+import com.pixelgram.android.nav.PixelSettingsKey
+import com.pixelgram.android.settings.AppearanceStore
+import com.pixelgram.android.ui.theme.PixelTheme
+import com.pixelgram.android.util.messageTime
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "ru-w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MessagePreviewTest {
+    @get:Rule val rule = createComposeRule()
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+
+    private fun capture(name: String) {
+        val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use {
+            rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun captionOrderAndTimeFollowThePreviewSetting() {
+        val graph = AppGraph(context, offline = true)
+        val photo = UiMessage(1, 42, true, 3600, "У озера", emptyList(), TdApi.MessagePhoto(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 1, mediaThumb = null, mediaWidth = 600, mediaHeight = 400)
+        val album = photo.copy(parts = listOf(photo, photo.copy(id = 2, mediaFileId = 2)), reactions = listOf(ReactionUi("👍", 2, false)))
+        val link = photo.copy(outgoing = false, text = "Смотрите, что нашёл", mediaFileId = 0, content = TdApi.MessageText().apply {
+            linkPreview = TdApi.LinkPreview().apply {
+                url = "https://example.org"
+                siteName = "example.org"
+                title = "Горные озёра"
+                description = TdApi.FormattedText("Маршрут выходного дня", emptyArray())
+                type = TdApi.LinkPreviewTypeArticle()
+            }
+        })
+        val current = mutableStateOf(link)
+        val above = mutableStateOf(false)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, previewsAboveText = above.value)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface {
+                        MessageBubble(message = current.value, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = null, replySender = null)
+                    }
+                }
+            }
+        }
+        val images = rule.onAllNodesWithContentDescription(context.getString(R.string.preview_photo), useUnmergedTree = true)
+        val time = rule.onNodeWithText(messageTime(photo.date), useUnmergedTree = true)
+        for (message in listOf(link, photo, album)) {
+            for (first in listOf(false, true)) {
+                rule.runOnIdle {
+                    current.value = message
+                    above.value = first
+                }
+                val caption = rule.onNodeWithText(message.text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                val preview = if (message === link) rule.onNodeWithText("Горные озёра", useUnmergedTree = true) else {
+                    images.assertCountEquals(if (message === album) 2 else 1)
+                    images[0]
+                }
+                val bounds = preview.fetchSemanticsNode().boundsInRoot
+                assertTrue(if (first) bounds.bottom <= caption.top else caption.bottom <= bounds.top)
+                val clock = time.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertTrue(clock.top >= maxOf(bounds.top, caption.top))
+                if (message === album) assertTrue(clock.top >= maxOf(bounds.bottom, caption.bottom))
+                if (message === link) capture(if (first) "preview-above" else "preview-below")
+            }
+        }
+        rule.runOnIdle { current.value = photo.copy(text = "") }
+        rule.mainClock.advanceTimeBy(500)
+        capture("photo-no-caption")
+        val image = images[0].fetchSemanticsNode().boundsInRoot
+        val clock = time.fetchSemanticsNode().boundsInRoot
+        assertTrue("photo=$image time=$clock", image.contains(clock.center))
+        assertTrue(rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - image.bottom <= 10f)
+    }
+
+    @Test fun stickerReplyKeepsAspectAndTimeInsideImage() {
+        val graph = AppGraph(context, offline = true)
+        val radius = mutableStateOf(0)
+        val outgoing = mutableStateOf(false)
+        val image = File(context.cacheDir, "wide.png")
+        val bitmap = Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLUE) }
+        image.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val sticker = TdApi.Sticker().apply {
+            width = 512
+            height = 256
+            emoji = "wide"
+            format = TdApi.StickerFormatWebp()
+            sticker = TdApi.File().apply { id = 5 }
+        }
+        val message = UiMessage(5, 42, false, 3600, "", emptyList(), TdApi.MessageSticker().apply { this.sticker = sticker }, 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 5, mediaThumb = null, mediaWidth = 512, mediaHeight = 256)
+        val reply = message.copy(id = 4, content = TdApi.MessageText(), text = "Длинная цитата из сообщения собеседника", mediaFileId = 0)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, stickerRadius = radius.value)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface {
+                        MessageBubble(message = message.copy(outgoing = outgoing.value), joinsAbove = false, joinsBelow = false, files = mapOf(5 to image.path),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = reply, replySender = "Саша")
+                    }
+                }
+            }
+        }
+        val picture = rule.onNodeWithContentDescription("wide", useUnmergedTree = true)
+        fun isBlue(x: Int, y: Int): Boolean {
+            val pixel = picture.captureToImage().asAndroidBitmap().getPixel(x, y)
+            return android.graphics.Color.blue(pixel) > 200 && android.graphics.Color.red(pixel) < 50
+        }
+        rule.waitUntil(5000) { isBlue(180, 90) }
+        for (r in listOf(0, 16, 48)) {
+            rule.runOnIdle {
+                radius.value = r
+                outgoing.value = r == 16
+            }
+            val bounds = picture.fetchSemanticsNode().boundsInRoot
+            assertEquals(r == 0, isBlue(3, 3))
+            assertEquals(r < 48, isBlue(17, 17))
+            val clock = rule.onNodeWithText(messageTime(message.date), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(2f, bounds.width / bounds.height, 0.01f)
+            assertTrue(bounds.contains(clock.center))
+            val quote = rule.onNodeWithText("Саша").fetchSemanticsNode().boundsInRoot
+            assertTrue(quote.bottom <= bounds.top)
+            assertEquals(bounds.left, quote.left, 1f)
+            assertEquals(bounds.right, quote.right, 1f)
+            capture("sticker-$r")
+        }
+    }
+
+    @Test fun appearanceLinkShowsPhonePrivacy() = checkSettingsLink(R.string.pixel_hide_phone)
+
+    @Test fun chatsLinkShowsRateSuggestions() = checkSettingsLink(R.string.inline_rates)
+
+    private fun checkSettingsLink(id: Int) {
+        val graph = AppGraph(context, offline = true)
+        val title = context.getString(id)
+        val links = com.pixelgram.android.nav.SettingsLinks
+        try {
+            val target = requireNotNull(links.resolve(context, requireNotNull(links.forTitle(context, title))))
+            rule.setContent {
+                PixelTheme(graph.appearance.state.value) {
+                    CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph, listOf(MainKey, target)) }
+                }
+            }
+            rule.onNodeWithText(title).assertIsDisplayed()
+        } finally {
+            links.highlight = null
+        }
+    }
+
+    @Test fun cursorLinkOpensSectionAndExpandsVertically() {
+        val graph = AppGraph(context, offline = true)
+        val title = context.getString(R.string.cursor_animated)
+        val links = com.pixelgram.android.nav.SettingsLinks
+        val target = requireNotNull(links.resolve(context, requireNotNull(links.forTitle(context, title))))
+        try {
+            rule.setContent {
+                PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                    CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph, listOf(MainKey, target)) }
+                }
+            }
+            val toggle = rule.onNodeWithText(title).assertIsDisplayed()
+            val style = rule.onNodeWithText(context.getString(R.string.cursor_style))
+            val left = style.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+            toggle.performClick()
+            rule.waitUntil(5000) { !graph.appearance.state.value.liquidCursor }
+            style.assertDoesNotExist()
+            rule.mainClock.autoAdvance = false
+            toggle.performClick()
+            rule.waitUntil(5000) { graph.appearance.state.value.liquidCursor }
+            rule.mainClock.advanceTimeBy(112)
+            assertEquals(left, style.fetchSemanticsNode().boundsInRoot.left, 1f)
+            capture("cursor-expanding")
+            rule.mainClock.advanceTimeBy(650)
+            assertEquals(left, style.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left, 1f)
+        } finally {
+            links.highlight = null
+        }
+    }
+
+    @Test fun swipeShowsPreviousSettingsAndCanCancelOrFinish() {
+        val graph = AppGraph(context, offline = true)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph, listOf(MainKey, PixelSettingsKey())) }
+            }
+        }
+        fun item(id: Int) = rule.onNodeWithText(context.getString(id))
+        item(R.string.pixel_appearance).performClick()
+        item(R.string.font_title).assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
+        fun drag() {
+            rule.onRoot().performTouchInput {
+                down(percentOffset(0.1f, 0.45f))
+                moveTo(percentOffset(0.22f, 0.45f), 80)
+                moveTo(percentOffset(0.65f, 0.45f), 160)
+            }
+            rule.mainClock.advanceTimeBy(180)
+            item(R.string.pixel_chats).assertIsDisplayed()
+            item(R.string.font_title).assertIsDisplayed()
+        }
+        drag()
+        capture("settings-swipe")
+        rule.onRoot().performTouchInput { moveTo(percentOffset(0.16f, 0.45f), 250); up() }
+        rule.mainClock.advanceTimeBy(1000)
+        item(R.string.font_title).assertIsDisplayed()
+        item(R.string.pixel_chats).assertDoesNotExist()
+        drag()
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(1000)
+        item(R.string.pixel_chats).assertIsDisplayed()
+        item(R.string.font_title).assertDoesNotExist()
+    }
+
+    @Test fun appearanceOpensWithStableRowsAndChatsSavesPreviewOrder() {
+        val graph = AppGraph(context, offline = true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph, listOf(MainKey, PixelSettingsKey())) }
+            }
+        }
+        fun item(id: Int) = rule.onNodeWithText(context.getString(id))
+        rule.mainClock.advanceTimeBy(600)
+        item(R.string.pixel_appearance).performClick()
+        rule.mainClock.advanceTimeBy(48)
+        val fonts = item(R.string.font_title).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        capture("appearance-opening")
+        rule.mainClock.advanceTimeBy(650)
+        assertEquals(fonts.top, item(R.string.font_title).fetchSemanticsNode().boundsInRoot.top, 1f)
+        capture("appearance-open")
+        rule.mainClock.autoAdvance = true
+        val list = rule.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        list.performScrollToNode(hasText(context.getString(R.string.pixel_hide_phone)))
+        item(R.string.pixel_hide_phone).assertIsDisplayed()
+        rule.onNodeWithContentDescription(context.getString(R.string.action_back)).performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        item(R.string.pixel_chats).performClick()
+        rule.mainClock.advanceTimeBy(48)
+        val bubbles = item(R.string.pixel_bubbles).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        rule.mainClock.advanceTimeBy(650)
+        assertEquals(bubbles.top, item(R.string.pixel_bubbles).fetchSemanticsNode().boundsInRoot.top, 1f)
+        capture("chats-settings")
+        rule.mainClock.autoAdvance = true
+        list.performScrollToNode(hasText(context.getString(R.string.pixel_previews_above)))
+        item(R.string.pixel_previews_above).performScrollTo().assertIsOff().performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.previewsAboveText }
+        val restored = AppearanceStore(context, graph.scope)
+        rule.waitUntil(5000) { restored.state.value.previewsAboveText }
+        capture("previews-switch")
+        item(R.string.pixel_previews_above).assertIsOn().performClick()
+        rule.waitUntil(5000) { !restored.state.value.previewsAboveText }
+    }
+}

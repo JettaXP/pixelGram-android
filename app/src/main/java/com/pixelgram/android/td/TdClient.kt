@@ -22,6 +22,7 @@ import org.drinkless.tdlib.TdApi
 class TdException(val error: TdApi.Error) : Exception("${error.code}: ${error.message}")
 
 class TdClient(private val context: Context, private val scope: CoroutineScope, private val offline: Boolean = false) {
+    val accountId = com.pixelgram.android.account.Accounts.active(context)
     private val updateFlow = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 4096)
     val updates: SharedFlow<TdApi.Object> = updateFlow.asSharedFlow()
 
@@ -76,7 +77,7 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
     }
 
     private fun parameters() = TdApi.SetTdlibParameters().apply {
-        val account = com.pixelgram.android.account.Accounts.active(context)
+        val account = accountId
         val root = File(context.filesDir, com.pixelgram.android.account.Accounts.databaseDir(account))
         useTestDc = false
         databaseDirectory = root.absolutePath
