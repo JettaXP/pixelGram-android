@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.td.PaidMessages
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.cancel
@@ -20,6 +21,81 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ChatDeliveryTest {
+    @Test fun cancelledStarSendClearsPendingBeforeNextCommit() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val graph = AppGraph(context, offline = true)
+        val confirmation = com.pixelgram.android.td.SensitiveRequests.enabled(context)
+        com.pixelgram.android.td.SensitiveRequests.setEnabled(context, false)
+        try {
+            for (cancelAt in listOf("add", "commit")) {
+                val pending = java.util.concurrent.atomic.AtomicLong()
+                val spent = java.util.concurrent.atomic.AtomicLong()
+                val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+                val cleanupStarted = java.util.concurrent.CountDownLatch(1)
+                val finishCleanup = java.util.concurrent.CountDownLatch(1)
+                lateinit var firstSend: kotlinx.coroutines.Job
+                graph.td.offlineReply = { request ->
+                    requests += request.javaClass.simpleName
+                    when (request) {
+                        is TdApi.GetMessageAvailableReactions -> TdApi.AvailableReactions(
+                            arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)), emptyArray(), emptyArray(), false, false, null)
+                        is TdApi.AddPendingPaidMessageReaction -> {
+                            pending.addAndGet(request.starCount)
+                            if (request.starCount == 7L && cancelAt == "add") firstSend.cancel()
+                            TdApi.Ok()
+                        }
+                        is TdApi.CommitPendingPaidMessageReactions -> {
+                            if (pending.get() == 7L && cancelAt == "commit") {
+                                firstSend.cancel()
+                                TdApi.Error(500, "TIMEOUT")
+                            } else {
+                                spent.addAndGet(pending.getAndSet(0L))
+                                TdApi.Ok()
+                            }
+                        }
+                        is TdApi.RemovePendingPaidMessageReactions -> {
+                            cleanupStarted.countDown()
+                            check(finishCleanup.await(5, TimeUnit.SECONDS))
+                            pending.set(0L)
+                            TdApi.Ok()
+                        }
+                        else -> null
+                    }
+                }
+                firstSend = launch(kotlinx.coroutines.Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    sendStarReaction(graph.td, -999, 42, 7, null)
+                }
+                try {
+                    firstSend.start()
+                    assertTrue("Cleanup must run after cancellation during $cancelAt", cleanupStarted.await(5, TimeUnit.SECONDS))
+                    val nextSend = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        sendStarReaction(graph.td, -999, 42, 1, null)
+                    }
+                    assertFalse(nextSend.isCompleted)
+                    assertEquals(7L, pending.get())
+                    assertEquals(1, requests.count { it == "AddPendingPaidMessageReaction" })
+                    finishCleanup.countDown()
+                    withTimeout(5000) {
+                        firstSend.join()
+                        nextSend.join()
+                    }
+                    assertTrue(firstSend.isCancelled)
+                    assertEquals(0L, pending.get())
+                    assertEquals(1L, spent.get())
+                    val cleaned = requests.indexOf("RemovePendingPaidMessageReactions")
+                    assertTrue(requests.lastIndexOf("AddPendingPaidMessageReaction") > cleaned)
+                } finally {
+                    finishCleanup.countDown()
+                    firstSend.cancel()
+                    firstSend.join()
+                }
+            }
+        } finally {
+            com.pixelgram.android.td.SensitiveRequests.setEnabled(context, confirmation)
+            graph.scope.cancel()
+        }
+    }
+
     @Test fun failedStarCommitClearsPendingBeforeAnotherSend() = runBlocking {
         val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
         com.pixelgram.android.td.SensitiveRequests.setEnabled(ApplicationProvider.getApplicationContext(), false)
@@ -187,6 +263,31 @@ class ChatDeliveryTest {
             assertEquals(5, historyRequests.get())
         } finally {
             release.countDown()
+            controller.close()
+            graph.scope.cancel()
+        }
+    }
+
+    @Test fun failedHistoryRetriesAreBoundedAndDoNotMarkTheChatComplete() = runBlocking {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        var fail = true
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.GetChatHistory) {
+                attempts.incrementAndGet()
+                if (fail) TdApi.Error(500, "TIMEOUT") else TdApi.Messages(0, emptyArray())
+            } else null
+        }
+        val controller = ChatController(graph, 624)
+        try {
+            val failed = withTimeout(10000) { controller.state.first { !it.loading } }
+            assertEquals(3, attempts.get())
+            assertFalse(failed.reachedEnd)
+            fail = false
+            controller.loadMore()
+            withTimeout(5000) { controller.state.first { it.reachedEnd && !it.loading } }
+            assertEquals(4, attempts.get())
+        } finally {
             controller.close()
             graph.scope.cancel()
         }

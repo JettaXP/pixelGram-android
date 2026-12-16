@@ -2,6 +2,7 @@
 
 ## 0.2.316
 
+- Change your profile banner from your phone, preview the framing and remove it when you want.
 - Close the chat bubble with Back and reduce extra space around message reactions.
 - Open any username in a colored card with a patterned background and Copy link. Collectible usernames also show their purchase date and price.
 - Keep bubble navigation animations separate from the main window and use official Expressive menu rows in profiles and the player.

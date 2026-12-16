@@ -140,6 +140,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     var ratingOpen by remember { mutableStateOf(false) }
     var groupQr by remember { mutableStateOf<String?>(null) }
     var collectible by remember { mutableStateOf<String?>(null) }
+    var bannerEditor by remember(userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(userId) {
         if (userId != 0L) full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull()
@@ -150,6 +151,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val bio = full?.bio?.text.orEmpty()
     val opener = com.pixelgram.android.nav.rememberLinkOpener(graph, navigator)
     val self = userId != 0L && userId == snapshot.meId
+    if (self && bannerEditor) ProfileBannerEditor(graph, userId) { bannerEditor = false }
     val pickAvatar = rememberAvatarPicker(graph)
     val title = user?.name ?: chat?.title.orEmpty()
     val username = user?.username
@@ -294,6 +296,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     else IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                 },
                 topEnd = {
+                    if (self) BannerEditButton { bannerEditor = true }
                     if (self && username != null) IconButton(onClick = { showQr = true }) { Icon(Icons.Rounded.QrCode2, stringResource(R.string.profile_qr)) }
                     if (!self && userId != 0L && user?.deleted != true) {
                         Box {

@@ -191,9 +191,9 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val autoplay = remember(path, context) { path != null && inlineAutoplayAllowed(context) }
-    var visible by remember(path) { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
     var ready by remember(path) { mutableStateOf(false) }
-    LaunchedEffect(visible, lifecycle, autoplay) {
+    LaunchedEffect(path, visible, lifecycle, autoplay) {
         ready = false
         if (visible && autoplay && lifecycle == Lifecycle.State.RESUMED) {
             delay(250)

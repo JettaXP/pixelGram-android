@@ -162,6 +162,39 @@ class ChatLayoutTest {
         assertEquals(16f / 9f, videoAspectRatio(720, 576, 64f / 45f), 0.001f)
     }
 
+    @Test fun historyRetriesFailedPageWithoutAnotherScroll() {
+        fillDemoAndWait()
+        val cursors = CopyOnWriteArrayList<Long>()
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.GetChatHistory) {
+                cursors += request.fromMessageId
+                if (cursors.size == 2) TdApi.Error(500, "TIMEOUT")
+                else {
+                    val cursor = request.fromMessageId.takeIf { it != 0L } ?: 52L
+                    TdApi.Messages(51, Array((cursor - 1).coerceAtMost(50).toInt()) { index ->
+                        TdApi.Message().apply {
+                            id = cursor - index - 1
+                            chatId = 2
+                            senderId = TdApi.MessageSenderUser(2)
+                            date = 1800000000 - index * 20
+                            content = TdApi.MessageText(TdApi.FormattedText("Retry history $id", emptyArray()), null, null)
+                        }
+                    })
+                }
+            } else null
+        }
+        show { AppNavigation(graph, listOf(ChatKey(2))) }
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithText("Retry history 51").fetchSemanticsNodes().isNotEmpty()
+        }
+        val list = rule.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToIndex(49)
+        rule.waitUntil(10000) { cursors.size >= 3 }
+        assertEquals(listOf(0L, 2L, 2L), cursors.take(3))
+        list.performScrollToNode(hasText("Retry history 1"))
+        rule.onNodeWithText("Retry history 1").assertIsDisplayed()
+    }
+
     @Test fun bubbleBackGestureDoesNotChangeTheMainWindow() {
         val main = PredictiveBack()
         val bubble = PredictiveBack()

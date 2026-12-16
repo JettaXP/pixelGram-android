@@ -31,14 +31,14 @@ internal suspend fun sendStarReaction(td: com.pixelgram.android.td.TdClient, cha
     require(count in 1L..10000L)
     val available = td.send(TdApi.GetMessageAvailableReactions(chatId, messageId, 5))
     check(PaidStar in available.keysFor(true))
-    td.send(TdApi.AddPendingPaidMessageReaction(chatId, messageId, count, type))
+    var committed = false
     try {
-        td.send(TdApi.CommitPendingPaidMessageReactions(chatId, messageId))
-    } catch (error: Exception) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        td.send(TdApi.AddPendingPaidMessageReaction(chatId, messageId, count, type))
+        td.send(TdApi.CommitPendingPaidMessageReactions(chatId, messageId)).also { committed = true }
+    } finally {
+        if (!committed) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             runCatching { td.send(TdApi.RemovePendingPaidMessageReactions(chatId, messageId)) }
         }
-        throw error
     }
 }
 

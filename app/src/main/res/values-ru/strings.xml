@@ -1749,4 +1749,20 @@
     <string name="reaction_anon">Аноним</string>
     <string name="pixel_wide_posts">Посты в каналах на всю ширину</string>
     <string name="pixel_photo_carousel">Карусель фото Material 3</string>
+    <string name="banner_title">Баннер</string>
+    <string name="banner_description">Новый вид вашего профиля в pixelGram. Выберите фото и найдите лучший кадр.</string>
+    <string name="banner_preview">Предпросмотр баннера</string>
+    <string name="banner_profile_preview">Ваш профиль в pixelGram</string>
+    <string name="banner_choose">Выбрать фото</string>
+    <string name="banner_choose_another">Выбрать другое фото</string>
+    <string name="banner_position">Кадрирование</string>
+    <string name="banner_position_hint">Сдвигайте ползунок, чтобы оставить в кадре самое важное.</string>
+    <string name="banner_save">Сохранить баннер</string>
+    <string name="banner_saving">Сохранение…</string>
+    <string name="banner_saved">Баннер отправлен в pixelGram. У других пользователей он появится не сразу.</string>
+    <string name="banner_removed">Запрос на удаление баннера отправлен в pixelGram.</string>
+    <string name="banner_remove">Удалить баннер</string>
+    <string name="banner_remove_confirm">Удалить баннер из вашего профиля в pixelGram? Фото профиля останется.</string>
+    <string name="banner_image_failed">Не удалось открыть фото. Выберите другое изображение.</string>
+    <string name="banner_save_failed">Не удалось сохранить баннер. Проверьте соединение и попробуйте ещё раз.</string>
 </resources>

@@ -29,6 +29,7 @@ annotation = "1.9.1"
 junit = "4.13.2"
 material = "1.14.0"
 emojipicker = "1.7.0"
+exifinterface = "1.4.2"
 robolectric = "4.17"
 
 [libraries]
@@ -73,6 +74,7 @@ mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "medi
 media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
 phonecarrier = { module = "com.googlecode.libphonenumber:carrier", version.ref = "phonecarrier" }
 emojipicker = { group = "androidx.emoji2", name = "emoji2-emojipicker", version.ref = "emojipicker" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }

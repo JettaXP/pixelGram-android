@@ -1687,4 +1687,20 @@
     <string name="reaction_anon">Anonymous</string>
     <string name="pixel_wide_posts">Full-width channel posts</string>
     <string name="pixel_photo_carousel">Material 3 photo carousel</string>
+    <string name="banner_title">Banner</string>
+    <string name="banner_description">Give your pixelGram profile a new look. Choose a photo and find the perfect frame.</string>
+    <string name="banner_preview">Banner preview</string>
+    <string name="banner_profile_preview">Your profile in pixelGram</string>
+    <string name="banner_choose">Choose a photo</string>
+    <string name="banner_choose_another">Choose another photo</string>
+    <string name="banner_position">Framing</string>
+    <string name="banner_position_hint">Move the slider to keep the best part of your photo.</string>
+    <string name="banner_save">Save banner</string>
+    <string name="banner_saving">Saving…</string>
+    <string name="banner_saved">Banner sent to pixelGram. It may take a while to appear to others.</string>
+    <string name="banner_removed">Banner removal sent to pixelGram.</string>
+    <string name="banner_remove">Remove banner</string>
+    <string name="banner_remove_confirm">Remove the banner from your pixelGram profile? Your profile photo will stay.</string>
+    <string name="banner_image_failed">Could not open this photo. Try another image.</string>
+    <string name="banner_save_failed">Could not save the banner. Check your connection and try again.</string>
 </resources>

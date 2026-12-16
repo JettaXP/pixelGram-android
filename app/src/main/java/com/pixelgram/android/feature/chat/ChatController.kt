@@ -3,11 +3,14 @@ package com.pixelgram.android.feature.chat
 import androidx.compose.runtime.Immutable
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.td.contentPreview
+import com.pixelgram.android.td.TdException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -369,9 +372,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             try {
                 ui.value = ui.value.copy(loading = true)
                 val from = messages.keys.minOrNull() ?: 0L
-                val page = runCatching {
-                    if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 50)) else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 50, false))
-                }.getOrNull()
+                val page = loadHistoryPage(from)
                 val list = page?.messages.orEmpty().filterNotNull()
                 val advanced = list.any { from == 0L || it.id < from }
                 for (message in list) messages.putIfAbsent(message.id, message)
@@ -387,6 +388,21 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
             if (continueHistory) loadMore()
         }
+    }
+
+    private suspend fun loadHistoryPage(from: Long): TdApi.Messages? {
+        repeat(3) { attempt ->
+            try {
+                return if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 50))
+                else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 50, false))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is TdException && failure.error.code in 400..499) return null
+                if (attempt < 2) delay(1000L * (attempt + 1))
+            }
+        }
+        return null
     }
 
     fun reply(message: UiMessage?) {

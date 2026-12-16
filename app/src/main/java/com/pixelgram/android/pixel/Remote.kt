@@ -1,6 +1,7 @@
 package com.pixelgram.android.pixel
 
 import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,9 +9,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 data class CustomBadge(val emoji: String, val customEmojiId: Long, val text: String)
 
@@ -21,10 +28,19 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
     private val indexFile = File(dir, "index.json")
     private val badgesFile = File(dir, "badges.tsv")
     private val ownFile = File(dir, "own-badges.tsv")
+    private val ownBannerDir = File(dir, "own").apply { mkdirs() }
+    private val ownBannerFile = File(dir, "own-banners.tsv")
+    private val ownBannerStagingFile = File(dir, "own-banners.tsv.new")
+    private val bannerLock = Any()
+    private val ownBanners = HashMap<Long, OwnBanner>()
+    private val confirmedBannerHashes = HashMap<Long, String>()
+    private val wanted = HashSet<Long>()
+    private val bannersReady = CompletableDeferred<Unit>()
+    private var bannersLoaded = false
     private var remoteBadges: Map<Long, CustomBadge> = emptyMap()
     private val own = HashMap<Long, CustomBadge?>()
     private val index = HashMap<Long, String>()
-    private val loading = HashSet<Long>()
+    private val loading = HashSet<Pair<Long, String>>()
     private val bannerFlow = MutableStateFlow<Map<Long, File>>(emptyMap())
     private val badgeFlow = MutableStateFlow<Map<Long, CustomBadge>>(emptyMap())
     val banners: StateFlow<Map<Long, File>> = bannerFlow.asStateFlow()
@@ -39,7 +55,17 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
 
     init {
         scope.launch(Dispatchers.IO) {
-            runCatching { if (indexFile.isFile) parseIndex(indexFile.readText()) }
+            try {
+                synchronized(bannerLock) {
+                    runCatching { parseOwnBanners(readOwnBanners()) }
+                    publishOwnBanners()
+                }
+                runCatching { if (indexFile.isFile) parseIndex(indexFile.readText(), reconcile = false) }
+            } finally {
+                synchronized(bannerLock) { bannersLoaded = true }
+                bannersReady.complete(Unit)
+            }
+            synchronized(bannerLock) { wanted.toList() }.forEach(::want)
             runCatching { if (ownFile.isFile) parseOwn(ownFile.readText()) }
             runCatching { if (badgesFile.isFile) setRemote(parseBadges(badgesFile.readText())) }
             runCatching { if (supportersFile.isFile) supporterFlow.value = parseSupporters(supportersFile.readText()) }
@@ -50,13 +76,17 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
 
     fun refresh() {
         val now = System.currentTimeMillis()
-        if (now - lastRefresh < RefreshMs) return
-        lastRefresh = now
+        synchronized(bannerLock) {
+            if (now - lastRefresh < RefreshMs) return
+            lastRefresh = now
+        }
         scope.launch(Dispatchers.IO) {
+            bannersReady.await()
+            val savedBeforeRefresh = synchronized(bannerLock) { ownBanners.toMap() }
             runCatching {
                 runCatching { fetch("$Base/index.json") }.getOrNull()?.let { text ->
                     indexFile.writeText(text)
-                    parseIndex(text)
+                    applyIndex(text, savedBeforeRefresh)
                 }
                 for (url in SupporterUrls) {
                     val text = runCatching { fetch(url) }.getOrNull()?.takeIf { it.contains("\"supporters\"") } ?: continue
@@ -78,33 +108,158 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
     }
 
     fun want(userId: Long) {
-        val hash = synchronized(index) { index[userId] } ?: return
-        val file = File(dir, "$userId-$hash.jpg")
-        if (bannerFlow.value[userId] == file) return
-        if (file.isFile) {
-            bannerFlow.update { it + (userId to file) }
-            return
+        val request = synchronized(bannerLock) {
+            wanted.add(userId)
+            if (!bannersLoaded) return
+            val saved = ownBanners[userId]
+            if (saved != null && saved.fileName == null) return
+            val hash = index[userId] ?: return
+            if (saved != null && confirmedBannerHashes[userId] != hash) return
+            val file = File(dir, "$userId-$hash.jpg")
+            if (bannerFlow.value[userId] == file) return
+            if (file.isFile && file.length() > 0) {
+                runCatching { publishDownloadedBanner(userId, hash, file, saved) }
+                return
+            }
+            if (!loading.add(userId to hash)) return
+            BannerDownload(hash, file, saved)
         }
-        synchronized(loading) { if (!loading.add(userId)) return }
         scope.launch(Dispatchers.IO) {
             runCatching {
-                download("$Base/$userId.jpg?h=$hash", file)
-                dir.listFiles { f -> f.name.startsWith("$userId-") && f != file }?.forEach { it.delete() }
-                bannerFlow.update { it + (userId to file) }
+                download("$Base/$userId.jpg?h=${request.hash}", request.file)
+                synchronized(bannerLock) {
+                    publishDownloadedBanner(userId, request.hash, request.file, request.saved)
+                }
             }
-            synchronized(loading) { loading.remove(userId) }
+            synchronized(bannerLock) { loading.remove(userId to request.hash) }
         }
     }
 
-    private fun parseIndex(text: String) {
+    internal fun parseIndex(text: String, reconcile: Boolean = true) {
+        val saved = synchronized(bannerLock) { if (reconcile) ownBanners.toMap() else emptyMap() }
+        applyIndex(text, saved)
+    }
+
+    private fun applyIndex(text: String, savedBeforeRefresh: Map<Long, OwnBanner>) {
         val entries = Regex(""""(-?\d+)"\s*:\s*"([0-9a-f]+)"""").findAll(text)
             .associate { it.groupValues[1].toLong() to it.groupValues[2] }
-        synchronized(index) {
+        val requested = synchronized(bannerLock) {
+            val eligible = ownBanners.filter { (userId, saved) -> savedBeforeRefresh[userId] === saved }
+            val remaining = ownBanners.filterNot { (userId, saved) -> userId in eligible && saved.fileName == null && userId !in entries }
+            if (remaining.size != ownBanners.size) {
+                runCatching {
+                    persistOwnBanners(remaining)
+                    ownBanners.keys.retainAll(remaining.keys)
+                }
+            }
+            confirmedBannerHashes.clear()
+            eligible.forEach { (userId, saved) ->
+                val hash = entries[userId]
+                if (saved.fileName != null && hash != null && hash != saved.baselineHash) confirmedBannerHashes[userId] = hash
+            }
             index.clear()
             index.putAll(entries)
+            bannerFlow.update { current -> current.filterKeys { it in entries || ownBanners[it]?.fileName != null } }
+            publishOwnBanners()
+            (wanted + bannerFlow.value.keys + ownBanners.keys).toList()
         }
-        bannerFlow.update { current -> current.filterKeys { it in entries } }
-        bannerFlow.value.keys.forEach(::want)
+        requested.forEach(::want)
+    }
+
+    suspend fun setBanner(userId: Long, file: File?): Unit = withContext(Dispatchers.IO) {
+        bannersReady.await()
+        val savedFile = file?.let { source ->
+            require(source.isFile && source.length() in 1..BannerImages.MaxBytes.toLong())
+            File(ownBannerDir, "banner-${UUID.randomUUID()}.jpg").also { target ->
+                try {
+                    FileOutputStream(target).use { output ->
+                        source.inputStream().use { it.copyTo(output) }
+                        output.fd.sync()
+                    }
+                } catch (error: Throwable) {
+                    target.delete()
+                    throw error
+                }
+            }
+        }
+        try {
+            synchronized(bannerLock) {
+                val previous = ownBanners[userId]?.fileName
+                val saved = OwnBanner(index[userId], savedFile?.name)
+                val updated = ownBanners + (userId to saved)
+                persistOwnBanners(updated)
+                ownBanners[userId] = saved
+                confirmedBannerHashes.remove(userId)
+                bannerFlow.update { current -> if (savedFile == null) current - userId else current + (userId to savedFile) }
+                previous?.let { runCatching { File(ownBannerDir, it).delete() } }
+            }
+            Unit
+        } catch (error: Throwable) {
+            savedFile?.delete()
+            throw error
+        }
+    }
+
+    private fun publishDownloadedBanner(userId: Long, hash: String, file: File, expected: OwnBanner?) {
+        if (index[userId] != hash || ownBanners[userId] !== expected) return
+        if (expected != null) {
+            if (expected.fileName == null || confirmedBannerHashes[userId] != hash) return
+            persistOwnBanners(ownBanners - userId)
+            ownBanners.remove(userId)
+            confirmedBannerHashes.remove(userId)
+        }
+        bannerFlow.update { it + (userId to file) }
+        val cachedName = Regex("${userId}-[0-9a-f]+\\.jpg")
+        dir.listFiles { cached -> cached != file && cachedName.matches(cached.name) }?.forEach { it.delete() }
+        expected?.fileName?.let { File(ownBannerDir, it).delete() }
+    }
+
+    private fun publishOwnBanners() {
+        bannerFlow.update { current ->
+            current.toMutableMap().apply {
+                ownBanners.forEach { (userId, saved) ->
+                    if (saved.fileName == null) remove(userId) else put(userId, File(ownBannerDir, saved.fileName))
+                }
+            }
+        }
+    }
+
+    private fun parseOwnBanners(text: String) {
+        text.lineSequence().forEach { row ->
+            val parts = row.split('\t')
+            val userId = parts.getOrNull(0)?.toLongOrNull() ?: return@forEach
+            val baseline = parts.getOrNull(1)?.takeIf { it == "-" || it.matches(Regex("[0-9a-f]+")) } ?: return@forEach
+            val name = parts.getOrNull(2) ?: return@forEach
+            if (name == "-") ownBanners[userId] = OwnBanner(baseline.takeUnless { it == "-" }, null)
+            else if (name.matches(Regex("banner-[0-9a-f-]{36}\\.jpg")) && File(ownBannerDir, name).isFile) {
+                ownBanners[userId] = OwnBanner(baseline.takeUnless { it == "-" }, name)
+            }
+        }
+    }
+
+    private fun persistOwnBanners(entries: Map<Long, OwnBanner>) {
+        val text = entries.entries.joinToString("") { (id, saved) -> "$id\t${saved.baselineHash ?: "-"}\t${saved.fileName ?: "-"}\n" }
+        try {
+            FileOutputStream(ownBannerStagingFile).use { output ->
+                output.write(text.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            replaceBannerMetadata(ownBannerStagingFile)
+        } finally {
+            ownBannerStagingFile.delete()
+        }
+    }
+
+    private fun readOwnBanners(): String {
+        val backup = File(ownBannerFile.path + ".bak")
+        if (backup.isFile) replaceBannerMetadata(backup)
+        ownBannerStagingFile.delete()
+        return ownBannerFile.readText()
+    }
+
+    private fun replaceBannerMetadata(source: File) {
+        if (ownBannerFile.isDirectory) throw IOException("Banner metadata is a directory")
+        Files.move(source.toPath(), ownBannerFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
     private fun parseBadges(text: String): Map<Long, CustomBadge> = text.lines().mapNotNull { row ->
@@ -199,4 +354,7 @@ class PixelRemote(context: Context, private val scope: CoroutineScope) {
             "https://raw.githubusercontent.com/JettaXP/pixelGram/main/docs/api/badges.json",
         )
     }
+
+    private class OwnBanner(val baselineHash: String?, val fileName: String?)
+    private data class BannerDownload(val hash: String, val file: File, val saved: OwnBanner?)
 }
