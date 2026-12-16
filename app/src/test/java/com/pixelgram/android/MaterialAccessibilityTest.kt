@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.Role
@@ -33,6 +35,8 @@ import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.feature.chats.ChatRemovalDialog
+import com.pixelgram.android.feature.settings.SettingsSection
+import com.pixelgram.android.feature.settings.container
 import com.pixelgram.android.feature.main.MainNavigationLayout
 import com.pixelgram.android.feature.main.MainTab
 import com.pixelgram.android.feature.main.MainTabItem
@@ -74,6 +78,19 @@ class MaterialAccessibilityTest {
         val bitmap = rule.runOnIdle { requireNotNull(ShadowDialog.getLatestDialog().window).decorView.drawToBitmap() }
         val directory = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
         File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun settingsNavigationUsesSevenDistinctThemeColors() {
+        val expected = mutableListOf<Int>()
+        show {
+            val scheme = MaterialTheme.colorScheme
+            androidx.compose.runtime.LaunchedEffect(scheme) {
+                expected.clear()
+                expected.addAll(SettingsSection.entries.map { it.tone.container(scheme, dark = true).toArgb() })
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(8, expected.distinct().size)
     }
 
     @Test fun leaveAndDeleteHaveDistinctPromptsAndActions() {

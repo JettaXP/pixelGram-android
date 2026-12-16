@@ -125,50 +125,54 @@ fun TagSheetHost() {
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
-            if (!editing) {
-                val pre = stringResource(when (request.tag.kind) { TagKind.Owner -> R.string.tag_explain_owner_pre; TagKind.Admin -> R.string.tag_explain_admin_pre; TagKind.Member -> R.string.tag_explain_member_pre })
-                val post = stringResource(when (request.tag.kind) { TagKind.Owner -> R.string.tag_explain_owner_post; TagKind.Admin -> R.string.tag_explain_admin_post; TagKind.Member -> R.string.tag_explain_member_post }, request.name, request.chatTitle)
-                Text(
-                    buildAnnotatedString {
-                        append(pre)
-                        append(" ")
-                        withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold, background = if (request.tag.kind == TagKind.Member) Color.Transparent else color.copy(alpha = 0.16f))) { append(" $shown ") }
-                        append(" ")
-                        append(post)
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it.take(16) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    supportingText = { Text(error ?: stringResource(R.string.tag_edit_hint)) },
-                    isError = error != null,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (request.canEdit) {
-                if (editing) {
-                    Button(onClick = {
-                        scope.launch {
-                            runCatching { graph.td.send(TdApi.SetChatMemberTag(request.chatId, request.userId, value.trim())) }
-                                .onSuccess {
-                                    TagSheets.current = null
-                                    MemberTagsCache.invalidate(request.chatId)
+            androidx.compose.animation.AnimatedContent(targetState = editing, label = "edit-tag") { editor ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (!editor) {
+                        val pre = stringResource(when (request.tag.kind) { TagKind.Owner -> R.string.tag_explain_owner_pre; TagKind.Admin -> R.string.tag_explain_admin_pre; TagKind.Member -> R.string.tag_explain_member_pre })
+                        val post = stringResource(when (request.tag.kind) { TagKind.Owner -> R.string.tag_explain_owner_post; TagKind.Admin -> R.string.tag_explain_admin_post; TagKind.Member -> R.string.tag_explain_member_post }, request.name, request.chatTitle)
+                        Text(
+                            buildAnnotatedString {
+                                append(pre)
+                                append(" ")
+                                withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold, background = if (request.tag.kind == TagKind.Member) Color.Transparent else color.copy(alpha = 0.16f))) { append(" $shown ") }
+                                append(" ")
+                                append(post)
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { value = it.take(16) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            supportingText = { Text(error ?: stringResource(R.string.tag_edit_hint)) },
+                            isError = error != null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (request.canEdit) {
+                        if (editor) {
+                            Button(onClick = {
+                                scope.launch {
+                                    runCatching { graph.td.send(TdApi.SetChatMemberTag(request.chatId, request.userId, value.trim())) }
+                                        .onSuccess {
+                                            TagSheets.current = null
+                                            MemberTagsCache.invalidate(request.chatId)
+                                        }
+                                        .onFailure { error = it.message }
                                 }
-                                .onFailure { error = it.message }
+                            }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_save)) }
+                            TextButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) }
+                        } else {
+                            Button(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_edit)) }
+                            TextButton(onClick = dismiss) { Text(stringResource(R.string.tag_understood)) }
                         }
-                    }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_save)) }
-                    TextButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) }
-                } else {
-                    Button(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_edit)) }
-                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tag_understood)) }
+                    } else {
+                        Button(onClick = dismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_understood)) }
+                    }
                 }
-            } else {
-                Button(onClick = dismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.tag_understood)) }
             }
         }
     }

@@ -52,38 +52,42 @@ object AiTranslation {
         val target = targetLanguage(settings, appLanguage)
         runCatching {
             val connection = URL("$base/chat/completions").openConnection() as HttpURLConnection
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 60_000
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Authorization", "Bearer $key")
-            val body = JSONObject().apply {
-                put("model", model)
-                put("messages", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", prompt(settings, target))
+            try {
+                connection.instanceFollowRedirects = false
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 13_000
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $key")
+                val body = JSONObject().apply {
+                    put("model", model)
+                    put("messages", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("role", "system")
+                            put("content", prompt(settings, target))
+                        })
+                        put(JSONObject().apply {
+                            put("role", "user")
+                            put("content", text)
+                        })
                     })
-                    put(JSONObject().apply {
-                        put("role", "user")
-                        put("content", text)
-                    })
-                })
-                put("temperature", 0.2)
+                    put("temperature", 0.2)
+                }
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() } ?: return@runCatching null
+                if (code !in 200..299) null
+                else JSONObject(response)
+                    .getJSONArray("choices")
+                    .getJSONObject(0)
+                    .getJSONObject("message")
+                    .getString("content")
+                    .trim()
+            } finally {
+                connection.disconnect()
             }
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() } ?: return@runCatching null
-            connection.disconnect()
-            if (code !in 200..299) null
-            else JSONObject(response)
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
-                .trim()
         }.getOrNull()
     }
 

@@ -180,6 +180,7 @@ fun UserInfoRows(
     onUsername: (String) -> Unit,
     onQr: () -> Unit,
     onNoteChanged: () -> Unit,
+    onEditUsername: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -233,11 +234,12 @@ fun UserInfoRows(
                 "user" -> {
                     val main = names.first()
                     MenuRow(
-                        listOf(
-                            MenuEntry(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy)) { copy("@$main") },
-                            MenuEntry(Icons.Rounded.Link, stringResource(R.string.profile_copy_link)) { copy("https://t.me/$main") },
-                            MenuEntry(Icons.Rounded.QrCode2, stringResource(R.string.profile_qr)) { onQr() },
-                        ),
+                        buildList {
+                            if (self && onEditUsername != null) add(MenuEntry(Icons.Rounded.Edit, stringResource(R.string.action_edit), onClick = onEditUsername))
+                            add(MenuEntry(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy)) { copy("@${normalizeUsername(main)}") })
+                            add(MenuEntry(Icons.Rounded.Link, stringResource(R.string.profile_copy_link)) { copy(usernameLink(main)) })
+                            add(MenuEntry(Icons.Rounded.QrCode2, stringResource(R.string.profile_qr)) { onQr() })
+                        },
                         onClick = { onUsername(main) },
                     ) { click, long ->
                         SettingsItem(

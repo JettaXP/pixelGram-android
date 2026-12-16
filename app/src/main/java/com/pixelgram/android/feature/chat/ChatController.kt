@@ -52,6 +52,7 @@ data class UiMessage(
     val forwardChatId: Long = 0,
     val authorSignature: String = "",
     val forwardMessageId: Long = 0,
+    val topicId: Int = 0,
 )
 
 @Immutable
@@ -113,6 +114,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private val messages = LinkedHashMap<Long, TdApi.Message>()
     private val replies = HashMap<Long, TdApi.Message>()
     private val loadingReplies = HashSet<Long>()
+    private var loadingHistoryPage = false
     internal val composerActivity = MutableStateFlow(0)
 
     internal fun sendAction(action: TdApi.ChatAction) {
@@ -358,21 +360,32 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun loadMore() {
-        if (ui.value.reachedEnd) return
+        val cursor = ui.value.messages.lastOrNull()?.id
         scope.launch(worker) {
-            ui.value = ui.value.copy(loading = true)
-            val from = messages.keys.minOrNull() ?: 0L
-            val page = runCatching {
-                if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 50)) else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 50, false))
-            }.getOrNull()
-            val list = page?.messages.orEmpty()
-            for (message in list) messages[message.id] = message
-            if (from == 0L && list.isNotEmpty()) {
-                graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), readSource, true))
+            if (loadingHistoryPage || ui.value.reachedEnd || cursor != ui.value.messages.lastOrNull()?.id) return@launch
+            loadingHistoryPage = true
+            var reachedEnd = false
+            var continueHistory = false
+            try {
+                ui.value = ui.value.copy(loading = true)
+                val from = messages.keys.minOrNull() ?: 0L
+                val page = runCatching {
+                    if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 50)) else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 50, false))
+                }.getOrNull()
+                val list = page?.messages.orEmpty().filterNotNull()
+                val advanced = list.any { from == 0L || it.id < from }
+                for (message in list) messages.putIfAbsent(message.id, message)
+                if (from == 0L && list.isNotEmpty()) {
+                    graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), readSource, true))
+                }
+                publish()
+                reachedEnd = page != null && !advanced
+                continueHistory = from == 0L && list.size in 1..9
+            } finally {
+                loadingHistoryPage = false
+                ui.value = ui.value.copy(loading = false, reachedEnd = reachedEnd)
             }
-            ui.value = ui.value.copy(loading = false, reachedEnd = page != null && list.isEmpty() && from != 0L)
-            publish()
-            if (from == 0L && list.size in 1..9) loadMore()
+            if (continueHistory) loadMore()
         }
     }
 
@@ -473,22 +486,28 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
+    private val reacting = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
     fun react(message: UiMessage, emoji: String) {
         if (emoji.isBlank() || emoji.startsWith("paid:")) return
+        if (!reacting.add(message.id)) return
         val type: TdApi.ReactionType = emoji.removePrefix("ce:").toLongOrNull()?.takeIf { emoji.startsWith("ce:") }?.let { TdApi.ReactionTypeCustomEmoji(it) } ?: TdApi.ReactionTypeEmoji(emoji)
-        if (message.reactions.any { it.emoji == emoji && it.chosen }) {
-            scope.launch { runCatching { graph.td.send(TdApi.RemoveMessageReaction(chatId, message.id, type)) } }
-            return
-        }
         scope.launch {
-            runCatching {
-                graph.td.send(TdApi.AddMessageReaction().apply {
-                    chatId = this@ChatController.chatId
-                    messageId = message.id
-                    reactionType = type
-                    isBig = false
-                    updateRecentReactions = true
-                })
+            try {
+                val current = ui.value.messages.firstOrNull { it.id == message.id } ?: message
+                runCatching {
+                    if (current.reactions.any { it.emoji == emoji && it.chosen }) {
+                        graph.td.send(TdApi.RemoveMessageReaction(chatId, message.id, type))
+                    } else graph.td.send(TdApi.AddMessageReaction().apply {
+                        chatId = this@ChatController.chatId
+                        messageId = message.id
+                        reactionType = type
+                        isBig = false
+                        updateRecentReactions = true
+                    })
+                }
+            } finally {
+                reacting.remove(message.id)
             }
         }
     }
@@ -856,6 +875,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         viaBotId = viaBotUserId,
         markup = replyMarkup,
         chatId = chatId,
+        topicId = (topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0,
         forwardFromId = when (val origin = forwardInfo?.origin) {
             is TdApi.MessageOriginUser -> origin.senderUserId
             is TdApi.MessageOriginChat -> origin.senderChatId

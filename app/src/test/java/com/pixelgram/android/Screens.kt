@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.swipeDown
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
+import androidx.core.view.drawToBitmap
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.click
@@ -26,11 +29,15 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.nav.AppNavigation
+import com.pixelgram.android.feature.chat.PhotoViewer
+import com.pixelgram.android.feature.chat.UiMessage
 import com.pixelgram.android.settings.ThemeMode
 import com.pixelgram.android.ui.theme.PixelTheme
 import org.drinkless.tdlib.TdApi
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -416,6 +423,58 @@ class Screens {
         val graph = graph()
         graph.appearance.update { it.copy(customIcon = true, dynamicIcon = false) }
         shoot("pixel_google", graph, listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.PixelSettingsKey()))
+    }
+
+    @Test fun photoViewerKeepsCaptionVisibleAcrossCarouselPages() {
+        val graph = graph()
+        fun photo(id: Long, caption: String) = UiMessage(
+            id = id,
+            senderId = 1,
+            outgoing = false,
+            date = 1,
+            text = caption,
+            entities = emptyList(),
+            content = TdApi.MessagePhoto(),
+            replyToId = 0,
+            pending = false,
+            failed = false,
+            edited = false,
+            read = true,
+            service = false,
+            mediaFileId = 0,
+            mediaThumb = null,
+            mediaWidth = 640,
+            mediaHeight = 480,
+            albumId = 99,
+        )
+        rule.setContent {
+            val appearance by graph.appearance.state.collectAsState()
+            PixelTheme(appearance) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    PhotoViewer(
+                        listOf(photo(1, "Album caption"), photo(2, "")),
+                        start = 0,
+                        files = emptyMap(),
+                        onNeedFile = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        rule.onNode(androidx.compose.ui.test.hasText("Album caption")).assertIsDisplayed()
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasText("Album caption")).assertIsDisplayed()
+        val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
+        val bitmap = rule.runOnIdle { requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView.drawToBitmap() }
+        File(dir, "photo-caption.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun backSwipeRequiresEnoughDistanceOrACommittedFling() {
+        assertFalse(com.pixelgram.android.nav.completesBackGesture(0.08f, 2200f))
+        assertFalse(com.pixelgram.android.nav.completesBackGesture(0.13f, 1700f))
+        assertTrue(com.pixelgram.android.nav.completesBackGesture(0.15f, 1800f))
+        assertTrue(com.pixelgram.android.nav.completesBackGesture(0.4f, 0f))
     }
 
     @Test fun profile() = shoot("profile", start = listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.ProfileKey(2, 2)))

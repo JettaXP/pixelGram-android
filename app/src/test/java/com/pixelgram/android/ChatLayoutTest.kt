@@ -1,0 +1,517 @@
+package com.pixelgram.android
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.pixelgram.android.feature.chat.*
+import com.pixelgram.android.feature.profile.ProfileScreen
+import com.pixelgram.android.nav.*
+import com.pixelgram.android.settings.ThemeMode
+import com.pixelgram.android.ui.theme.PixelTheme
+import kotlinx.coroutines.cancel
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.CopyOnWriteArrayList
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-w412dp-h800dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ChatLayoutTest {
+    @get:Rule val rule = createComposeRule()
+    private val graph = AppGraph(ApplicationProvider.getApplicationContext<Application>(), offline = true)
+
+    @org.junit.After fun close() {
+        TagSheets.current = null
+        graph.appearance.update { com.pixelgram.android.settings.AppearanceSettings() }
+        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5000) {
+            graph.appearance.state.first { it == com.pixelgram.android.settings.AppearanceSettings() }
+        } }
+        graph.scope.cancel()
+    }
+
+    @Implements(android.widget.Magnifier::class)
+    class HeadlessMagnifier {
+        @Implementation fun dismiss() {}
+    }
+
+    private fun fillDemoAndWait() {
+        DemoData.fill(graph)
+        rule.waitUntil(5000) {
+            val snapshot = graph.store.snapshot.value
+            snapshot.meId == 1L && snapshot.users.keys.containsAll(listOf(1L, 2L)) && graph.store.chat(2) != null
+        }
+    }
+
+    private fun advanceLayout() {
+        repeat(20) {
+            rule.mainClock.advanceTimeBy(50)
+            rule.waitForIdle()
+            rule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+        }
+    }
+
+    private fun SemanticsNode.screenBounds(): Rect = Rect(
+        positionOnScreen.x,
+        positionOnScreen.y,
+        positionOnScreen.x + size.width,
+        positionOnScreen.y + size.height,
+    )
+
+    private fun assertFitsWindow(label: String, bounds: Rect, window: Rect) {
+        assertTrue("$label has no width: $bounds", bounds.width > 0f)
+        assertTrue("$label has no height: $bounds", bounds.height > 0f)
+        assertTrue("$label starts left of $window: $bounds", bounds.left >= window.left)
+        assertTrue("$label ends right of $window: $bounds", bounds.right <= window.right)
+        assertTrue("$label starts above $window: $bounds", bounds.top >= window.top)
+        assertTrue("$label ends below $window: $bounds", bounds.bottom <= window.bottom)
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent {
+            val appearance by graph.appearance.state.collectAsState()
+            PixelTheme(appearance.copy(themeMode = ThemeMode.Dark, dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) { Surface { content() } }
+            }
+        }
+    }
+
+    private fun capture(name: String, descendant: SemanticsMatcher? = null) {
+        val dir = File("build/screens").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use {
+            val root = if (descendant == null) rule.onRoot() else rule.onNode(isRoot() and hasAnyDescendant(descendant))
+            root.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun officialCarouselOpensTheSelectedPhoto() {
+        val image = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "carousel.png")
+        image.outputStream().use {
+            Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff4b7799.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val photos = List(4) { index ->
+            UiMessage(index + 1L, 1, false, 1, "", emptyList(), TdApi.MessagePhoto(), 0,
+                pending = false, failed = false, edited = false, read = true, service = false,
+                mediaFileId = index + 1, mediaThumb = null, mediaWidth = 120, mediaHeight = 90,
+                albumId = 9, localPath = image.path)
+        }
+        var selected = -1
+        graph.appearance.update { it.copy(photoCarousel = true) }
+        show { Box(Modifier.fillMaxSize()) { PhotoGrid(photos, emptyMap(), {}, { _, index -> selected = index }) } }
+        rule.onNodeWithContentDescription("Photo 1").performClick()
+        assertEquals(0, selected)
+        rule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        capture("official-carousel")
+    }
+
+    @Test fun fastScrollingKeepsLoadingOlderPages() {
+        DemoData.fill(graph)
+        val pages = java.util.concurrent.atomic.AtomicInteger()
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.GetChatHistory) {
+                pages.incrementAndGet()
+                val cursor = request.fromMessageId.takeIf { it != 0L } ?: 301L
+                TdApi.Messages(300, Array(minOf(50, (cursor - 1).toInt())) { index ->
+                    TdApi.Message().apply {
+                        id = cursor - index - 1
+                        chatId = 2
+                        senderId = TdApi.MessageSenderUser(2)
+                        date = 1800000000 - index * 20
+                        content = TdApi.MessageText(TdApi.FormattedText("History $id", emptyArray()), null, null)
+                    }
+                })
+            } else null
+        }
+        show { AppNavigation(graph, listOf(MainKey, ChatKey(2))) }
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("History", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        val list = rule.onAllNodes(hasScrollAction()).onFirst()
+        repeat(18) {
+            list.performTouchInput { swipeDown(durationMillis = 90) }
+            rule.waitForIdle()
+        }
+        rule.waitUntil(5000) { pages.get() > 1 }
+        capture("history-scrolled")
+    }
+
+    @Test fun videoGeometryPreservesTallAndAnamorphicFrames() {
+        assertEquals(9f / 16f, videoAspectRatio(1080, 1920), 0.001f)
+        assertEquals(4f, videoAspectRatio(2400, 600), 0.001f)
+        assertEquals(16f / 9f, videoAspectRatio(720, 576, 64f / 45f), 0.001f)
+    }
+
+    @Test fun bubbleBackGestureDoesNotChangeTheMainWindow() {
+        val main = PredictiveBack()
+        val bubble = PredictiveBack()
+        val stack = listOf(ChatKey(422), ProfileKey(423, 422))
+        bubble.progress(androidx.navigationevent.NavigationEvent(androidx.navigationevent.NavigationEvent.EDGE_LEFT, 0.6f, 200f, 180f, 1L), stack)
+        assertEquals(PredictiveBack.Drag, bubble.phase)
+        assertTrue(bubble.progress > 0f)
+        assertEquals(PredictiveBack.Idle, main.phase)
+        assertEquals(0f, main.progress, 0f)
+        main.hidden = stack.last().toString()
+        val bubbleStack = stack.toMutableList()
+        val navigator = Navigator(bubbleStack, bubble)
+        navigator.back()
+        navigator.open(stack.last())
+        assertEquals(stack.last().toString(), main.hidden)
+        bubble.close()
+        assertEquals(PredictiveBack.Idle, bubble.phase)
+        assertNull(bubble.closingKey)
+        main.close()
+    }
+
+    @Test fun multilineComposerKeepsSendButtonSize() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        graph.appearance.update { it.copy(composerStyle = "telegram") }
+        rule.waitUntil(5000) { graph.appearance.state.value.composerStyle == "telegram" }
+        val controller = ChatController(graph, 2)
+        try {
+            show { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                Composer(null, null, controller, onOpenChat = {})
+            } }
+            advanceLayout()
+            val field = rule.onNode(hasSetTextAction())
+            field.performTextInput("First line")
+            advanceLayout()
+            val send = rule.onNodeWithContentDescription("Send")
+            val initial = send.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val firstField = field.fetchSemanticsNode().boundsInRoot
+            field.performTextInput("\nSecond line\nThird line\nFourth line\nFifth line")
+            advanceLayout()
+            val multiline = send.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(field.fetchSemanticsNode().boundsInRoot.height > firstField.height)
+            assertEquals(initial.width, multiline.width, 1f)
+            assertEquals(initial.height, multiline.height, 1f)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test fun selectionPopupPositionTracksTheAnchorAndFitsWindowEdges() {
+        val provider = SelectionPopupPosition(8)
+        val window = androidx.compose.ui.unit.IntSize(400, 800)
+        val popup = androidx.compose.ui.unit.IntSize(180, 120)
+        val first = provider.calculatePosition(
+            androidx.compose.ui.unit.IntRect(40, 350, 180, 394),
+            window,
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            popup,
+        )
+        val second = provider.calculatePosition(
+            androidx.compose.ui.unit.IntRect(210, 350, 350, 394),
+            window,
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            popup,
+        )
+        assertTrue(second.x > first.x)
+        assertEquals(350 - popup.height - 8, first.y)
+        val nearTop = provider.calculatePosition(
+            androidx.compose.ui.unit.IntRect(0, 10, 40, 54), window,
+            androidx.compose.ui.unit.LayoutDirection.Ltr, popup,
+        )
+        assertEquals(8, nearTop.x)
+        assertEquals(54 + 8, nearTop.y)
+        val nearBottomRight = provider.calculatePosition(
+            androidx.compose.ui.unit.IntRect(370, 740, 400, 784), window,
+            androidx.compose.ui.unit.LayoutDirection.Rtl, popup,
+        )
+        assertEquals(window.width - popup.width - 8, nearBottomRight.x)
+        assertEquals(740 - popup.height - 8, nearBottomRight.y)
+    }
+
+    @Test
+    @Config(shadows = [HeadlessMagnifier::class])
+    @OptIn(ExperimentalFoundationApi::class)
+    fun composerSelectionMenuFitsAboveTheFieldAndCutsSelectedText() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        val controller = ChatController(graph, 2)
+        val previousContextMenu = ComposeFoundationFlags.isNewContextMenuEnabled
+        try {
+            ComposeFoundationFlags.isNewContextMenuEnabled = false
+            show { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                Composer(null, null, controller, onOpenChat = {})
+            } }
+            advanceLayout()
+            val window = rule.onRoot().fetchSemanticsNode().screenBounds()
+            val text = "Select this text"
+            val field = rule.onNode(hasSetTextAction())
+            field.performTextInput(text)
+            advanceLayout()
+            field.performTouchInput { longClick(androidx.compose.ui.geometry.Offset(24f, centerY)) }
+            advanceLayout()
+            val selection = field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+            assertFalse("Long press must select text", selection.collapsed)
+            assertEquals("Select", text.substring(selection.min, selection.max))
+            val copyAction = hasClickAction() and hasAnyDescendant(hasText("Copy")) and hasAnyAncestor(isPopup())
+            val cutAction = hasClickAction() and hasAnyDescendant(hasText("Cut")) and hasAnyAncestor(isPopup())
+            val copy = rule.onNode(copyAction, useUnmergedTree = true).assertIsDisplayed().assertIsEnabled()
+            val cut = rule.onNode(cutAction, useUnmergedTree = true).assertIsDisplayed().assertIsEnabled()
+            rule.onNode(hasText("Copy") and hasAnyAncestor(copyAction), useUnmergedTree = true).assertIsDisplayed()
+            rule.onNode(hasText("Cut") and hasAnyAncestor(cutAction), useUnmergedTree = true).assertIsDisplayed()
+            val selectionPopup = isPopup() and hasAnyDescendant(copyAction) and hasAnyDescendant(cutAction)
+            val popup = rule.onNode(selectionPopup, useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().screenBounds()
+            assertFitsWindow("Selection menu", popup, window)
+            assertFitsWindow("Copy action", copy.fetchSemanticsNode().screenBounds(), popup)
+            assertFitsWindow("Cut action", cut.fetchSemanticsNode().screenBounds(), popup)
+            assertTrue("Selection menu must stay above the field", popup.bottom <= field.fetchSemanticsNode().screenBounds().top)
+            cut.performClick()
+            advanceLayout()
+            field.assertTextEquals(text.removeRange(selection.min, selection.max))
+            rule.onNode(selectionPopup, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNode(copyAction, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNode(cutAction, useUnmergedTree = true).assertDoesNotExist()
+        } catch (failure: AssertionError) {
+            val tree = rule.onAllNodes(isRoot(), useUnmergedTree = true).printToString(maxDepth = 20)
+            throw AssertionError("${failure.message}\n$tree", failure)
+        } finally {
+            ComposeFoundationFlags.isNewContextMenuEnabled = previousContextMenu
+            controller.close()
+        }
+    }
+
+    @Test fun translationWaitsForVisibilityAndReusesCachedText() {
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.TranslateMessageText) {
+                requests.incrementAndGet()
+                TdApi.FormattedText("Translated", emptyArray())
+            } else null
+        }
+        val translations = ChatTranslation().apply { mode = TranslationMode.Telegram }
+        var visible by mutableStateOf(false)
+        val message = UiMessage(1, 2, false, 1, "Original", emptyList(), TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        show { androidx.compose.material3.Text(translations.display(message, graph, "ru", visible).text) }
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(0, requests.get())
+        rule.runOnIdle { visible = true }
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("Translated")).fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle { translations.mode = TranslationMode.Original }
+        rule.onNode(hasText("Original")).assertIsDisplayed()
+        rule.runOnIdle { translations.mode = TranslationMode.Telegram }
+        rule.onNode(hasText("Translated")).assertIsDisplayed()
+        assertEquals(1, requests.get())
+    }
+
+    @Test fun starDialogRestoresSenderPrivacyAndServerLimit() {
+        rule.mainClock.autoAdvance = false
+        val channel = TdApi.Chat().apply {
+            id = -777
+            title = "My Channel"
+            type = TdApi.ChatTypeSupergroup(777, true)
+            positions = emptyArray()
+            permissions = TdApi.ChatPermissions()
+            notificationSettings = TdApi.ChatNotificationSettings()
+        }
+        graph.td.emit(TdApi.UpdateNewChat(channel))
+        val reactors = arrayOf(
+            TdApi.PaidReactor(TdApi.MessageSenderUser(2), 100, true, false, false),
+            TdApi.PaidReactor(TdApi.MessageSenderUser(3), 80, true, false, false),
+            TdApi.PaidReactor(TdApi.MessageSenderChat(channel.id), 20, false, true, true),
+        )
+        graph.td.offlineReply = { request -> when (request) {
+            is TdApi.GetMessageAvailableReactions -> TdApi.AvailableReactions(
+                arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)), emptyArray(), emptyArray(), false, false, null)
+            is TdApi.GetOption -> TdApi.OptionValueInteger(7191)
+            is TdApi.GetMessage -> TdApi.Message().apply {
+                interactionInfo = TdApi.MessageInteractionInfo().apply {
+                    reactions = TdApi.MessageReactions().apply { paidReactors = reactors }
+                }
+            }
+            is TdApi.GetChatAvailablePaidMessageReactionSenders -> TdApi.MessageSenders(1, arrayOf(TdApi.MessageSenderChat(channel.id)))
+            else -> null
+        } }
+        var sent: Pair<Long, TdApi.PaidReactionType>? = null
+        show { StarDialog(graph, channel.id, 42, {}, { count, type -> sent = count to type }) }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitUntil(5000) { rule.onAllNodes(isToggleable() and isOff()).fetchSemanticsNodes().size == 1 }
+        rule.onNode(isToggleable()).assertIsOff()
+        rule.onNode(isToggleable()).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(7191f) }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNode(hasText("7211")).assertIsDisplayed()
+        capture("star-channel-preview", isToggleable())
+        rule.onNode(hasText("Send", substring = true) and hasClickAction()).performClick()
+        assertEquals(7191L, sent?.first)
+        assertEquals(channel.id, (sent?.second as TdApi.PaidReactionTypeChat).chatId)
+    }
+
+    @Test fun changingAiModelRefreshesTheTranslation() {
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat/completions") { exchange ->
+            val input = org.json.JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
+            requests.incrementAndGet()
+            val output = """{"choices":[{"message":{"content":"Translation ${input.getString("model")}"}}]}""".toByteArray()
+            exchange.sendResponseHeaders(200, output.size.toLong())
+            exchange.responseBody.use { it.write(output) }
+        }
+        server.start()
+        try {
+            graph.appearance.update { it.copy(aiProvider = "Fixture", aiProviders = "Fixture;http://127.0.0.1:${server.address.port}", aiModel = "first", aiApiKey = "test-only") }
+            val translations = ChatTranslation().apply { mode = TranslationMode.AI }
+            val message = UiMessage(1, 2, false, 1, "Original", emptyList(), TdApi.MessageText(), 0,
+                pending = false, failed = false, edited = false, read = true, service = false,
+                mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+            show { androidx.compose.material3.Text(translations.display(message, graph, "ru", true).text) }
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("Translation first")).fetchSemanticsNodes().isNotEmpty() }
+            graph.appearance.update { it.copy(aiModel = "second") }
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("Translation second")).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(2, requests.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun profileMoreMenuFitsTheWindowAndSetsAutoDelete() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        val requests = CopyOnWriteArrayList<TdApi.SetChatMessageAutoDeleteTime>()
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.SetChatMessageAutoDeleteTime) {
+                requests += request
+                TdApi.Ok()
+            } else null
+        }
+        show { ProfileScreen(graph, 2, 2, Navigator(mutableListOf(ProfileKey(2, 2)))) }
+        advanceLayout()
+        val window = rule.onRoot().fetchSemanticsNode().screenBounds()
+        rule.onNodeWithContentDescription("More").performClick()
+        advanceLayout()
+        val popup = rule.onNode(isPopup()).assertIsDisplayed().fetchSemanticsNode().screenBounds()
+        assertFitsWindow("Profile menu", popup, window)
+        val autoDelete = rule.onNode(hasText("Auto-Delete") and hasClickAction() and hasAnyAncestor(isPopup()))
+        assertFitsWindow("Auto-Delete item", autoDelete.assertIsDisplayed().fetchSemanticsNode().screenBounds(), window)
+        autoDelete.performClick()
+        advanceLayout()
+        rule.onNode(isPopup()).assertDoesNotExist()
+        rule.onNode(hasText("Auto-Delete") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        listOf("Off", "1 day", "1 week", "1 month").forEach { label ->
+            val option = rule.onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isDialog()))
+            assertFitsWindow(label, option.assertIsDisplayed().fetchSemanticsNode().screenBounds(), window)
+        }
+        rule.onNode(hasText("1 day") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(5000) { requests.size == 1 }
+        advanceLayout()
+        assertEquals(2L, requests.single().chatId)
+        assertEquals(86_400, requests.single().messageAutoDeleteTime)
+        rule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test fun memberTagEditorFitsTheWindowAndCancelKeepsTheTag() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        val requests = CopyOnWriteArrayList<TdApi.SetChatMemberTag>()
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.SetChatMemberTag) {
+                requests += request
+                TdApi.Ok()
+            } else null
+        }
+        show { Box(Modifier.fillMaxSize()) { TagSheetHost() } }
+        val window = rule.onRoot().fetchSemanticsNode().screenBounds()
+        val request = TagRequest(2, 1, "Jetta", "Test group", MemberTag("Developer", TagKind.Member), true)
+        rule.runOnIdle { TagSheets.current = request }
+        advanceLayout()
+        rule.onNode(hasText("Edit tag")).performClick()
+        advanceLayout()
+        val editorMatcher = hasSetTextAction() and hasText("Developer")
+        val sheet = rule.onNode(isRoot() and hasAnyDescendant(editorMatcher), useUnmergedTree = true)
+            .fetchSemanticsNode().screenBounds()
+        assertFitsWindow("Tag sheet", sheet, window)
+        val editor = rule.onNode(editorMatcher).assertIsDisplayed()
+        assertFitsWindow("Tag editor", editor.fetchSemanticsNode().screenBounds(), sheet)
+        val save = rule.onNode(hasText("Save tag") and hasClickAction()).assertIsDisplayed()
+        assertFitsWindow("Save tag", save.fetchSemanticsNode().screenBounds(), sheet)
+        val cancel = rule.onNode(hasText("Cancel") and hasClickAction()).assertIsDisplayed()
+        assertFitsWindow("Cancel", cancel.fetchSemanticsNode().screenBounds(), sheet)
+        editor.performTextReplacement("Changed tag")
+        advanceLayout()
+        rule.onNode(hasSetTextAction() and hasText("Changed tag")).assertIsDisplayed()
+        cancel.performClick()
+        advanceLayout()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.onNode(hasText("Save tag")).assertDoesNotExist()
+        rule.onNode(hasText("Edit tag") and hasClickAction()).assertIsDisplayed()
+        rule.onNode(hasText("Developer", substring = true)).assertIsDisplayed()
+        rule.runOnIdle {
+            assertEquals(request, TagSheets.current)
+            assertTrue("Cancel must not save a tag", requests.isEmpty())
+        }
+        rule.onNode(hasText("Understood") and hasClickAction()).performClick()
+        advanceLayout()
+        rule.onNode(hasText("Edit tag")).assertDoesNotExist()
+        rule.runOnIdle {
+            assertNull(TagSheets.current)
+            assertTrue("Dismiss must not save a tag", requests.isEmpty())
+        }
+    }
+
+    @Test fun forumRowsKeepTheSameHeightWithUnreadBadges() {
+        val chat = TdApi.Chat().apply {
+            id = -883
+            title = "Forum"
+            type = TdApi.ChatTypeSupergroup(883, false)
+            positions = emptyArray()
+            permissions = TdApi.ChatPermissions()
+            notificationSettings = TdApi.ChatNotificationSettings()
+        }
+        val topics = Array(3) { index -> TdApi.ForumTopic().apply {
+            info = TdApi.ForumTopicInfo().apply {
+                chatId = chat.id
+                forumTopicId = index + 1
+                name = "Topic ${index + 1}"
+                icon = TdApi.ForumTopicIcon(0x6fb9f0, 0)
+            }
+            lastMessage = TdApi.Message().apply {
+                id = index + 1L
+                senderId = TdApi.MessageSenderChat(chat.id)
+                date = 1800000000
+                content = TdApi.MessageText(TdApi.FormattedText("Last message", emptyArray()), null, null)
+            }
+            unreadCount = if (index == 0) 5 else 0
+            notificationSettings = TdApi.ChatNotificationSettings()
+        } }
+        graph.td.offlineReply = { request -> when (request) {
+            is TdApi.GetForumTopics -> TdApi.ForumTopics(3, topics, 0, 0, 0)
+            else -> null
+        } }
+        graph.td.emit(TdApi.UpdateNewChat(chat))
+        show { ForumScreen(graph, chat.id, Navigator(mutableListOf())) }
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("Topic 3")).fetchSemanticsNodes().isNotEmpty() }
+        val rows = (1..3).map { number ->
+            rule.onNode(hasText("Topic $number") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(rows[0].height, rows[1].height, 2f)
+        assertEquals(rows[1].height, rows[2].height, 2f)
+        capture("forum-compact")
+    }
+}

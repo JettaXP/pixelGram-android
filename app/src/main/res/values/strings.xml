@@ -1442,6 +1442,13 @@
     <string name="username_plain_title">%1$s belongs to</string>
     <string name="username_bought_on">This username was bought on Fragment on %1$s for</string>
     <string name="username_learn_more">Learn more</string>
+    <string name="username_collectible_card_label">Collectible username</string>
+    <string name="username_plain_card_label">Username</string>
+    <string name="username_details_unavailable">Could not load username details</string>
+    <string name="username_details_retry">Try again</string>
+    <string name="username_purchased">Purchased</string>
+    <string name="username_bought_for">Bought for</string>
+    <string name="username_palette_label">Color</string>
     <string name="balance_public">Your balance is public due to blockchain transparency.</string>
     <string name="balance_open_wallet">Open wallet</string>
     <string name="balance_open_explorer">View in explorer</string>
@@ -1678,4 +1685,6 @@
     <string name="reaction_star">Star Reaction</string>
     <string name="reaction_top">Show me in Top Senders</string>
     <string name="reaction_anon">Anonymous</string>
+    <string name="pixel_wide_posts">Full-width channel posts</string>
+    <string name="pixel_photo_carousel">Material 3 photo carousel</string>
 </resources>

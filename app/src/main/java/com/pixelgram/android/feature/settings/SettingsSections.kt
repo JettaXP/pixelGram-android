@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +66,7 @@ import com.pixelgram.android.ui.components.SegmentPosition
 import com.pixelgram.android.ui.components.SettingsGroup
 import com.pixelgram.android.ui.components.SettingsItem
 
-enum class Tone { Primary, Secondary, Tertiary, Error }
+enum class Tone { Blue, Green, Orange, Pink, Primary, Secondary, Tertiary, Error }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @androidx.compose.runtime.Composable
@@ -80,29 +81,28 @@ fun SettingsSection.shape(): androidx.compose.ui.graphics.Shape = when (this) {
     else -> androidx.compose.material3.MaterialShapes.Circle
 }.toShape()
 
-fun Tone.container(scheme: ColorScheme): Color = when (this) {
-    Tone.Primary -> scheme.primaryContainer
-    Tone.Secondary -> scheme.secondaryContainer
-    Tone.Tertiary -> scheme.tertiaryContainer
-    Tone.Error -> scheme.errorContainer
+private fun Tone.swatch(scheme: ColorScheme, tone: Double): Color {
+    val base = com.google.android.material.color.utilities.Hct.fromInt(scheme.primary.toArgb())
+    return Color(com.google.android.material.color.utilities.Hct.from(
+        (base.hue + ordinal * 45.0) % 360.0,
+        maxOf(42.0, base.chroma),
+        tone,
+    ).toInt())
 }
 
-fun Tone.content(scheme: ColorScheme): Color = when (this) {
-    Tone.Primary -> scheme.onPrimaryContainer
-    Tone.Secondary -> scheme.onSecondaryContainer
-    Tone.Tertiary -> scheme.onTertiaryContainer
-    Tone.Error -> scheme.onErrorContainer
-}
+fun Tone.container(scheme: ColorScheme, dark: Boolean): Color = swatch(scheme, if (dark) 34.0 else 88.0)
+
+fun Tone.content(scheme: ColorScheme, dark: Boolean): Color = swatch(scheme, if (dark) 94.0 else 18.0)
 
 enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVector, val tone: Tone) {
-    Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Primary),
+    Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Blue),
     Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Tertiary),
-    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Primary),
+    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Orange),
     Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Error),
     Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Secondary),
-    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Tertiary),
-    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Primary),
-    Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Secondary),
+    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Pink),
+    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Green),
+    Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Primary),
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -143,16 +143,17 @@ fun SettingsSectionScreen(graph: AppGraph, section: String, navigator: Navigator
 @Composable
 fun ComingSoon(icon: ImageVector, tone: Tone, title: String = stringResource(R.string.section_soon_title)) {
     val scheme = MaterialTheme.colorScheme
+    val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(tone.container(scheme)),
+            Modifier.size(88.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(tone.container(scheme, dark)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = tone.content(scheme), modifier = Modifier.size(40.dp))
+            Icon(icon, null, tint = tone.content(scheme, dark), modifier = Modifier.size(40.dp))
         }
         Text(title, style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)
         Text(

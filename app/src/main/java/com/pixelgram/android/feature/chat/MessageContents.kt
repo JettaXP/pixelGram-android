@@ -189,16 +189,26 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
     video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { onNeedFile(it.id) } }
     val path = localPath(video.video, files)
     val context = LocalContext.current
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val autoplay = remember(path, context) { path != null && inlineAutoplayAllowed(context) }
-    if (autoplay && path != null) {
-        InlineAutoplayVideo(message, video, path)
-        return
+    var visible by remember(path) { mutableStateOf(false) }
+    var ready by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(visible, lifecycle, autoplay) {
+        ready = false
+        if (visible && autoplay && lifecycle == Lifecycle.State.RESUMED) {
+            delay(250)
+            ready = true
+        }
     }
-    val ratio = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.6f, 1.9f) else 1.6f
+    Box(Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
+    if (ready && path != null) {
+        InlineAutoplayVideo(message, video, path)
+        return@Box
+    }
+    val ratio = videoAspectRatio(video.width, video.height)
     Box(
         Modifier
             .padding(2.dp)
-            .widthIn(max = 300.dp)
             .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
@@ -215,7 +225,11 @@ private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, 
             Text(duration(video.duration), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }
+    }
 }
+
+internal fun videoAspectRatio(width: Int, height: Int, pixelRatio: Float = 1f): Float =
+    if (width > 0 && height > 0 && pixelRatio.isFinite() && pixelRatio > 0f) width * pixelRatio / height else 1.6f
 
 private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
     return runCatching {
@@ -256,11 +270,20 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
             kotlinx.coroutines.delay(200)
         }
     }
-    val ratio = if (video.width > 0 && video.height > 0) (video.width.toFloat() / video.height).coerceIn(0.6f, 1.9f) else 1.6f
+    var ratio by remember(player) { mutableStateOf(videoAspectRatio(video.width, video.height)) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) ratio = videoAspectRatio(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
+            }
+        }
+        player.addListener(listener)
+        listener.onVideoSizeChanged(player.videoSize)
+        onDispose { player.removeListener(listener) }
+    }
     Box(
         Modifier
             .padding(2.dp)
-            .widthIn(max = 300.dp)
             .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
@@ -751,7 +774,7 @@ internal fun EmojiTapEffect(
                         fallback = null,
                         onStart = {
                             if (effect.remote && visible && window.isWindowFocused && lifecycle == Lifecycle.State.RESUMED) {
-                                graph.td.fire(TdApi.SendChatAction(message.chatId, null, null, TdApi.ChatActionWatchingAnimations(emoji)))
+                                graph.td.fire(TdApi.SendChatAction(message.chatId, message.topicId.takeIf { it != 0 }?.let { TdApi.MessageTopicForum(it) }, null, TdApi.ChatActionWatchingAnimations(emoji)))
                             }
                         },
                     ) { effects.removeAll { it.id == effect.id } }
@@ -816,7 +839,6 @@ private fun StickerViewContent(
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             still && thumb != null -> AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-            path != null && sticker.format is TdApi.StickerFormatTgs && maxPx > HardwareTgsThresholdPx -> TgsFrame(path, thumb, sticker.emoji, animate = !still, modifier = Modifier.fillMaxSize())
             path != null && sticker.format is TdApi.StickerFormatTgs -> com.pixelgram.android.ui.components.EmojiRenderer.Frame(path, Modifier.fillMaxSize(), null, maxPx, animate = !still)
             still && sticker.format !is TdApi.StickerFormatWebp && rasterThumb -> LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
             path != null && sticker.format is TdApi.StickerFormatWebm && !video -> {
@@ -860,8 +882,6 @@ private fun TgsFrame(path: String, thumb: String?, emoji: String, animate: Boole
     )
     com.airbnb.lottie.compose.LottieAnimation(composition = composition, progress = { progress }, modifier = modifier)
 }
-
-private const val HardwareTgsThresholdPx = 256
 
 @Composable
 private fun PlaceCard(location: TdApi.Location, title: String?, address: String?, content: Color) {

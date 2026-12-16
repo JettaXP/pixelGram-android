@@ -121,7 +121,7 @@ fun CustomEmojiView(id: Long, fallback: String, modifier: Modifier = Modifier, s
     Box(sized, contentAlignment = Alignment.Center) {
         when {
             current == null || path == null -> Fallback(fallback, size)
-            current.format is TdApi.StickerFormatTgs -> EmojiRenderer.Frame(path, Modifier.matchParentSize(), if (repaint) tint else null)
+            current.format is TdApi.StickerFormatTgs -> EmojiRenderer.Frame(path, Modifier.matchParentSize(), if (repaint) tint else null, animate = animate)
             else -> AsyncImage(model = File(path), contentDescription = fallback, modifier = painted)
         }
     }

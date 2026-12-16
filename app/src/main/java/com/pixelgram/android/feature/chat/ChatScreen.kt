@@ -257,7 +257,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val uploading = remember(ui.messages) { ui.messages.uploadLabel() }
     val ownActivity = if (uploading != 0) uploading else composing
     val scheduled by controller.scheduled.collectAsState()
-    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val narrow = windowWidth < with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
     val scheduleInMenu = narrow && scheduled.isNotEmpty()
     var scheduledMenu by remember(controller) { mutableStateOf(false) }
     var scheduledOpen by remember(controller) { mutableStateOf(false) }
@@ -282,8 +283,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         if (!ui.channel || count !in 1L..10000L) return
         graph.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
             runCatching {
-                graph.td.send(TdApi.AddPendingPaidMessageReaction(chatId, post.id, count, type))
-                graph.td.send(TdApi.CommitPendingPaidMessageReactions(chatId, post.id))
+                sendStarReaction(graph.td, chatId, post.id, count, type)
             }.onSuccess { wave++ }.onFailure { com.pixelgram.android.ui.components.Notice.show(it.message.orEmpty()) }
         }
     }
@@ -368,7 +368,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             if (index >= 0) {
                 if (kotlin.math.abs(listState.firstVisibleItemIndex - index) > 30) listState.scrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
                 listState.animateScrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
-                highlighted = controller.state.value.messages[index].id
+                highlighted = controller.state.value.messages.getOrNull(index)?.id
                 kotlinx.coroutines.delay(HighlightMs)
                 highlighted = null
             }
@@ -404,7 +404,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         }
     }
     val nearTop by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= ui.messages.size - 10 } }
-    LaunchedEffect(nearTop, ui.loading) { if (nearTop && !ui.loading && ui.messages.isNotEmpty()) controller.loadMore() }
+    LaunchedEffect(controller, nearTop, ui.messages.lastOrNull()?.id) {
+        if (nearTop && !ui.reachedEnd && ui.messages.isNotEmpty()) controller.loadMore()
+    }
     val newest = ui.messages.firstOrNull()?.id
     var seenNewest by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(newest) {
@@ -519,14 +521,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 actions = {
                     if (scheduleInMenu) Box {
                         IconButton(onClick = { scheduledMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
-                        androidx.compose.material3.DropdownMenu(expanded = scheduledMenu, onDismissRequest = { scheduledMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.scheduled_title)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) }, onClick = {
-                                scheduledMenu = false
+                        com.pixelgram.android.ui.components.ExpressiveMenu(scheduledMenu, { scheduledMenu = false },
+                            com.pixelgram.android.ui.components.MenuEntry(Icons.Rounded.Schedule, stringResource(R.string.scheduled_title)) {
                                 scheduledOpen = true
-                            })
-                        }
+                            },
+                        )
                     }
-                    IconButton(onClick = { navigator.open(profileKey) }, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { navigator.open(profileKey) }, modifier = Modifier.size(48.dp), shape = androidx.compose.ui.graphics.RectangleShape) {
                         val info = ui.topicInfo
                         if (info != null) TopicIcon(info, 40.dp) else Avatar(
                             title = ui.title,
@@ -715,10 +716,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 }
 
                 itemsIndexed(ui.messages, key = { _, m -> m.id }, contentType = { _, m -> if (m.service) "service" else "bubble" }) { index, message ->
+                    val visible by remember(listState, message.id) { derivedStateOf {
+                        listState.layoutInfo.visibleItemsInfo.any { it.key == message.id }
+                    } }
                     val older = ui.messages.getOrNull(index + 1)
                     val newer = ui.messages.getOrNull(index - 1)
-                    val joinsAbove = older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
-                    val joinsBelow = newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
+                    val joinsAbove = !ui.channel && older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
+                    val joinsBelow = !ui.channel && newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
                     Column(Modifier.animateItem()) {
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
@@ -730,7 +734,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
-                            SwipeToReply(onReply = swipeReply, enabled = ui.canSend && !deletedUser) {
+                            SwipeToReply(onReply = swipeReply, enabled = !deletedUser && (ui.canSend || ui.channel && appearance.channelSwipe == "forward" && chat?.hasProtectedContent != true)) {
                                 val reply = message.replyToId.takeIf { it != 0L }?.let { id ->
                                     ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id]
                                 }
@@ -773,7 +777,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                             )
                                         }
                                     } else null,
-                                    message = translations.display(message, graph, language),
+                                    message = translations.display(message, graph, language, visible),
                                     senderName = (if (guest) sender?.name?.let { stringResource(R.string.guest_bot_for, it, guestCaller) } else sender?.name)?.takeIf { !joinsAbove || guest },
                                     senderAvatar = if (group && !message.outgoing && message.content !is TdApi.MessageGift && message.content !is TdApi.MessageUpgradedGift && message.content !is TdApi.MessageGiftedPremium && message.content !is TdApi.MessageGiftedStars) {
                                         {
@@ -1518,7 +1522,7 @@ internal fun MessageBubble(
                         latestTap(pointAt(up.position.x, up.position.y), up.uptimeMillis)
                     }
                 }
-                .padding(top = if (joinsAbove) 2.dp else 6.dp),
+                .padding(top = if (channelPost) 10.dp else if (joinsAbove) 2.dp else 6.dp),
             horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -1548,7 +1552,7 @@ internal fun MessageBubble(
                 color = container,
                 contentColor = onContainer,
                 modifier = Modifier
-                    .then(if (channelPost) Modifier.fillMaxWidth() else Modifier.widthIn(max = 320.dp))
+                    .then(if (channelPost && prefs.wideChannelPosts) Modifier.fillMaxWidth() else Modifier.widthIn(max = 320.dp))
                     .onGloballyPositioned {
                         bounds = it.boundsInWindow()
                         onBubbleWidth(it.size.width)
@@ -1661,7 +1665,7 @@ internal fun MessageBubble(
                     val photoMeta = photos.isNotEmpty() && (previewBelow || message.text.isBlank()) && showMeta
                     val preview: @Composable () -> Unit = {
                         if (photos.isNotEmpty()) Box {
-                            PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia)
+                            PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia, wide = channelPost && prefs.wideChannelPosts)
                             if (photoMeta) {
                                 Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                                     Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
@@ -1735,7 +1739,7 @@ internal fun MessageBubble(
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
                     if (!showMeta || reactionGhosts.isNotEmpty()) {
-                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 6.dp, top = 2.dp)) {
+                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(horizontal = 8.dp)) {
                             message.reactions.forEach { reaction ->
                                 if (reaction.emoji == PaidStar) {
                                     StarChip(reaction.count, onReact)
@@ -2232,7 +2236,26 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
 }
 
 @Composable
-private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false) {
+internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false, wide: Boolean = false) {
+    val width = if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 312.dp)
+    if (photos.size > 1 && onPick == null && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
+        val state = androidx.compose.material3.carousel.rememberCarouselState { photos.size }
+        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
+            state = state,
+            preferredItemWidth = 240.dp,
+            modifier = width.fillMaxWidth().height(244.dp),
+            itemSpacing = 4.dp,
+        ) { index ->
+            val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
+            val path = photo.localPath ?: files[photo.mediaFileId]
+            if (path == null) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
+            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(16.dp)).clickable { onOpen(photos, index) }) {
+                AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                TransferOverlay(photo.mediaFileId, Modifier.matchParentSize())
+            }
+        }
+        return
+    }
     val rows = when (photos.size) {
         1 -> listOf(photos)
         2 -> listOf(photos)
@@ -2240,7 +2263,7 @@ private fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFi
         4 -> photos.chunked(2)
         else -> listOf(photos.take(2)) + photos.drop(2).chunked(3)
     }
-    Column(Modifier.widthIn(max = 312.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(width, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         var offset = 0
         rows.forEachIndexed { rowIndex, row ->
             val start = offset
@@ -2351,11 +2374,12 @@ private fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeedF
 
 @Composable
 internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onClose: () -> Unit) {
+    if (photos.isEmpty()) return
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start) { photos.size }
+        val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = start.coerceIn(photos.indices)) { photos.size }
         val scope = rememberCoroutineScope()
         var dragY by remember { mutableFloatStateOf(0f) }
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -2376,7 +2400,7 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - progress }.background(Color.Black))
             androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - progress * 0.6f }) { page ->
-                val photo = photos[page]
+                val photo = photos.getOrNull(page) ?: return@HorizontalPager
                 val path = photo.localPath ?: files[photo.mediaFileId]
                 if (path == null) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
                 var scale by remember { mutableStateOf(1f) }
@@ -2438,6 +2462,25 @@ internal fun PhotoViewer(photos: List<UiMessage>, start: Int, files: Map<Int, St
                             }
                         },
                 )
+            }
+            val current = photos.getOrNull(pager.currentPage)
+            val caption = current?.takeIf { it.text.isNotBlank() } ?: current?.albumId?.takeIf { it != 0L }?.let { album ->
+                photos.firstOrNull { it.albumId == album && it.text.isNotBlank() }
+            }
+            if (caption != null) key(caption.id) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.68f),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = 1f - progress },
+                ) {
+                    Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        com.pixelgram.android.ui.components.OverlayEmojiText(
+                            androidx.compose.ui.text.AnnotatedString(caption.text),
+                            com.pixelgram.android.ui.components.customEmojiSlots(caption.entities, caption.text),
+                            style = MaterialTheme.typography.bodyLarge, color = Color.White,
+                        )
+                    }
+                }
             }
             IconButton(onClick = onClose, modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(8.dp)) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.action_close), tint = Color.White)
@@ -2827,14 +2870,13 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                 draft = RichDraft()
             }
             sendDraftHolder.value = sendDraft
-            var inputHeight by remember { mutableStateOf(0) }
             val baseButton = if (telegramStyle) 48.dp else 56.dp
-            val buttonSize = if (telegramStyle) maxOf(baseButton, with(androidx.compose.ui.platform.LocalDensity.current) { inputHeight.toDp() }) else baseButton
-            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
+            val buttonSize = baseButton
+            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
                 Surface(
                     shape = if (telegramStyle) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
                     color = if (telegramStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.weight(1f).heightIn(min = baseButton).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()).onSizeChanged { inputHeight = it.height }
+                    modifier = Modifier.weight(1f).heightIn(min = baseButton).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
                         .graphicsLayer {
                             val eaten = if (voice.active && !voice.locked) (-voice.drag - EatStart.toPx()).coerceAtLeast(0f) else 0f
                             if (eaten > 0f) {
@@ -3162,31 +3204,14 @@ private fun FormatPopup(
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val gap = with(density) { 8.dp.roundToPx() }
-    val provider = remember(draft.value.selection, gap) {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect,
-                windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                popupContentSize: androidx.compose.ui.unit.IntSize,
-            ): androidx.compose.ui.unit.IntOffset {
-                val maxX = (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap)
-                val x = (menu.rect.center.x - popupContentSize.width / 2f).toInt().coerceIn(gap, maxX)
-                val maxY = (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap)
-                val above = menu.rect.top.toInt() - popupContentSize.height - gap
-                val below = menu.rect.bottom.toInt() + gap
-                val y = when {
-                    above >= gap -> above
-                    below <= maxY -> below
-                    else -> above.coerceIn(gap, maxY)
-                }
-                return androidx.compose.ui.unit.IntOffset(x, y)
-            }
-        }
-    }
+    val provider = remember(gap) { SelectionPopupPosition(gap) }
     val selected = !draft.value.selection.collapsed
     val canClear = remember(draft, markdown) { draft.hasFormatting(markdown) }
-    androidx.compose.ui.window.Popup(popupPositionProvider = provider, onDismissRequest = onDismiss) {
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+    ) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
             if (!formatting) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
@@ -3228,6 +3253,27 @@ private fun FormatPopup(
                 }
             }
         }
+    }
+}
+
+internal class SelectionPopupPosition(private val gap: Int) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect,
+        windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        popupContentSize: androidx.compose.ui.unit.IntSize,
+    ): androidx.compose.ui.unit.IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap)
+        val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(gap, maxX)
+        val maxY = (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap)
+        val above = anchorBounds.top - popupContentSize.height - gap
+        val below = anchorBounds.bottom + gap
+        val y = when {
+            above >= gap -> above
+            below <= maxY -> below
+            else -> above.coerceIn(gap, maxY)
+        }
+        return androidx.compose.ui.unit.IntOffset(x, y)
     }
 }
 
@@ -4003,7 +4049,9 @@ private fun TextWithMeta(lastLine: Float, showMeta: Boolean, modifier: Modifier 
 
 @Composable
 private fun ReactionFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+    androidx.compose.ui.layout.Layout({
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp, content = content)
+    }, modifier) { measurables, constraints ->
         val gap = 4.dp.roundToPx()
         val metaGap = 8.dp.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)

@@ -837,16 +837,9 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) -> androidx.compose.ui.graphics.Shape) -> Unit) {
-    androidx.compose.material3.Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        color = Color.Transparent,
-        shadowElevation = 6.dp,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-            content { i ->
-                com.pixelgram.android.ui.components.segmentShape(com.pixelgram.android.ui.components.segmentPosition(i, count))
-            }
-        }
+    val shapes = List(count) { androidx.compose.material3.MenuDefaults.itemShape(it, count).shape }
+    androidx.compose.material3.DropdownMenuGroup(shapes = androidx.compose.material3.MenuDefaults.groupShape(0, 1)) {
+        content { shapes[it] }
     }
 }
 
@@ -854,21 +847,17 @@ internal fun PlayerMenuGroup(count: Int, content: @Composable (segment: (Int) ->
 @Composable
 internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, error: Boolean = false, trailing: Boolean = false, checked: Boolean = false, onClick: () -> Unit) {
     val tint = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        if (checked) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
-        else if (trailing) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(label, color = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
+        leadingIcon = { Icon(icon, null, tint = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
+        trailingContent = if (checked || trailing) ({
+            if (checked) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+            else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        }) else null,
+        shape = shape,
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

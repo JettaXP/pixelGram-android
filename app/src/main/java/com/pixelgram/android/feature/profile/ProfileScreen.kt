@@ -496,7 +496,8 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     phoneDetails = phoneDetails,
                     hidePhone = appearance.hidePhone,
                     bioText = bioText,
-                    onUsername = { if (self) navigator.open(com.pixelgram.android.nav.UsernameKey) else collectible = it },
+                    onUsername = { collectible = it },
+                    onEditUsername = if (self) ({ navigator.open(com.pixelgram.android.nav.UsernameKey) }) else null,
                     onQr = { showQr = true },
                     onNoteChanged = { scope.launch { full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull() } },
                 )
@@ -525,7 +526,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     }
     }
     MediaSelectionBar(graph, navigator)
-    collectible?.let { name -> UsernameSheet(graph, name, if (userId != 0L) userId else chatId) { collectible = null } }
+    collectible?.let { name -> UsernameSheet(graph, name, if (userId != 0L) TdApi.MessageSenderUser(userId) else TdApi.MessageSenderChat(chatId)) { collectible = null } }
     if (showQr && username != null) ProfileQrSheet(username) { showQr = false }
     if (confirmLeave && group != null) {
         ChatRemovalDialog(
@@ -760,9 +761,9 @@ private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: 
     val title = chat?.title.orEmpty()
     androidx.compose.material3.DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
-            var group1 = 1
+            var group1 = if (shareLink != null) 1 else 0
             if (groupFull?.linkedChatId?.takeIf { it != 0L } != null) group1++
-            com.pixelgram.android.feature.player.PlayerMenuGroup(group1) { segment ->
+            if (group1 > 0) com.pixelgram.android.feature.player.PlayerMenuGroup(group1) { segment ->
                 var at = 0
                 if (shareLink != null) {
                     at++
@@ -1034,85 +1035,6 @@ private fun RatingSheet(rating: TdApi.UserRating, name: String, onDismiss: () ->
                 Text(stringResource(R.string.rating_text, name), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { sheetScope.launch { sheet.hide() }.invokeOnCompletion { open = false } }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_understood)) }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun UsernameSheet(graph: AppGraph, name: String, ownerId: Long, onDismiss: () -> Unit) {
-    val info by produceState<TdApi.CollectibleItemInfo?>(null, name) {
-        value = runCatching { graph.td.send(TdApi.GetCollectibleItemInfo(TdApi.CollectibleItemTypeUsername(name))) }.getOrNull()
-    }
-    val snapshot by graph.store.snapshot.collectAsState()
-    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
-    val context = LocalContext.current
-    val copiedText = stringResource(R.string.profile_copied)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(80.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onPrimary)
-            }
-            Spacer(Modifier.height(16.dp))
-            val item = info
-            val accent = MaterialTheme.colorScheme.primary
-            val title = androidx.compose.ui.text.buildAnnotatedString {
-                val template = stringResource(if (item != null) R.string.username_collectible_title else R.string.username_plain_title, "\u0000")
-                val parts = template.split("\u0000")
-                append(parts[0])
-                withStyle(androidx.compose.ui.text.SpanStyle(color = accent)) { append("@$name") }
-                if (parts.size > 1) append(parts[1])
-            }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 26.dp))
-            val owner = snapshot.users[ownerId]
-            if (owner != null) {
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
-                        com.pixelgram.android.ui.components.Avatar(owner.name, ownerId, owner.localPhoto ?: snapshot.files[owner.photoFileId], owner.minithumb, 30.dp)
-                        Spacer(Modifier.size(8.dp))
-                        Text(owner.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    }
-                }
-            }
-            if (item != null) {
-                Spacer(Modifier.height(16.dp))
-                val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.purchaseDate * 1000L))
-                val fiat = java.text.NumberFormat.getCurrencyInstance().apply { runCatching { currency = java.util.Currency.getInstance(item.currency) } }.format(java.math.BigDecimal.valueOf(item.amount, 2))
-                val text = androidx.compose.ui.text.buildAnnotatedString {
-                    append(stringResource(R.string.username_bought_on, date))
-                    append(" ")
-                    appendInlineContent("gram", "TON")
-                    append(" ${formatAmount(item.cryptocurrencyAmount, 9)} ($fiat)")
-                }
-                Text(
-                    text,
-                    inlineContent = mapOf("gram" to androidx.compose.foundation.text.InlineTextContent(androidx.compose.ui.text.Placeholder(androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp), androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp), androidx.compose.ui.text.PlaceholderVerticalAlign.Center)) {
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.mini_gram_16), null)
-                    }),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            if (item != null) Button(
-                onClick = { com.pixelgram.android.nav.PendingNav.external = item.url },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-            ) { Text(stringResource(R.string.username_learn_more)) }
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.FilledTonalButton(
-                onClick = {
-                    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(null, "https://t.me/$name"))
-                    android.widget.Toast.makeText(context, copiedText, android.widget.Toast.LENGTH_SHORT).show()
-                    close()
-                },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-            ) { Text(stringResource(R.string.profile_copy_link)) }
         }
     }
 }

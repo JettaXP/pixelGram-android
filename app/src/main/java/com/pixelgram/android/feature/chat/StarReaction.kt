@@ -6,7 +6,6 @@ import androidx.compose.ui.res.stringResource
 import org.drinkless.tdlib.TdApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -18,10 +17,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private val starSending = Mutex()
+
+internal suspend fun sendStarReaction(td: com.pixelgram.android.td.TdClient, chatId: Long, messageId: Long, count: Long, type: TdApi.PaidReactionType?) = starSending.withLock {
+    require(count in 1L..10000L)
+    val available = td.send(TdApi.GetMessageAvailableReactions(chatId, messageId, 5))
+    check(PaidStar in available.keysFor(true))
+    td.send(TdApi.AddPendingPaidMessageReaction(chatId, messageId, count, type))
+    try {
+        td.send(TdApi.CommitPendingPaidMessageReactions(chatId, messageId))
+    } catch (error: Exception) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { td.send(TdApi.RemovePendingPaidMessageReactions(chatId, messageId)) }
+        }
+        throw error
+    }
+}
 
 internal const val PaidStar = "paid:star"
 internal const val ChooseStars = "paid:choose"
@@ -84,9 +103,19 @@ internal fun StarDialog(graph: AppGraph, chatId: Long, messageId: Long, close: (
     var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableIntStateOf(1) }
     var show by remember { mutableStateOf(true) }
+    var allowed by remember { mutableStateOf(false) }
+    var limit by remember { mutableIntStateOf(10000) }
     LaunchedEffect(chatId, messageId) {
+        val available = runCatching { graph.td.send(TdApi.GetMessageAvailableReactions(chatId, messageId, 5)) }.getOrNull()
+        val maximum = runCatching { graph.td.send(TdApi.GetOption("paid_reaction_star_count_max")) as? TdApi.OptionValueInteger }.getOrNull()?.value
+        limit = maximum?.coerceIn(1L, 10000L)?.toInt() ?: 10000
         reactors = runCatching { graph.td.send(TdApi.GetMessage(chatId, messageId)).interactionInfo?.reactions?.paidReactors?.toList().orEmpty() }.getOrDefault(emptyList())
+        reactors.firstOrNull { it.isMe }?.let { own ->
+            show = !own.isAnonymous
+            sender = own.senderId ?: self
+        }
         channels = runCatching { graph.td.send(TdApi.GetChatAvailablePaidMessageReactionSenders(chatId)).senders.filterIsInstance<TdApi.MessageSenderChat>() }.getOrDefault(emptyList())
+        allowed = available?.keysFor(true)?.contains(PaidStar) == true
     }
     fun label(id: TdApi.MessageSender?): String = when (id) {
         is TdApi.MessageSenderUser -> graph.store.snapshot.value.users[id.userId]?.name
@@ -131,12 +160,17 @@ internal fun StarDialog(graph: AppGraph, chatId: Long, messageId: Long, close: (
                 StarMark(Modifier.size(28.dp))
                 Text(amount.toString(), style = MaterialTheme.typography.headlineMedium)
             }
-            Slider(value = amount.toFloat(), onValueChange = { amount = it.roundToInt() }, valueRange = 1f..10000f)
-            LookaheadScope {
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    starLeaders(reactors, sender, amount.toLong(), show).forEachIndexed { index, leader ->
-                        key(if (leader.mine) "mine" else leader.sender ?: index) {
-                            Column(Modifier.weight(1f).animateBounds(this@LookaheadScope), horizontalAlignment = Alignment.CenterHorizontally) {
+            Slider(value = amount.toFloat(), onValueChange = { amount = it.roundToInt().coerceIn(1, limit) }, valueRange = 1f..maxOf(2, limit).toFloat(), enabled = allowed && limit > 1)
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                val leaders = starLeaders(reactors, sender, amount.toLong(), show)
+                val leaderWidth = maxWidth / maxOf(1, leaders.size)
+                LazyRow(userScrollEnabled = false) {
+                    itemsIndexed(leaders, key = { index, leader -> if (leader.mine) "mine" else when (val id = leader.sender) {
+                        is TdApi.MessageSenderUser -> "user:${id.userId}"
+                        is TdApi.MessageSenderChat -> "chat:${id.chatId}"
+                        else -> "anonymous:$index"
+                    } }) { _, leader ->
+                            Column(Modifier.width(leaderWidth).animateItem(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 face(leader.sender, leader.anonymous, true)
                                 Text(if (leader.anonymous) anonymous else label(leader.sender), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +178,6 @@ internal fun StarDialog(graph: AppGraph, chatId: Long, messageId: Long, close: (
                                     Text(leader.stars.toString(), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -154,7 +187,7 @@ internal fun StarDialog(graph: AppGraph, chatId: Long, messageId: Long, close: (
             }
         }
     }, confirmButton = {
-        Button(modifier = Modifier.fillMaxWidth(), onClick = {
+        Button(modifier = Modifier.fillMaxWidth(), enabled = allowed, onClick = {
             val channel = sender as? TdApi.MessageSenderChat
             val type = when {
                 !show -> TdApi.PaidReactionTypeAnonymous()

@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.td.PaidMessages
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.cancel
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,6 +20,62 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ChatDeliveryTest {
+    @Test fun failedStarCommitClearsPendingBeforeAnotherSend() = runBlocking {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
+        com.pixelgram.android.td.SensitiveRequests.setEnabled(ApplicationProvider.getApplicationContext(), false)
+        val requests = mutableListOf<TdApi.Function<*>>()
+        var failCommit = true
+        graph.td.offlineReply = { request ->
+            requests += request
+            when (request) {
+                is TdApi.GetMessageAvailableReactions -> TdApi.AvailableReactions(
+                    arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)), emptyArray(), emptyArray(), false, false, null)
+                is TdApi.CommitPendingPaidMessageReactions -> if (failCommit) TdApi.Error(400, "BALANCE_TOO_LOW") else TdApi.Ok()
+                is TdApi.AddPendingPaidMessageReaction, is TdApi.RemovePendingPaidMessageReactions -> TdApi.Ok()
+                else -> null
+            }
+        }
+        try {
+            assertTrue(runCatching { sendStarReaction(graph.td, -999, 42, 1, null) }.isFailure)
+            assertTrue(requests.last() is TdApi.RemovePendingPaidMessageReactions)
+            failCommit = false
+            sendStarReaction(graph.td, -999, 42, 1, null)
+            assertTrue(requests.last() is TdApi.CommitPendingPaidMessageReactions)
+        } finally {
+            com.pixelgram.android.td.SensitiveRequests.setEnabled(ApplicationProvider.getApplicationContext(), true)
+            graph.scope.cancel()
+        }
+    }
+
+    @Test fun starReactionKeepsChannelAndAnonymousSenders() = runBlocking {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
+        com.pixelgram.android.td.SensitiveRequests.setEnabled(ApplicationProvider.getApplicationContext(), false)
+        val requests = mutableListOf<TdApi.Function<*>>()
+        graph.td.offlineReply = { request ->
+            requests += request
+            when (request) {
+                is TdApi.GetMessageAvailableReactions -> TdApi.AvailableReactions(
+                    arrayOf(TdApi.AvailableReaction(TdApi.ReactionTypePaid(), false)), emptyArray(), emptyArray(), false, false, null)
+                is TdApi.AddPendingPaidMessageReaction, is TdApi.CommitPendingPaidMessageReactions -> TdApi.Ok()
+                else -> null
+            }
+        }
+        try {
+            for (type in listOf(TdApi.PaidReactionTypeChat(-777), TdApi.PaidReactionTypeAnonymous())) {
+                requests.clear()
+                withTimeout(5000) { sendStarReaction(graph.td, -999, 42, 7191, type) }
+                assertEquals(3, requests.size)
+                val pending = requests[1] as TdApi.AddPendingPaidMessageReaction
+                assertSame(type, pending.type)
+                assertEquals(7191L, pending.starCount)
+                assertTrue(requests[2] is TdApi.CommitPendingPaidMessageReactions)
+            }
+        } finally {
+            com.pixelgram.android.td.SensitiveRequests.setEnabled(ApplicationProvider.getApplicationContext(), true)
+            graph.scope.cancel()
+        }
+    }
+
     @Test fun channelPostsAndStarReactionsAreIndependent() = runBlocking {
         val price = PaidMessages.price(-999) { request ->
             when (request) {
@@ -73,6 +132,63 @@ class ChatDeliveryTest {
             }
         } finally {
             chat.close()
+        }
+    }
+
+    @Test fun rapidHistoryRequestsStaySingleFlight() = runBlocking {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
+        val historyRequests = java.util.concurrent.atomic.AtomicInteger()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val chatData = TdApi.Chat().apply {
+            id = 624
+            type = TdApi.ChatTypePrivate(625)
+            title = "History"
+            positions = emptyArray()
+            notificationSettings = TdApi.ChatNotificationSettings()
+            permissions = TdApi.ChatPermissions()
+        }
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetChatHistory -> {
+                    historyRequests.incrementAndGet()
+                    started.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    val cursor = request.fromMessageId.takeIf { it != 0L } ?: 201L
+                    TdApi.Messages(200, Array(minOf(50, cursor.toInt() - 1)) { index ->
+                        TdApi.Message().apply {
+                            id = cursor - index - 1
+                            chatId = chatData.id
+                            senderId = TdApi.MessageSenderUser(625)
+                            date = 1000 - index
+                            content = TdApi.MessageText(TdApi.FormattedText("$index", emptyArray()), null, null)
+                        }
+                    })
+                }
+                is TdApi.GetChat -> chatData
+                is TdApi.GetChatPinnedMessage -> TdApi.Error(404, "No pinned message")
+                is TdApi.SearchChatMessages -> TdApi.Messages(0, emptyArray())
+                else -> null
+            }
+        }
+        graph.td.emit(TdApi.UpdateNewChat(chatData))
+        val controller = ChatController(graph, chatData.id)
+        try {
+            check(started.await(5, TimeUnit.SECONDS))
+            repeat(100) { controller.loadMore() }
+            assertEquals(1, historyRequests.get())
+            release.countDown()
+            for (size in 50..200 step 50) {
+                val state = withTimeout(5000) { controller.state.first { !it.loading && it.messages.size >= size } }
+                assertEquals((200L downTo (201L - size)).toList(), state.messages.map { it.id })
+                controller.loadMore()
+            }
+            withTimeout(5000) { controller.state.first { it.reachedEnd && !it.loading } }
+            assertEquals(5, historyRequests.get())
+        } finally {
+            release.countDown()
+            controller.close()
+            graph.scope.cancel()
         }
     }
 }

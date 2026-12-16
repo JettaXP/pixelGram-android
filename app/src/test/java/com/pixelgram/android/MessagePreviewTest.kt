@@ -62,7 +62,7 @@ class MessagePreviewTest {
         val current = mutableStateOf(link)
         val above = mutableStateOf(false)
         rule.setContent {
-            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, previewsAboveText = above.value)) {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, previewsAboveText = above.value, photoCarousel = false)) {
                 CompositionLocalProvider(LocalGraph provides graph) {
                     Surface {
                         MessageBubble(message = current.value, joinsAbove = false, joinsBelow = false, files = emptyMap(),
@@ -101,6 +101,39 @@ class MessagePreviewTest {
         val clock = time.fetchSemanticsNode().boundsInRoot
         assertTrue("photo=$image time=$clock", image.contains(clock.center))
         assertTrue(rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - image.bottom <= 10f)
+    }
+
+    @Test fun messageReactionsStayCompactAndRespondToTaps() {
+        val graph = AppGraph(context, offline = true)
+        val message = UiMessage(1, 42, false, 3600, "Сообщение с реакцией", emptyList(), TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0,
+            reactions = listOf(ReactionUi("👍", 2, false)))
+        var tapped: String? = null
+        var pixelsPerDp = 0f
+        rule.setContent {
+            pixelsPerDp = androidx.compose.ui.platform.LocalDensity.current.density
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface {
+                        MessageBubble(message = message, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = null, replySender = null,
+                            onReact = { tapped = it })
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val reaction = rule.onNode(isToggleable()).assertIsDisplayed()
+        val bounds = reaction.fetchSemanticsNode().boundsInRoot
+        assertTrue("Reaction must fit within 32 dp: $bounds", bounds.height <= 32f * pixelsPerDp)
+        val caption = rule.onNodeWithText(message.text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val clock = rule.onNodeWithText(messageTime(message.date), useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.top >= caption.bottom)
+        assertTrue("Reaction and time must share a row", clock.center.y in bounds.top..bounds.bottom)
+        reaction.performClick()
+        assertEquals("👍", tapped)
+        capture("compact-reactions")
     }
 
     @Test fun stickerReplyKeepsAspectAndTimeInsideImage() {

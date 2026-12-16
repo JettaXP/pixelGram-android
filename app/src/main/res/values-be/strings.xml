@@ -1486,6 +1486,13 @@
     <string name="username_plain_title">%1$s належыць</string>
     <string name="username_bought_on">Гэта імя карыстальніка куплена на Fragment %1$s за</string>
     <string name="username_learn_more">Даведацца болей</string>
+    <string name="username_collectible_card_label">Калекцыйнае імя карыстальніка</string>
+    <string name="username_plain_card_label">Імя карыстальніка</string>
+    <string name="username_details_unavailable">Не ўдалося загрузіць даныя імя карыстальніка</string>
+    <string name="username_details_retry">Паспрабаваць яшчэ раз</string>
+    <string name="username_purchased">Куплена</string>
+    <string name="username_bought_for">Цана</string>
+    <string name="username_palette_label">Колер</string>
     <string name="balance_public">Ваш баланс публічны дзякуючы празрыстасці блокчейна.</string>
     <string name="balance_open_wallet">Адкрыць гаманец</string>
     <string name="balance_open_explorer">Паглядзець у эксплореры</string>
@@ -1737,4 +1744,6 @@
     <string name="reaction_star">Зорная рэакцыя</string>
     <string name="reaction_top">Паказваць мяне сярод лідараў</string>
     <string name="reaction_anon">Ананім</string>
+    <string name="pixel_wide_posts">Допісы ў каналах на ўсю шырыню</string>
+    <string name="pixel_photo_carousel">Карусель фота Material 3</string>
 </resources>

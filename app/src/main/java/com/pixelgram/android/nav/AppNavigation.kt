@@ -94,18 +94,22 @@ object PixelLinks {
     }
 }
 
-class Navigator(private val stack: MutableList<NavKey>) {
+class Navigator(
+    private val stack: MutableList<NavKey>,
+    private val predictive: PredictiveBack = PredictiveBack(),
+    private val onBackAtRoot: () -> Unit = {},
+) {
     var lastWasPop = false
         private set
 
     fun open(key: NavKey) {
-        if (PredictiveBack.matches(key.toString(), PredictiveBack.hidden)) PredictiveBack.hidden = null
+        if (predictive.matches(key.toString(), predictive.hidden)) predictive.hidden = null
         lastWasPop = false
         stack.add(key)
     }
 
     fun openAll(keys: List<NavKey>) {
-        keys.forEach { if (PredictiveBack.matches(it.toString(), PredictiveBack.hidden)) PredictiveBack.hidden = null }
+        keys.forEach { if (predictive.matches(it.toString(), predictive.hidden)) predictive.hidden = null }
         lastWasPop = false
         stack.addAll(keys)
     }
@@ -114,6 +118,8 @@ class Navigator(private val stack: MutableList<NavKey>) {
         if (stack.size > 1) {
             lastWasPop = true
             stack.removeAt(stack.lastIndex)
+        } else {
+            onBackAtRoot()
         }
     }
 
@@ -123,9 +129,18 @@ class Navigator(private val stack: MutableList<NavKey>) {
 }
 
 @Composable
-fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
+fun AppNavigation(
+    graph: AppGraph,
+    start: List<NavKey> = listOf(MainKey),
+    onBackAtRoot: (() -> Unit)? = null,
+) {
     val stack = rememberNavBackStack(*start.toTypedArray())
-    val navigator = Navigator(stack)
+    BackHandler(enabled = stack.size == 1 && onBackAtRoot != null) {
+        onBackAtRoot?.invoke()
+    }
+    val predictive = remember { PredictiveBack() }
+    val rootBack = androidx.compose.runtime.rememberUpdatedState(onBackAtRoot)
+    val navigator = remember(stack, predictive) { Navigator(stack, predictive) { rootBack.value?.invoke() } }
     val backScope = androidx.compose.runtime.rememberCoroutineScope()
     val dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
     val swipe = remember(dispatcher) { SwipeBackInput() }
@@ -133,6 +148,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         dispatcher?.addInput(swipe)
         onDispose {
             swipe.cancel()
+            predictive.close()
             dispatcher?.removeInput(swipe)
         }
     }
@@ -141,32 +157,32 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
     androidx.compose.runtime.LaunchedEffect(dispatcher) {
         dispatcher?.transitionState?.collect { state ->
             if (state is androidx.navigationevent.NavigationEventTransitionState.InProgress) {
-                PredictiveBack.progress(state.latestEvent, currentStack.value)
+                predictive.progress(state.latestEvent, currentStack.value)
             } else {
-                PredictiveBack.released(backScope)
+                predictive.released(backScope)
             }
         }
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(currentStack, swipe, appearance.inAppBackGesture && dispatcher != null),
+        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(currentStack, swipe, predictive, appearance.inAppBackGesture && dispatcher != null),
     ) {
     com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
     NavDisplay(
         backStack = stack,
         onBack = {
-            if (PredictiveBack.phase != PredictiveBack.Commit) {
-                if (PredictiveBack.phase == PredictiveBack.Drag || PredictiveBack.phase == PredictiveBack.Cancel) PredictiveBack.commit(backScope)
+            if (predictive.phase != PredictiveBack.Commit) {
+                if (predictive.phase == PredictiveBack.Drag || predictive.phase == PredictiveBack.Cancel) predictive.commit(backScope)
                 navigator.back()
             }
         },
         transitionSpec = {
-            if (PredictiveBack.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
+            if (predictive.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
             else if (navigator.lastWasPop) NavMotion.backward()
             else NavMotion.forward()
         },
         popTransitionSpec = {
-            if (PredictiveBack.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
+            if (predictive.phase != PredictiveBack.Idle) fadeIn(tween(HoldMs), initialAlpha = 1f) togetherWith fadeOut(tween(HoldMs), targetAlpha = 1f)
             else NavMotion.backward()
         },
         predictivePopTransitionSpec = {
@@ -174,7 +190,7 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
         },
         entryDecorators = listOf(
             androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator(),
-            remember { PredictiveBackDecorator() },
+            remember(predictive) { PredictiveBackDecorator(predictive) },
         ),
         entryProvider = entryProvider {
             entry<MainKey> { MainShell(graph, navigator) }
@@ -278,6 +294,9 @@ fun AppNavigation(graph: AppGraph, start: List<NavKey> = listOf(MainKey)) {
 
 private const val HoldMs = 600
 
+internal fun completesBackGesture(progress: Float, velocity: Float) =
+    progress >= 0.4f || progress >= 0.14f && velocity >= 1800f
+
 private class SwipeBackInput : NavigationEventInput() {
     private var started = false
 
@@ -305,13 +324,14 @@ private class SwipeBackInput : NavigationEventInput() {
 private fun androidx.compose.ui.Modifier.swipeBack(
     stack: androidx.compose.runtime.State<List<NavKey>>,
     input: SwipeBackInput,
+    predictive: PredictiveBack,
     enabled: Boolean,
 ): androidx.compose.ui.Modifier = this.then(
     androidx.compose.ui.Modifier.pointerInput(enabled, input) {
         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (!enabled || stack.value.size < 2 || PredictiveBack.phase != PredictiveBack.Idle) return@awaitEachGesture
+            if (!enabled || stack.value.size < 2 || predictive.phase != PredictiveBack.Idle) return@awaitEachGesture
             var dragged = false
             var total = androidx.compose.ui.geometry.Offset.Zero
             velocity.resetTracking()
@@ -323,7 +343,7 @@ private fun androidx.compose.ui.Modifier.swipeBack(
                     if (stack.value != start || change.isConsumed) break
                     val fraction = ((change.position.x - down.position.x) / size.width).coerceIn(0f, 1f)
                     if (!change.pressed) {
-                        if (dragged && (fraction > 0.35f || velocity.calculateVelocity().x > 1200f)) input.finish()
+                        if (dragged && completesBackGesture(fraction, velocity.calculateVelocity().x)) input.finish()
                         break
                     }
                     if (!dragged) {
@@ -343,11 +363,15 @@ private fun androidx.compose.ui.Modifier.swipeBack(
     },
 )
 
-object PredictiveBack {
-    const val Idle = 0
-    const val Drag = 1
-    const val Commit = 2
-    const val Cancel = 3
+class PredictiveBack {
+    companion object {
+        const val Idle = 0
+        const val Drag = 1
+        const val Commit = 2
+        const val Cancel = 3
+        private const val CommitMs = 375
+        private const val HiddenHoldMs = 600L
+    }
 
     private val gesture = android.view.animation.PathInterpolator(0.1f, 0.1f, 0f, 1f)
     private val vertical = android.view.animation.DecelerateInterpolator()
@@ -446,41 +470,44 @@ object PredictiveBack {
     fun commitCurve(raw: Float) = emphasized.getInterpolation(raw)
     fun verticalCurve(x: Float) = vertical.getInterpolation(x)
 
-    private const val CommitMs = 375
-    private const val HiddenHoldMs = 600L
+    fun close() {
+        job?.cancel()
+        hidden = null
+        reset()
+    }
 }
 
-private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
+private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
     decorate = { entry ->
         val key = entry.contentKey.toString()
         val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         androidx.compose.runtime.DisposableEffect(key) {
-            onDispose { if (PredictiveBack.matches(key, PredictiveBack.hidden)) PredictiveBack.hidden = null }
+            onDispose { if (predictive.matches(key, predictive.hidden)) predictive.hidden = null }
         }
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier
                 .graphicsLayer {
-                    if (PredictiveBack.matches(key, PredictiveBack.hidden)) {
+                    if (predictive.matches(key, predictive.hidden)) {
                         alpha = 0f
                         return@graphicsLayer
                     }
-                    val phase = PredictiveBack.phase
+                    val phase = predictive.phase
                     if (phase == PredictiveBack.Idle) return@graphicsLayer
-                    val closing = PredictiveBack.matches(key, PredictiveBack.closingKey)
-                    val entering = PredictiveBack.matches(key, PredictiveBack.enteringKey)
+                    val closing = predictive.matches(key, predictive.closingKey)
+                    val entering = predictive.matches(key, predictive.enteringKey)
                     if (!closing && !entering) return@graphicsLayer
                     val w = size.width
                     val h = size.height
-                    val p = PredictiveBack.progress
+                    val p = predictive.progress
                     val margin = 8.dp.toPx()
                     val shift = 96.dp.toPx()
-                    val dy = PredictiveBack.touchY - PredictiveBack.startY
+                    val dy = predictive.touchY - predictive.startY
                     fun yOffset(height: Float): Float {
                         val half = h / 2f
-                        return (if (dy < 0) -1f else 1f) * PredictiveBack.verticalCurve(minOf(half, kotlin.math.abs(dy)) / half) * maxOf(0f, (h - height) / 2f - margin)
+                        return (if (dy < 0) -1f else 1f) * predictive.verticalCurve(minOf(half, kotlin.math.abs(dy)) / half) * maxOf(0f, (h - height) / 2f - margin)
                     }
                     val closeScale = 1f + (0.85f - 1f) * p
-                    val targetLeft = if (PredictiveBack.fromLeft) w - margin - w * 0.85f else (w - w * 0.85f) / 2f
+                    val targetLeft = if (predictive.fromLeft) w - margin - w * 0.85f else (w - w * 0.85f) / 2f
                     val closeLeft = targetLeft * p
                     val closeTop = (h - h * 0.85f) / 2f * p + yOffset(h * closeScale)
                     val corner = 40.dp.toPx() * p
@@ -491,8 +518,8 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                     val enterCy = h / 2f + yOffset(h * closeScale)
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                     if (phase == PredictiveBack.Commit) {
-                        val raw = PredictiveBack.commitRaw
-                        val c = PredictiveBack.commitCurve(raw)
+                        val raw = predictive.commitRaw
+                        val c = predictive.commitCurve(raw)
                         if (closing) {
                             val scale = closeScale + (1f - closeScale) * c
                             scaleX = scale
@@ -529,12 +556,12 @@ private class PredictiveBackDecorator : androidx.navigation3.runtime.NavEntryDec
                 }
                 .drawWithContent {
                     drawContent()
-                    if (PredictiveBack.phase != PredictiveBack.Idle && PredictiveBack.matches(key, PredictiveBack.enteringKey)) {
-                        val a = (if (dark) 0.8f else 0.2f) * PredictiveBack.scrim
+                    if (predictive.phase != PredictiveBack.Idle && predictive.matches(key, predictive.enteringKey)) {
+                        val a = (if (dark) 0.8f else 0.2f) * predictive.scrim
                         if (a > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = a))
                     }
                 },
-        ) { if (!PredictiveBack.matches(key, PredictiveBack.hidden)) entry.Content() }
+        ) { if (!predictive.matches(key, predictive.hidden)) entry.Content() }
     },
 )
 

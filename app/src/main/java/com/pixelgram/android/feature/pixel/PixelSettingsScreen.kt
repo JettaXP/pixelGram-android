@@ -420,7 +420,7 @@ private fun ChannelSettings(settings: AppearanceSettings, update: ((AppearanceSe
         }
         SettingsItem(
             stringResource(R.string.pixel_channel_swipe),
-            SegmentPosition.Bottom,
+            SegmentPosition.Middle,
             swipeLabel,
             Icons.Rounded.SwipeRight,
             trailing = {
@@ -429,6 +429,7 @@ private fun ChannelSettings(settings: AppearanceSettings, update: ((AppearanceSe
             onClick = { swipeMenu = true },
         )
     }
+    SettingsSwitch(stringResource(R.string.pixel_wide_posts), settings.wideChannelPosts, { v -> update { it.copy(wideChannelPosts = v) } }, SegmentPosition.Bottom)
     }
 }
 
@@ -446,6 +447,7 @@ private fun BubbleSettings(settings: AppearanceSettings, update: ((AppearanceSet
 private fun MessageSettings(settings: AppearanceSettings, open: (androidx.navigation3.runtime.NavKey) -> Unit, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.pixel_messages)) {
         SettingsSwitch(stringResource(R.string.pixel_typing_bubble), settings.typingBubble, { v -> update { it.copy(typingBubble = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_typing_bubble_sub))
+        SettingsSwitch(stringResource(R.string.pixel_photo_carousel), settings.photoCarousel, { v -> update { it.copy(photoCarousel = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.pixel_previews_above), settings.previewsAboveText, { v -> update { it.copy(previewsAboveText = v) } }, SegmentPosition.Middle, stringResource(R.string.pixel_previews_above_sub))
         SettingsSwitch(stringResource(R.string.pixel_inline_math), settings.inlineMath, { v -> update { it.copy(inlineMath = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_inline_math_sub))
     }

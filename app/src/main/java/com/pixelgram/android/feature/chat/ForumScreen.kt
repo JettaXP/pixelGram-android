@@ -82,9 +82,11 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                     if (canManage || chat?.permissions?.canCreateTopics == true) {
                         IconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.new_topic)) }
                     }
-                    IconButton(onClick = { navigator.open(ProfileKey(0, chatId)) }) {
+                    IconButton(onClick = { navigator.open(ProfileKey(0, chatId)) }, shape = androidx.compose.ui.graphics.RectangleShape) {
                         val photo = chat?.photo?.small?.id ?: 0
-                        Avatar(chat?.title.orEmpty(), chatId, snapshot.files[photo], chat?.photo?.minithumbnail?.data, 36.dp, onNeedFile = { graph.store.requestFileAsync(photo) })
+                        Avatar(chat?.title.orEmpty(), chatId, snapshot.files[photo], chat?.photo?.minithumbnail?.data, 36.dp,
+                            onNeedFile = { if (photo != 0) graph.store.requestFileAsync(photo) },
+                            kind = com.pixelgram.android.td.ChatKind.Forum, official = graph.store.isOfficial(chatId))
                     }
                 },
             )
@@ -96,7 +98,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
             return@Scaffold
         }
         LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 4.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 4.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             itemsIndexed(list, key = { _, it -> it.info.forumTopicId }) { index, topic ->
@@ -104,6 +106,8 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                     onClick = { navigator.open(ChatKey(chatId, topic.info.forumTopicId)) },
                     shapes = ListItemDefaults.segmentedShapes(index, list.size),
                     colors = com.pixelgram.android.ui.components.segmentedColors(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     leadingContent = {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                             val icon = topic.info.icon
@@ -164,7 +168,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
                     },
                     trailingContent = {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(chatListTime(topic.lastMessage?.date ?: 0), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            topic.lastMessage?.let { Text(chatListTime(it.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             when {
                                 topic.unreadCount > 0 -> Badge(
                                     containerColor = if (topic.notificationSettings.muteFor > 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,

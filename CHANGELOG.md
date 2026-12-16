@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.316
+
+- Close the chat bubble with Back and reduce extra space around message reactions.
+- Open any username in a colored card with a patterned background and Copy link. Collectible usernames also show their purchase date and price.
+- Keep bubble navigation animations separate from the main window and use official Expressive menu rows in profiles and the player.
+- Add optional wide channel posts and the official Material 3 photo carousel in pixelGram settings, both off by default.
+- Keep album captions visible when switching photos. Preserve video proportions and delay autoplay during fast scrolling.
+- Load older history safely during rapid scrolling and use the guarded renderer for animated emoji.
+- Keep the send button the same size in multiline messages and anchor the selection menu to the composer.
+- Improve quick back gestures, channel spacing and forwarding swipes. Refine forum rows, header avatars, settings colors and Edit tag transitions.
+- Translate only visible messages in the active app and refresh the cache when AI settings change.
+- Check Stars availability and limits, restore the sender and privacy, and prevent overlapping reaction requests.
+
 ## 0.2.0
 
 - Birthday drum picker, Edit info opens the Account section
