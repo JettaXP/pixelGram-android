@@ -153,7 +153,12 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val self = userId != 0L && userId == snapshot.meId
     if (self && bannerEditor) ProfileBannerEditor(graph, userId) { bannerEditor = false }
     val pickAvatar = rememberAvatarPicker(graph)
-    val title = user?.name ?: chat?.title.orEmpty()
+    val localName = graph.store.localName(userId)
+    val contactName = if (user?.contact == true && localName == null) {
+        chat?.title?.takeIf(String::isNotBlank)
+            ?: snapshot.lists.values.asSequence().flatten().firstOrNull { it.userId == userId }?.title
+    } else null
+    val title = localName ?: contactName ?: user?.name ?: chat?.title.orEmpty()
     val username = user?.username
     val storyOwnerId = if (userId != 0L) userId else chatId
     val storyOwner = snapshot.stories.firstOrNull { it.chatId == storyOwnerId && !it.archived }
@@ -263,7 +268,6 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val status = user?.let { com.pixelgram.android.ui.components.statusLine(it) } ?: channelSubtitle
-            val localName = if (userId != 0L) graph.store.localName(userId) else null
             val serverName = when {
                 user?.contact == true -> graph.store.originalName(userId) ?: graph.store.rawName(userId)
                 localName != null -> graph.store.rawName(userId)
