@@ -96,12 +96,12 @@ fun Tone.content(scheme: ColorScheme): Color = when (this) {
 
 enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVector, val tone: Tone) {
     Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Primary),
-    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Secondary),
-    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Tertiary),
+    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Primary),
+    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Primary),
     Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Error),
     Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Primary),
-    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Secondary),
-    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Tertiary),
+    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Primary),
+    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Primary),
     Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Primary),
 }
 

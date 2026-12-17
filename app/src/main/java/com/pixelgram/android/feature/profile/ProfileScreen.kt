@@ -162,11 +162,20 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             ?: snapshot.lists.values.asSequence().flatten().firstOrNull { it.userId == userId }?.title
     } else null
     val title = localName ?: contactName ?: user?.name ?: chat?.title.orEmpty()
-    val telegramName = graph.store.rawName(userId) ?: graph.store.originalName(userId)
-    LaunchedEffect(userId, user?.contact, telegramName) {
-        if (user?.contact == true && !telegramName.isNullOrBlank()) graph.store.setOriginalName(userId, telegramName)
+    val storedOriginalName = graph.store.originalName(userId)?.trim()
+    val originalNeedsRefresh = user?.contact == true && storedOriginalName == title.trim()
+    val remoteOriginalName by produceState<String?>(storedOriginalName.takeUnless { originalNeedsRefresh }, userId, user?.contact, user?.usernames, title) {
+        if (userId == 0L || user?.contact != true || (!originalNeedsRefresh && storedOriginalName != null)) return@produceState
+        val publicUsername = user.usernames.firstOrNull()
+        val remote = publicUsername?.let { name -> runCatching { graph.td.send(TdApi.SearchPublicChat(name)).title.trim() }.getOrNull() }
+        value = remote?.takeIf { it.isNotBlank() } ?: storedOriginalName ?: graph.store.rawName(userId)
+        remote?.takeIf { it.isNotBlank() }?.let { graph.store.setOriginalName(userId, it) }
     }
-    val username = user?.username
+    val telegramName = when {
+        user?.contact == true -> remoteOriginalName ?: storedOriginalName ?: graph.store.rawName(userId)
+        else -> graph.store.rawName(userId) ?: storedOriginalName
+    }
+    val username = user?.usernames?.firstOrNull() ?: user?.username
     val storyOwnerId = if (userId != 0L) userId else chatId
     val storyOwner = snapshot.stories.firstOrNull { it.chatId == storyOwnerId && !it.archived }
     val storyQueue = snapshot.stories.filterNot { it.archived }.map { it.chatId }

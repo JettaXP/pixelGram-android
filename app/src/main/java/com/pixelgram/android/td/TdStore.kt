@@ -249,9 +249,9 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateChatNotificationSettings -> chats[update.chatId]?.notificationSettings = update.notificationSettings
             is TdApi.UpdateUser -> {
                 users[update.user.id] = update.user
-                if (!update.user.isContact && local?.contains("orig_${update.user.id}") == true) {
+                if (!update.user.isContact) {
                     val fresh = listOf(update.user.firstName, update.user.lastName).filter { it.isNotBlank() }.joinToString(" ")
-                    if (fresh.isNotBlank()) local.edit().putString("orig_${update.user.id}", fresh).apply()
+                    if (fresh.isNotBlank()) setOriginalName(update.user.id, fresh)
                 }
             }
             is TdApi.UpdateUnconfirmedSession -> unconfirmedSession.value = update.session
