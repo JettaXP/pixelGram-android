@@ -46,6 +46,7 @@ data class UiMessage(
     val views: Int = 0,
     val chatId: Long = 0,
     val comments: Int = -1,
+    val commentsMessageId: Long = 0L,
     val commenters: List<Long> = emptyList(),
     val viaBotId: Long = 0,
     val markup: TdApi.ReplyMarkup? = null,
@@ -373,7 +374,15 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             while (end + 1 < sorted.size && sorted[end + 1].albumId == message.albumId) end++
             val parts = sorted.subList(index, end + 1).reversed()
             val captioned = parts.firstOrNull { it.text.isNotBlank() } ?: parts.first()
-            grouped += captioned.copy(id = parts.last().id, parts = parts, replyToId = parts.first().replyToId)
+            val commentsPost = parts.firstOrNull { it.comments >= 0 }
+            grouped += captioned.copy(
+                id = parts.last().id,
+                parts = parts,
+                replyToId = parts.first().replyToId,
+                comments = commentsPost?.comments ?: captioned.comments,
+                commentsMessageId = commentsPost?.commentsMessageId ?: captioned.commentsMessageId,
+                commenters = commentsPost?.commenters ?: captioned.commenters,
+            )
             index = end + 1
         }
         val wanted = sorted.map { it.replyToId }.filter { it != 0L && it !in messages && it !in replies }
@@ -557,7 +566,8 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     fun openComments(message: UiMessage, open: (Long, Long) -> Unit, onFailure: () -> Unit = {}) {
         scope.launch {
             try {
-                val info = graph.td.send(TdApi.GetMessageThread(chatId, message.id))
+                val messageId = message.commentsMessageId.takeIf { it != 0L } ?: message.id
+                val info = graph.td.send(TdApi.GetMessageThread(chatId, messageId))
                 if (info.chatId != 0L && info.messageThreadId != 0L) open(info.chatId, info.messageThreadId) else onFailure()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -959,6 +969,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         }.sortedByDescending { it.emoji == PaidStar },
         views = if (isChannelPost) interactionInfo?.viewCount ?: 0 else 0,
         comments = if (isChannelPost) interactionInfo?.replyInfo?.replyCount ?: -1 else -1,
+        commentsMessageId = id.takeIf { isChannelPost } ?: 0L,
         commenters = interactionInfo?.replyInfo?.recentReplierIds?.mapNotNull { (it as? TdApi.MessageSenderUser)?.userId ?: (it as? TdApi.MessageSenderChat)?.chatId }.orEmpty(),
         viaBotId = viaBotUserId,
         markup = replyMarkup,

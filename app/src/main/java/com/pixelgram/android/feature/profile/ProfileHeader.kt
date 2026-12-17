@@ -87,6 +87,8 @@ fun ProfileHeader(
     subtitleLeading: (@Composable () -> Unit)? = null,
     belowSubtitle: (@Composable () -> Unit)? = null,
     orbit: List<org.drinkless.tdlib.TdApi.UpgradedGift> = emptyList(),
+    storyOwner: com.pixelgram.android.td.StoryOwner? = null,
+    onStoryClick: (() -> Unit)? = null,
 ) {
     val snapshot by graph.store.snapshot.collectAsState()
     val banners by graph.remote.banners.collectAsState()
@@ -169,7 +171,7 @@ fun ProfileHeader(
                 }
             }
             Box(
-                Modifier.align(Alignment.TopCenter).offset(y = avatarTop * (1f - e)).graphicsLayer {
+                Modifier.align(Alignment.TopCenter).offset(y = avatarTop - 16.dp).size(AvatarSize + 32.dp).graphicsLayer {
                     alpha = (1f - e * 2.5f).coerceIn(0f, 1f)
                     val grow = 1f + e * 0.4f
                     scaleX = grow
@@ -183,14 +185,22 @@ fun ProfileHeader(
                     minithumb = if (icon != null) null else minithumb,
                     size = AvatarSize,
                     icon = icon,
-                    modifier = onAvatarClick?.let { Modifier.clickable(enabled = e < 0.3f, onClick = it) } ?: Modifier,
+                    modifier = Modifier.align(Alignment.Center).then(onAvatarClick?.let { Modifier.clickable(enabled = e < 0.3f, onClick = it) } ?: Modifier),
                     onNeedFile = { graph.store.requestFileAsync(photoFileId) },
                     official = official,
                 )
+                if (storyOwner != null && onStoryClick != null && e < 0.4f) {
+                    com.pixelgram.android.feature.stories.ProfileStoryRing(
+                        owner = storyOwner,
+                        avatarSize = AvatarSize,
+                        modifier = Modifier.align(Alignment.Center),
+                        onClick = onStoryClick,
+                    )
+                }
                 if (showCamera && e < 0.05f && onAvatarClick != null) {
                     androidx.compose.material3.FilledIconButton(
                         onClick = onAvatarClick,
-                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(40.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).offset(x = (-12).dp, y = (-12).dp).size(40.dp),
                     ) {
                         Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
                     }
@@ -271,8 +281,7 @@ fun ProfileHeader(
                     androidx.compose.animation.AnimatedContent(
                         title,
                         transitionSpec = {
-                            (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
-                                (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 })
+                            androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut()
                         },
                         label = "profile-title",
                         modifier = Modifier.weight(1f, fill = false),

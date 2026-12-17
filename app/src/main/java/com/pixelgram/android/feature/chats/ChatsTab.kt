@@ -36,7 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Forward
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.MusicNote
@@ -220,8 +220,8 @@ fun ChatsTab(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier.padding(top = CameraSize + CameraGap).animateFloatingActionButton(visible, Alignment.BottomEnd),
                     button = {
-                        val fabContainer = MaterialTheme.colorScheme.primaryContainer
-                        val pencilTint = if (fabContainer.luminance() > 0.5f) androidx.compose.ui.graphics.Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
+                        val fabContainer = MaterialTheme.colorScheme.primary
+                        val pencilTint = MaterialTheme.colorScheme.onPrimary
                         androidx.compose.material3.ToggleFloatingActionButton(
                             checked = fabMenu,
                             onCheckedChange = { fabMenu = it },
@@ -923,7 +923,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     if (forward) {
         val at = body.indexOf('\u21AA')
         if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
-            Icon(Icons.AutoMirrored.Rounded.Redo, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
         }
     }
     if (fileIcon) {

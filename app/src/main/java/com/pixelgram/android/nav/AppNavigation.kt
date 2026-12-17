@@ -129,7 +129,8 @@ class Navigator(
     }
 
     fun toChat(chatId: Long) {
-        if (stack.size >= 2 && stack[stack.lastIndex - 1] == ChatKey(chatId)) back() else open(ChatKey(chatId))
+        val previous = stack.getOrNull(stack.lastIndex - 1) as? ChatKey
+        if (previous?.chatId == chatId) back() else open(ChatKey(chatId))
     }
 
     private fun ProfileKey.sameProfile(other: ProfileKey): Boolean =

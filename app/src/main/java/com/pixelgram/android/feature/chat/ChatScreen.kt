@@ -1715,8 +1715,8 @@ internal fun MessageBubble(
                             horizontalArrangement = Arrangement.spacedBy(2.dp, if (message.outgoing) Alignment.End else Alignment.Start),
                         ) {
                             bigEmoji.forEach { (id, alt) ->
-                                if (bigEmoji.size == 1) EmojiTapEffect(alt, message, size, files, onNeedFile) { tap, _ ->
-                                    if (id != null) com.pixelgram.android.ui.components.CustomEmojiView(id, alt, tap, size = size)
+                                if (bigEmoji.size == 1) EmojiTapEffect(alt, message, size, files, onNeedFile) { tap ->
+                                    if (id != null) com.pixelgram.android.ui.components.CustomEmojiView(id, alt, tap, size = size, forceTint = true)
                                     else Box(tap.size(size), contentAlignment = Alignment.Center) {
                                         Text(alt, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.82f).toSp() }, lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { size.toSp() }, maxLines = 1)
                                     }

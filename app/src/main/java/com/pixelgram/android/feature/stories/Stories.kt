@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
@@ -103,6 +106,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 object StoryViewer {
     var chatId by mutableStateOf<Long?>(null)
@@ -190,6 +196,44 @@ fun StoryStack(graph: AppGraph, owners: List<StoryOwner>, modifier: Modifier = M
                     .padding(3.dp),
             ) {
                 Avatar(title = chat?.title.orEmpty(), seed = owner.chatId, path = snapshot.files[photo], minithumb = null, size = StackSize - 6.dp, onNeedFile = { graph.store.requestFileAsync(photo) })
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileStoryRing(owner: StoryOwner, avatarSize: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val storyIds = owner.storyIds
+    if (storyIds.isEmpty()) return
+    val containerSize = avatarSize + 32.dp
+    val center = containerSize / 2
+    val radius = avatarSize / 2 + 6.dp
+    val touchSize = 20.dp
+    val segmentLength = ((2 * PI * radius.value / storyIds.size - 3).toFloat()).coerceIn(4f, 14f).dp
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.size(containerSize)) {
+        storyIds.forEachIndexed { index, storyId ->
+            val angle = -90f + index * 360f / storyIds.size
+            val radians = Math.toRadians(angle.toDouble())
+            val x = center + radius * cos(radians).toFloat() - touchSize / 2
+            val y = center + radius * sin(radians).toFloat() - touchSize / 2
+            val color = if (storyId <= owner.maxRead) colors.outlineVariant else colors.primary
+            Surface(
+                onClick = onClick,
+                modifier = Modifier.offset(x = x, y = y).size(touchSize),
+                shape = CircleShape,
+                color = Color.Transparent,
+                contentColor = Color.Transparent,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .rotate(angle + 90f)
+                            .size(segmentLength, 3.dp)
+                            .clip(CircleShape)
+                            .background(color),
+                    )
+                }
             }
         }
     }

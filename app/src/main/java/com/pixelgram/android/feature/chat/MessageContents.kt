@@ -706,7 +706,7 @@ internal fun EmojiTapEffect(
     size: androidx.compose.ui.unit.Dp,
     files: Map<Int, String>,
     onNeedFile: (Int) -> Unit,
-    content: @Composable (Modifier, Int) -> Unit,
+    content: @Composable (Modifier) -> Unit,
 ) {
     val graph = com.pixelgram.android.LocalGraph.current
     val outgoing = message.outgoing
@@ -717,7 +717,6 @@ internal fun EmojiTapEffect(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val effects = remember(graph, message.chatId, message.id) { androidx.compose.runtime.mutableStateListOf<TapEffect>() }
     var counter by remember(message.id) { mutableStateOf(0) }
-    var runs by remember(message.id) { mutableStateOf(1) }
     fun play(sticker: TdApi.Sticker, remote: Boolean) {
         if (effects.size >= MaxTapEffects || !visible || lifecycle != Lifecycle.State.RESUMED || !window.isWindowFocused) return
         val random = kotlin.random.Random
@@ -730,28 +729,23 @@ internal fun EmojiTapEffect(
         }
         graph.td.updates.collect { event ->
             if (event is TdApi.UpdateAnimatedEmojiMessageClicked && event.chatId == message.chatId && event.messageId == message.id) {
-                runs++
                 play(event.sticker, true)
             }
         }
     }
     Box(contentAlignment = Alignment.Center) {
-        content(
-            Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }.clickable(interactionSource = null, indication = null) {
-                runs++
-                if (effects.size >= MaxTapEffects) return@clickable
-                scope.launch {
-                    val interaction = if (message.chatId != 0L && !message.pending && !message.failed) runCatching {
-                        graph.td.send(TdApi.ClickAnimatedEmojiMessage(message.chatId, message.id))
-                    }.getOrNull() else null
-                    val sticker = interaction ?: if (message.content is TdApi.MessageText) EmojiEffects.load(graph.td, emoji) else null
-                    if (sticker == null) return@launch
-                    play(sticker, false)
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                }
-            },
-            runs,
-        )
+        content(Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }.clickable(interactionSource = null, indication = null) {
+            if (effects.size >= MaxTapEffects) return@clickable
+            scope.launch {
+                val interaction = if (message.chatId != 0L && !message.pending && !message.failed) runCatching {
+                    graph.td.send(TdApi.ClickAnimatedEmojiMessage(message.chatId, message.id))
+                }.getOrNull() else null
+                val sticker = interaction ?: if (message.content is TdApi.MessageText) EmojiEffects.load(graph.td, emoji) else null
+                if (sticker == null) return@launch
+                play(sticker, false)
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            }
+        })
         val density = androidx.compose.ui.platform.LocalDensity.current
         effects.forEach { effect ->
             androidx.compose.runtime.key(effect.id) {
@@ -1115,10 +1109,10 @@ internal val StickerSize = 180.dp
 @Composable
 private fun AnimatedEmojiContent(message: UiMessage, content: TdApi.MessageAnimatedEmoji, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val sticker = content.animatedEmoji?.sticker
-    EmojiTapEffect(content.emoji, message, EmojiSize, files, onNeedFile) { tap, runs ->
+    EmojiTapEffect(content.emoji, message, EmojiSize, files, onNeedFile) { tap ->
         Box(tap.size(EmojiSize), contentAlignment = Alignment.Center) {
             if (sticker == null) Text(content.emoji, fontSize = 64.sp)
-            else OneShotSticker(sticker, files, onNeedFile, runs, Modifier.fillMaxSize(), fallback = content.emoji) {}
+            else OneShotSticker(sticker, files, onNeedFile, 1, Modifier.fillMaxSize(), fallback = content.emoji) {}
         }
     }
 }

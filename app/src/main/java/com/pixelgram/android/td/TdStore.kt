@@ -143,6 +143,12 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
 
     fun originalName(userId: Long): String? = local?.getString("orig_$userId", null)
 
+    fun showServerName(userId: Long): Boolean = local?.getBoolean("server_name_$userId", false) ?: false
+
+    fun setShowServerName(userId: Long, show: Boolean) {
+        local?.edit()?.putBoolean("server_name_$userId", show)?.apply()
+    }
+
     fun rememberOriginalName(userId: Long, name: String) {
         if (originalName(userId) == null && name.isNotBlank()) local?.edit()?.putString("orig_$userId", name.trim())?.apply()
     }

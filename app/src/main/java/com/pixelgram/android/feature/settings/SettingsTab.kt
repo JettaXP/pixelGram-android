@@ -110,7 +110,6 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     HiddenPhone("+" + formatPhone(me.phone), hidden = appearance.hidePhone)
                 }
             }
-            val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
             SettingsGroup {
                 SettingsItem(
                     title = stringResource(R.string.pixel_settings),
@@ -131,8 +130,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                         title = stringResource(section.title),
                         subtitle = stringResource(section.subtitle),
                         icon = section.icon,
-                        iconBackground = section.tone.container(MaterialTheme.colorScheme, dark),
-                        iconTint = section.tone.content(MaterialTheme.colorScheme, dark),
+                        iconBackground = section.tone.container(MaterialTheme.colorScheme),
+                        iconTint = section.tone.content(MaterialTheme.colorScheme),
                         iconShape = if (appearance.settingsShapes) section.shape() else androidx.compose.foundation.shape.CircleShape,
                         position = segmentPosition(index, sections.size),
                         onClick = { navigator.open(SettingsSectionKey(section.name)) },
@@ -146,8 +145,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.premium_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_premium),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Blue.container(MaterialTheme.colorScheme, dark),
-                    iconTint = Tone.Blue.content(MaterialTheme.colorScheme, dark),
+                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Top,
                     onClick = { navigator.open(com.pixelgram.android.nav.PremiumKey) },
                     link = "pg://premium",
@@ -156,8 +155,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.stars_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_stars),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Green.container(MaterialTheme.colorScheme, dark),
-                    iconTint = Tone.Green.content(MaterialTheme.colorScheme, dark),
+                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Middle,
                     onClick = { navigator.open(com.pixelgram.android.nav.StarsKey) },
                     link = "pg://stars",
@@ -166,8 +165,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.business_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_business),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Clover4Leaf.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Orange.container(MaterialTheme.colorScheme, dark),
-                    iconTint = Tone.Orange.content(MaterialTheme.colorScheme, dark),
+                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Bottom,
                     onClick = { navigator.open(com.pixelgram.android.nav.BusinessKey) },
                     link = "pg://business",
@@ -226,20 +225,19 @@ private fun HelpGroup(varied: Boolean) {
     )
     SettingsGroup {
         val colors = MaterialTheme.colorScheme
-        val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         val rows = listOf(
-            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramChat", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Pink),
+            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramChat", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Primary),
             HelpItem(Icons.Rounded.Public, R.string.help_site, "https://pixelgram.jettax.xyz/", androidx.compose.material3.MaterialShapes.Clover4Leaf.toShape(), Tone.Primary),
-            HelpItem(Icons.Rounded.Code, R.string.help_source, "https://github.com/JettaXP/pixelGram-android", androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), Tone.Secondary),
-            HelpItem(Icons.Rounded.Favorite, R.string.help_support, "pg://support", androidx.compose.material3.MaterialShapes.Heart.toShape(), Tone.Tertiary),
+            HelpItem(Icons.Rounded.Code, R.string.help_source, "https://github.com/JettaXP/pixelGram-android", androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), Tone.Primary),
+            HelpItem(Icons.Rounded.Favorite, R.string.help_support, "pg://support", androidx.compose.material3.MaterialShapes.Heart.toShape(), Tone.Primary),
         )
         rows.forEachIndexed { i, item ->
             SettingsItem(
                 title = stringResource(item.title),
                 icon = item.icon,
                 iconShape = if (varied) item.shape else androidx.compose.foundation.shape.CircleShape,
-                iconBackground = item.tone.container(colors, dark),
-                iconTint = item.tone.content(colors, dark),
+                iconBackground = item.tone.container(colors),
+                iconTint = item.tone.content(colors),
                 position = segmentPosition(i, rows.size),
                 onClick = { if (item.url.startsWith("pg://")) com.pixelgram.android.nav.PendingNav.link = item.url else open(item.url) },
             )

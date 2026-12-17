@@ -155,6 +155,14 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val pickAvatar = rememberAvatarPicker(graph)
     val title = user?.name ?: chat?.title.orEmpty()
     val username = user?.username
+    val storyOwnerId = if (userId != 0L) userId else chatId
+    val storyOwner = snapshot.stories.firstOrNull { it.chatId == storyOwnerId && !it.archived }
+    val storyQueue = snapshot.stories.filterNot { it.archived }.map { it.chatId }
+    LaunchedEffect(storyOwnerId) {
+        if (storyOwnerId != 0L && graph.store.snapshot.value.stories.none { it.chatId == storyOwnerId && !it.archived }) {
+            runCatching { graph.td.send(TdApi.LoadActiveStories(TdApi.StoryListMain())) }
+        }
+    }
     val group = (chat?.type as? TdApi.ChatTypeSupergroup)?.takeIf { userId == 0L }
     val supergroup by produceState<TdApi.Supergroup?>(null, group?.supergroupId) {
         value = group?.let { runCatching { graph.td.send(TdApi.GetSupergroup(it.supergroupId)) }.getOrNull() }
@@ -255,10 +263,14 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val status = user?.let { com.pixelgram.android.ui.components.statusLine(it) } ?: channelSubtitle
-            val serverName = if (userId != 0L) graph.store.originalName(userId) ?: (if (graph.store.localName(userId) != null) graph.store.rawName(userId) else null) else null
-            val selfNick = if (userId != 0L) graph.store.snapshot.value.users[userId]?.usernames?.firstOrNull()?.let { "@$it" } else null
-            val alternate = listOfNotNull(serverName, selfNick).firstOrNull { it != title }
-            var showServerName by remember(userId) { mutableStateOf(false) }
+            val localName = if (userId != 0L) graph.store.localName(userId) else null
+            val serverName = when {
+                user?.contact == true -> graph.store.originalName(userId) ?: graph.store.rawName(userId)
+                localName != null -> graph.store.rawName(userId)
+                else -> null
+            }
+            val alternate = serverName?.takeIf { it != title }
+            var showServerName by remember(userId) { mutableStateOf(userId != 0L && graph.store.showServerName(userId)) }
             val orbitGifts by androidx.compose.runtime.produceState(emptyList<TdApi.UpgradedGift>(), userId) {
                 if (userId == 0L) return@produceState
                 value = runCatching {
@@ -276,10 +288,18 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 graph = graph,
                 userId = if (userId != 0L) userId else chatId,
                 title = if (showServerName && alternate != null) alternate else title,
-                onTitleClick = alternate?.let { { showServerName = !showServerName } },
+                onTitleClick = alternate?.let {
+                    {
+                        val next = !showServerName
+                        showServerName = next
+                        graph.store.setShowServerName(userId, next)
+                    }
+                },
                 subtitleLeading = full?.rating?.takeIf { !self || it.level > 0 }?.let { r -> { LevelBadge(r.level) { ratingOpen = true } } },
                 belowSubtitle = full?.tonWalletCard?.let { card -> { BalanceChip(card, title, self) } },
                 orbit = orbitGifts,
+                storyOwner = storyOwner,
+                onStoryClick = storyOwner?.let { { com.pixelgram.android.feature.stories.StoryViewer.open(storyOwnerId, storyQueue) } },
                 subtitle = status,
                 photoFileId = user?.bigPhotoFileId ?: chat?.photo?.big?.id ?: 0,
                 minithumb = user?.minithumb ?: chat?.photo?.minithumbnail?.data,
@@ -322,7 +342,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     ProfileAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.profile_message)) {
                         scope.launch {
                             val created = runCatching { graph.td.send(TdApi.CreatePrivateChat(userId, false)) }.getOrNull()
-                            created?.let { navigator.open(ChatKey(it.id)) }
+                            created?.let { navigator.toChat(it.id) }
                         }
                     }
                     val context = LocalContext.current
@@ -351,7 +371,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         joined = true
                         scope.launch { runCatching { graph.td.send(TdApi.JoinChat(chatId)) }.onFailure { joined = false } }
                     }
-                    if (!group.isChannel) ProfileAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.profile_message)) { navigator.open(ChatKey(chatId)) }
+                    if (!group.isChannel) ProfileAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.profile_message)) { navigator.toChat(chatId) }
                     if (member) androidx.compose.runtime.key(effectiveMuted) { MuteAction(graph, chatId, effectiveMuted) }
                     groupFull?.linkedChatId?.takeIf { it != 0L }?.let { linked ->
                         ProfileAction(if (group.isChannel) Icons.Rounded.Forum else Icons.Rounded.Campaign, stringResource(if (group.isChannel) R.string.profile_discussion else R.string.profile_channel)) { navigator.open(ChatKey(linked)) }
