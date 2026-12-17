@@ -1118,7 +1118,7 @@ private fun AnimatedEmojiContent(message: UiMessage, content: TdApi.MessageAnima
 }
 
 @Composable
-private fun OneShotSticker(
+internal fun OneShotSticker(
     sticker: TdApi.Sticker,
     files: Map<Int, String>,
     onNeedFile: (Int) -> Unit,

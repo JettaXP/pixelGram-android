@@ -82,6 +82,9 @@ class ChatRatesTest {
         assertEquals("USD", ChatRates.expression("8uah=")?.target("UAH"))
         assertEquals("EUR", ChatRates.expression("8 USD =")?.target("USD"))
         assertEquals("UAH", ChatRates.expression("2 TON=")?.target("UAH"))
+        assertEquals("RUB", ChatRates.expression("5 UAH RUB=")?.target("UAH"))
+        assertEquals("RUB", ChatRates.expression("5uah rub =")?.target("USD"))
+        assertEquals("EUR", ChatRates.expression("5  uah   eur   =")?.target("UAH"))
         assertEquals(" 0.18$", ChatRates.answer("8 uah =", "0.176".toBigDecimal(), "USD"))
         assertEquals("0.18$", ChatRates.answer("8uah=", "0.176".toBigDecimal(), "USD"))
         for (invalid in listOf("8uah", "8uah= ", "8+8=", "1.2.3USD=", "8USDx=", "@usd8=")) {

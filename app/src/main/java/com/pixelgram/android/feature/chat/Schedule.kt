@@ -178,10 +178,6 @@ fun ScheduleSheet(reminder: Boolean, onlineName: String?, initial: Int? = null, 
     }
 }
 
-private object EffectEmoji {
-    val cache = java.util.concurrent.ConcurrentHashMap<Long, String>()
-}
-
 @Composable
 fun SendOptionsPopup(
     preview: String,
@@ -196,7 +192,7 @@ fun SendOptionsPopup(
     val available by produceState(emptyList<Pair<Long, String>>(), effects) {
         if (!effects) return@produceState
         value = com.pixelgram.android.td.MessageEffects.ids.take(24).mapNotNull { id ->
-            val emoji = EffectEmoji.cache[id] ?: runCatching { graph.td.send(TdApi.GetMessageEffect(id)).emoji }.getOrNull()?.also { EffectEmoji.cache[id] = it }
+            val emoji = runCatching { com.pixelgram.android.td.MessageEffects.load(graph.td, id).emoji }.getOrNull()
             emoji?.let { id to it }
         }
     }

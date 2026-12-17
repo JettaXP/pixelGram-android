@@ -99,6 +99,8 @@ class Navigator(
     private val predictive: PredictiveBack = PredictiveBack(),
     private val onBackAtRoot: () -> Unit = {},
 ) {
+    val atRoot: Boolean get() = stack.size <= 1
+
     var lastWasPop = false
         private set
 

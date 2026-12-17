@@ -57,6 +57,7 @@ data class UiMessage(
     val authorSignature: String = "",
     val forwardMessageId: Long = 0,
     val topicId: Int = 0,
+    val effectId: Long = 0L,
 )
 
 @Immutable
@@ -90,6 +91,7 @@ data class ChatUi(
     val commentCount: Int = 0,
     val threadRoots: Set<Long> = emptySet(),
     val threadFailed: Boolean = false,
+    val effectMessages: Set<Long> = emptySet(),
 ) {
     val topicClosed get() = topicInfo?.isClosed == true && !manageTopics
     val canSend get() = writeAllowed && !topicClosed
@@ -304,11 +306,17 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 return
             } else if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages[update.message.id] = update.message
+                if (update.message.effectId != 0L && update.message.sendingState == null) {
+                    ui.value = ui.value.copy(effectMessages = ui.value.effectMessages + update.message.id)
+                }
                 graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages.remove(update.oldMessageId)
                 messages[update.message.id] = update.message
+                if (update.message.effectId != 0L) {
+                    ui.value = ui.value.copy(effectMessages = ui.value.effectMessages - update.oldMessageId + update.message.id)
+                }
             } else return
             is TdApi.UpdateMessageSendFailed -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages.remove(update.oldMessageId)
@@ -457,6 +465,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
             if (continueHistory) loadMore()
         }
+    }
+
+    fun effectPlayed(messageId: Long) {
+        ui.value = ui.value.copy(effectMessages = ui.value.effectMessages - messageId)
     }
 
     private suspend fun loadHistoryPage(from: Long): TdApi.Messages? {
@@ -919,6 +931,8 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
     }
     val photo = (content as? TdApi.MessagePhoto)?.photo
     val size = photo?.sizes?.lastOrNull { it.width <= 1280 } ?: photo?.sizes?.lastOrNull()
+    val video = (content as? TdApi.MessageVideo)?.video
+    val mediaFile = size?.photo ?: video?.thumbnail?.file
     val sticker = (content as? TdApi.MessageSticker)?.sticker
     val sender = when (val from = senderId) {
         is TdApi.MessageSenderUser -> from.userId
@@ -946,12 +960,12 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         edited = editDate > 0,
         read = isOutgoing && !isChannelPost && id <= readOutbox,
         service = isService(content),
-        mediaFileId = size?.photo?.id ?: (sticker?.thumbnail?.file?.id ?: 0),
-        mediaThumb = photo?.minithumbnail?.data,
-        mediaWidth = size?.width ?: sticker?.width ?: 0,
-        mediaHeight = size?.height ?: sticker?.height ?: 0,
-        albumId = if (photo != null) mediaAlbumId else 0L,
-        localPath = size?.photo?.local?.takeIf { it.isDownloadingCompleted }?.path,
+        mediaFileId = mediaFile?.id ?: (sticker?.thumbnail?.file?.id ?: 0),
+        mediaThumb = photo?.minithumbnail?.data ?: video?.minithumbnail?.data,
+        mediaWidth = size?.width ?: video?.width ?: sticker?.width ?: 0,
+        mediaHeight = size?.height ?: video?.height ?: sticker?.height ?: 0,
+        albumId = if (photo != null || video != null) mediaAlbumId else 0L,
+        localPath = mediaFile?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path,
         reactions = interactionInfo?.reactions?.reactions.orEmpty().mapNotNull { reaction ->
             val key = when (val type = reaction.type) {
                 is TdApi.ReactionTypeEmoji -> type.emoji
@@ -975,6 +989,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         markup = replyMarkup,
         chatId = chatId,
         topicId = (topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0,
+        effectId = effectId,
         forwardFromId = when (val origin = forwardInfo?.origin) {
             is TdApi.MessageOriginUser -> origin.senderUserId
             is TdApi.MessageOriginChat -> origin.senderChatId

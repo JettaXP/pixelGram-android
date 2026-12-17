@@ -754,6 +754,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 val forwardHiddenNotice = stringResource(R.string.message_forward_hidden)
                                 MessageBubble(
                                     channelPost = ui.channel,
+                                    effectVisible = visible,
+                                    autoPlayEffect = message.id in ui.effectMessages,
+                                    onEffectPlayed = { controller.effectPlayed(message.id) },
                                     senderTag = tag,
                                     onSenderClick = if (message.senderId != 0L) ({ navigator.open(if (message.senderId > 0) ProfileKey(message.senderId) else ProfileKey(0, message.senderId)) }) else null,
                                     onTagClick = tag?.let { t ->
@@ -1346,12 +1349,15 @@ private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: 
                 var total = androidx.compose.ui.geometry.Offset.Zero
                 var active = false
                 while (true) {
-                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
+                    if (change.isConsumed) {
+                        if (!active) return@awaitEachGesture
+                        break
+                    }
                     val delta = change.positionChange()
                     if (!active) {
-                        if (change.isConsumed) return@awaitEachGesture
                         total += delta
                         if (kotlin.math.abs(total.x) < viewConfiguration.touchSlop * 0.8f && kotlin.math.abs(total.y) < viewConfiguration.touchSlop * 1.6f) continue
                         if (total.x >= 0f || kotlin.math.abs(total.x) < kotlin.math.abs(total.y) * 0.6f) return@awaitEachGesture
@@ -1398,6 +1404,9 @@ private val ReplyLimit = 110.dp
 @Composable
 internal fun MessageBubble(
     channelPost: Boolean = false,
+    effectVisible: Boolean = true,
+    autoPlayEffect: Boolean = false,
+    onEffectPlayed: () -> Unit = {},
     selectedParts: Set<Long> = emptySet(),
     onTogglePart: ((UiMessage) -> Unit)? = null,
     senderTag: MemberTag? = null,
@@ -1644,6 +1653,7 @@ internal fun MessageBubble(
                     }
                     val meta: @Composable (Color) -> Unit = { tint ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (message.effectId != 0L) MessageEffectBadge(message, files, onNeedFile, effectVisible, autoPlayEffect, onEffectPlayed)
                             if (message.views > 0) {
                                 Icon(Icons.Rounded.Visibility, stringResource(R.string.message_views), Modifier.size(13.dp), tint = tint)
                                 Text(compactCount(message.views, prefs.exactNumbers), style = MaterialTheme.typography.labelSmall, color = tint, modifier = Modifier.padding(end = 4.dp))
@@ -2252,23 +2262,36 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false, wide: Boolean = false) {
     val width = if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 312.dp)
+    val openVideo = LocalOpenVideo.current
+    val open: (Int) -> Unit = { index ->
+        val part = photos[index]
+        if (part.content is TdApi.MessageVideo) openVideo(part)
+        else {
+            val images = photos.filter { it.content !is TdApi.MessageVideo }
+            onOpen(images, images.indexOfFirst { it.id == part.id }.coerceAtLeast(0))
+        }
+    }
     if (photos.size > 1 && onPick == null && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
-        val state = androidx.compose.material3.carousel.rememberCarouselState { photos.size }
-        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
+        val state = androidx.compose.foundation.pager.rememberPagerState { photos.size }
+        androidx.compose.foundation.pager.HorizontalPager(
             state = state,
-            preferredItemWidth = 240.dp,
             modifier = width.fillMaxWidth().height(244.dp),
-            itemSpacing = 4.dp,
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            pageSpacing = 4.dp,
+            pageSize = androidx.compose.foundation.pager.PageSize.Fixed(240.dp),
+            userScrollEnabled = true,
         ) { index ->
-            val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
+            val photo = photos.getOrNull(index) ?: return@HorizontalPager
             val path = photo.localPath ?: files[photo.mediaFileId]
-            if (path == null) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
-            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(16.dp)).clickable { onOpen(photos, index) }) {
+            if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
+            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(16.dp)).clickable { open(index) }) {
                 AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 TransferOverlay(photo.mediaFileId, Modifier.matchParentSize())
+                (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }
             }
         }
         return
@@ -2288,7 +2311,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 row.forEachIndexed { i, photo ->
                     val path = photo.localPath ?: files[photo.mediaFileId]
-                    if (path == null) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
+                    if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
                     val single = photos.size == 1
                     val ratio = if (single && photo.mediaWidth > 0 && photo.mediaHeight > 0) (photo.mediaWidth.toFloat() / photo.mediaHeight).coerceIn(0.8f, 1.8f) else 1f
                     val top = rowIndex == 0
@@ -2316,9 +2339,10 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
                                     ),
                                 )
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .clickable { if (onPick != null) onPick(photo) else onOpen(photos, start + i) },
+                                .clickable { if (onPick != null) onPick(photo) else open(start + i) },
                         )
                         com.pixelgram.android.feature.chat.TransferOverlay(photo.mediaFileId, Modifier.matchParentSize().padding(inset.coerceAtLeast(0.dp)))
+                        (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }
                         if (onPick != null) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
@@ -2333,6 +2357,16 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AlbumVideoBadge(seconds: Int) {
+    Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.5f), contentColor = Color.White, modifier = Modifier.align(Alignment.Center)) {
+        Icon(Icons.Rounded.PlayArrow, stringResource(R.string.preview_video), Modifier.padding(8.dp).size(28.dp))
+    }
+    Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.5f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
+        Text(duration(seconds), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
 

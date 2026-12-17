@@ -145,8 +145,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.premium_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_premium),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
-                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
+                    iconBackground = Tone.Blue.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Blue.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Top,
                     onClick = { navigator.open(com.pixelgram.android.nav.PremiumKey) },
                     link = "pg://premium",
@@ -155,8 +155,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.stars_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_stars),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
-                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
+                    iconBackground = Tone.Green.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Green.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Middle,
                     onClick = { navigator.open(com.pixelgram.android.nav.StarsKey) },
                     link = "pg://stars",
@@ -165,8 +165,8 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                     title = stringResource(R.string.business_title),
                     painter = androidx.compose.ui.res.painterResource(R.drawable.tg_business),
                     iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Clover4Leaf.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    iconBackground = Tone.Primary.container(MaterialTheme.colorScheme),
-                    iconTint = Tone.Primary.content(MaterialTheme.colorScheme),
+                    iconBackground = Tone.Orange.container(MaterialTheme.colorScheme),
+                    iconTint = Tone.Orange.content(MaterialTheme.colorScheme),
                     position = SegmentPosition.Bottom,
                     onClick = { navigator.open(com.pixelgram.android.nav.BusinessKey) },
                     link = "pg://business",
@@ -226,10 +226,10 @@ private fun HelpGroup(varied: Boolean) {
     SettingsGroup {
         val colors = MaterialTheme.colorScheme
         val rows = listOf(
-            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramChat", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Primary),
+            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramChat", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Pink),
             HelpItem(Icons.Rounded.Public, R.string.help_site, "https://pixelgram.jettax.xyz/", androidx.compose.material3.MaterialShapes.Clover4Leaf.toShape(), Tone.Primary),
-            HelpItem(Icons.Rounded.Code, R.string.help_source, "https://github.com/JettaXP/pixelGram-android", androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), Tone.Primary),
-            HelpItem(Icons.Rounded.Favorite, R.string.help_support, "pg://support", androidx.compose.material3.MaterialShapes.Heart.toShape(), Tone.Primary),
+            HelpItem(Icons.Rounded.Code, R.string.help_source, "https://github.com/JettaXP/pixelGram-android", androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), Tone.Secondary),
+            HelpItem(Icons.Rounded.Favorite, R.string.help_support, "pg://support", androidx.compose.material3.MaterialShapes.Heart.toShape(), Tone.Tertiary),
         )
         rows.forEachIndexed { i, item ->
             SettingsItem(
