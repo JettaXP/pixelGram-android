@@ -45,6 +45,7 @@ import com.pixelgram.android.ui.components.SettingsGroup
 import com.pixelgram.android.ui.components.SettingsItem
 import com.pixelgram.android.ui.components.SettingsSwitch
 import com.pixelgram.android.ui.components.segmentedColors
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -138,11 +139,12 @@ private fun VariableEditor(settings: ChatVariables, index: Int, onDismiss: () ->
     var emojiId by rememberSaveable { mutableLongStateOf(item?.emojiId ?: 0L) }
     var emoji by rememberSaveable { mutableStateOf(item?.emoji.orEmpty()) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val duplicate = settings.entries.withIndex().any { it.index != index && it.value.name.equals(name.trim(), true) }
     val entry = ChatVariable(name.trim(), text.trim(), emojiId, emoji, mono)
     val iconLabel = stringResource(R.string.variable_icon)
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(if (item == null) R.string.variable_add else R.string.variable_edit), style = MaterialTheme.typography.titleLargeEmphasized)
@@ -159,7 +161,7 @@ private fun VariableEditor(settings: ChatVariables, index: Int, onDismiss: () ->
                 minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(), isError = text.length > 4096,
                 supportingText = { Text("${text.length}/4096") })
             SettingsSwitch(stringResource(R.string.variable_mono), mono, { mono = it }, SegmentPosition.Single)
-            Button(onClick = { onSave(entry) }, enabled = !duplicate && entry.name.isNotEmpty() && entry.text.isNotEmpty() && text.length <= 4096,
+            Button(onClick = { scope.launch { runCatching { sheet.hide() } }.invokeOnCompletion { onSave(entry) } }, enabled = !duplicate && entry.name.isNotEmpty() && entry.text.isNotEmpty() && text.length <= 4096,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.action_save))
             }
@@ -180,6 +182,11 @@ private fun VariableEmojiSheet(onDismiss: () -> Unit, onPick: (Long, String) -> 
         value = runCatching { graph.td.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeCustomEmoji())).sets.toList() }.getOrDefault(emptyList())
     }
     var selected by rememberSaveable { mutableLongStateOf(0L) }
+    val sheet = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val scope = rememberCoroutineScope()
+    val pick: (Long, String) -> Unit = { id, alt ->
+        scope.launch { runCatching { sheet.hide() } }.invokeOnCompletion { onPick(id, alt) }
+    }
     val stickers by produceState<List<TdApi.Sticker>?>(null, graph, selected) {
         value = null
         value = runCatching {
@@ -188,12 +195,11 @@ private fun VariableEmojiSheet(onDismiss: () -> Unit, onPick: (Long, String) -> 
             pack.filter { it.fullType is TdApi.StickerFullTypeCustomEmoji }
         }.getOrDefault(emptyList())
     }
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.variable_icon), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { onPick(0, "") }) { Text(stringResource(R.string.action_reset)) }
+                TextButton(onClick = { pick(0, "") }) { Text(stringResource(R.string.action_reset)) }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(selected == 0L, { selected = 0L }, label = { Text(stringResource(R.string.variable_suggested)) }) }
@@ -210,7 +216,7 @@ private fun VariableEmojiSheet(onDismiss: () -> Unit, onPick: (Long, String) -> 
                         items(loaded) { sticker ->
                             val id = (sticker.fullType as TdApi.StickerFullTypeCustomEmoji).customEmojiId
                             val alt = sticker.emoji.ifBlank { "⭐" }
-                            IconButton(onClick = { onPick(id, alt) }, modifier = Modifier.size(52.dp).semantics { contentDescription = alt }) {
+                            IconButton(onClick = { pick(id, alt) }, modifier = Modifier.size(52.dp).semantics { contentDescription = alt }) {
                                 StickerView(sticker, Modifier.size(32.dp), video = false)
                             }
                         }

@@ -2280,16 +2280,16 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
         androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
             state = state,
             preferredItemWidth = 186.dp,
-            modifier = width.fillMaxWidth().height(221.dp),
+            modifier = width.fillMaxWidth().height(205.dp),
             itemSpacing = 8.dp,
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(0.dp),
         ) { index ->
             val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val path = photo.localPath ?: files[photo.mediaFileId]
             if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
             Box(
                 Modifier.height(205.dp).fillMaxWidth()
-                    .maskClip(MaterialTheme.shapes.extraLarge)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable {
                         if (state.currentItem == index) open(index)
                         else scope.launch { state.animateScrollToItem(index) }
@@ -3369,6 +3369,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
     val single = items.singleOrNull()
     val round = items.size == 1 && single != null && isVideoPath(single) && videoEdits[single]?.round == true
     val photoCarousel = com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val send = {
         if (!exporting && (round || formatted != null)) {
             exporting = true
@@ -3393,6 +3394,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                     } finally {
                         exporting = false
                     }
+                    sheet.hide()
                     onRound(out)
                     return@launch
                 }
@@ -3401,6 +3403,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                     else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.export(context, path, edited[path] ?: PhotoEdit(), hd) }.getOrDefault(path) }
                 }
                 exporting = false
+                sheet.hide()
                 onSend(out, requireNotNull(formatted), above)
             }
         }
@@ -3430,7 +3433,6 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
         }
     }
     if (editing != null || editingVideo != null) return
-    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val videos = items.count { isVideoPath(it) }
@@ -3449,9 +3451,9 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                 androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
                     state = carouselState,
                     preferredItemWidth = 186.dp,
-                    modifier = Modifier.fillMaxWidth().height(221.dp),
+                    modifier = Modifier.fillMaxWidth().height(205.dp),
                     itemSpacing = 8.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(0.dp),
                 ) { index ->
                     val path = items.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
                     val video = isVideoPath(path)
@@ -3459,7 +3461,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                         Modifier
                             .height(205.dp)
                             .fillMaxWidth()
-                            .maskClip(MaterialTheme.shapes.extraLarge)
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 if (carouselState.currentItem == index) {
                                     if (video) editingVideo = path else editing = path
