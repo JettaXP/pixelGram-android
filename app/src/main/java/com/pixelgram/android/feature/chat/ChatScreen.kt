@@ -2262,7 +2262,6 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false, wide: Boolean = false) {
     val width = if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 312.dp)
@@ -2276,19 +2275,26 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
         }
     }
     if (photos.size > 1 && onPick == null && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
-        val state = androidx.compose.foundation.pager.rememberPagerState { photos.size }
-        androidx.compose.foundation.pager.HorizontalPager(
+        val state = androidx.compose.material3.carousel.rememberCarouselState { photos.size }
+        val scope = rememberCoroutineScope()
+        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
             state = state,
+            preferredItemWidth = 240.dp,
             modifier = width.fillMaxWidth().height(244.dp),
+            itemSpacing = 4.dp,
             contentPadding = PaddingValues(horizontal = 18.dp),
-            pageSpacing = 4.dp,
-            pageSize = androidx.compose.foundation.pager.PageSize.Fixed(240.dp),
-            userScrollEnabled = true,
         ) { index ->
-            val photo = photos.getOrNull(index) ?: return@HorizontalPager
+            val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val path = photo.localPath ?: files[photo.mediaFileId]
             if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clickable { open(index) }) {
+            Box(
+                Modifier.fillMaxSize()
+                    .maskClip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (state.currentItem == index) open(index)
+                        else scope.launch { state.animateScrollToItem(index) }
+                    },
+            ) {
                 AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 TransferOverlay(photo.mediaFileId, Modifier.matchParentSize())
                 (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }
