@@ -83,7 +83,7 @@ fun <K> CapsuleBar(
                 .selectableGroup()
                 .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
             expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.primaryContainer),
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             expandedShadowElevation = 6.dp,
             contentPadding = PaddingValues(horizontal = side, vertical = inset),
         ) {
@@ -96,7 +96,7 @@ fun <K> CapsuleBar(
                     shapes = shapes,
                     colors = ToggleButtonDefaults.colors(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         checkedContainerColor = MaterialTheme.colorScheme.primary,
                         checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
