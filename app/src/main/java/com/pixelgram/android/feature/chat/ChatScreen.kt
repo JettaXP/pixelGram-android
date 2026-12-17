@@ -2288,7 +2288,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             val photo = photos.getOrNull(index) ?: return@HorizontalPager
             val path = photo.localPath ?: files[photo.mediaFileId]
             if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
-            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(16.dp)).clickable { open(index) }) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clickable { open(index) }) {
                 AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 TransferOverlay(photo.mediaFileId, Modifier.matchParentSize())
                 (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }

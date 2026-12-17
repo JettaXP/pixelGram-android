@@ -86,7 +86,7 @@ class MaterialAccessibilityTest {
             val scheme = MaterialTheme.colorScheme
             androidx.compose.runtime.LaunchedEffect(scheme) {
                 expected.clear()
-                expected.addAll(SettingsSection.entries.map { it.tone.container(scheme, dark = true).toArgb() })
+                expected.addAll(SettingsSection.entries.map { it.tone.container(scheme).toArgb() })
             }
         }
         rule.waitForIdle()
