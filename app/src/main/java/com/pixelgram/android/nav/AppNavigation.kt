@@ -105,6 +105,7 @@ class Navigator(
         private set
 
     fun open(key: NavKey) {
+        if (stack.lastOrNull() == key) return
         if (predictive.matches(key.toString(), predictive.hidden)) predictive.hidden = null
         lastWasPop = false
         val current = stack.lastOrNull()
@@ -131,6 +132,7 @@ class Navigator(
     }
 
     fun toChat(chatId: Long) {
+        if ((stack.lastOrNull() as? ChatKey)?.chatId == chatId) return
         val previous = stack.getOrNull(stack.lastIndex - 1) as? ChatKey
         if (previous?.chatId == chatId) back() else open(ChatKey(chatId))
     }

@@ -2279,17 +2279,17 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
         val scope = rememberCoroutineScope()
         androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
             state = state,
-            preferredItemWidth = 240.dp,
-            modifier = width.fillMaxWidth().height(244.dp),
-            itemSpacing = 4.dp,
-            contentPadding = PaddingValues(horizontal = 18.dp),
+            preferredItemWidth = 186.dp,
+            modifier = width.fillMaxWidth().height(221.dp),
+            itemSpacing = 8.dp,
+            contentPadding = PaddingValues(horizontal = 16.dp),
         ) { index ->
             val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val path = photo.localPath ?: files[photo.mediaFileId]
             if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
             Box(
-                Modifier.fillMaxSize()
-                    .maskClip(RoundedCornerShape(16.dp))
+                Modifier.height(205.dp).fillMaxWidth()
+                    .maskClip(MaterialTheme.shapes.extraLarge)
                     .clickable {
                         if (state.currentItem == index) open(index)
                         else scope.launch { state.animateScrollToItem(index) }
@@ -3448,17 +3448,18 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                 val carouselState = androidx.compose.material3.carousel.rememberCarouselState { items.size }
                 androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
                     state = carouselState,
-                    preferredItemWidth = 240.dp,
-                    modifier = Modifier.fillMaxWidth().height(244.dp),
-                    itemSpacing = 4.dp,
-                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    preferredItemWidth = 186.dp,
+                    modifier = Modifier.fillMaxWidth().height(221.dp),
+                    itemSpacing = 8.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                 ) { index ->
                     val path = items.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
                     val video = isVideoPath(path)
                     Box(
                         Modifier
-                            .fillMaxSize()
-                            .maskClip(RoundedCornerShape(20.dp))
+                            .height(205.dp)
+                            .fillMaxWidth()
+                            .maskClip(MaterialTheme.shapes.extraLarge)
                             .clickable {
                                 if (carouselState.currentItem == index) {
                                     if (video) editingVideo = path else editing = path
@@ -3467,7 +3468,18 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                                 }
                             },
                     ) {
-                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) { items.remove(path) }
+                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
+                            val removed = items.indexOf(path)
+                            if (removed >= 0) {
+                                val current = carouselState.currentItem
+                                items.removeAt(removed)
+                                if (items.isNotEmpty()) {
+                                    scope.launch {
+                                        carouselState.scrollToItem((if (removed < current) current - 1 else current).coerceAtMost(items.lastIndex))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             } else {

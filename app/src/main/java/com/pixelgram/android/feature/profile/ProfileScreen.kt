@@ -143,7 +143,10 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     var bannerEditor by remember(userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(userId) {
-        if (userId != 0L) full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull()
+        if (userId != 0L) {
+            graph.store.refreshUser(userId)
+            full = runCatching { graph.td.send(TdApi.GetUserFullInfo(userId)) }.getOrNull()
+        }
     }
     LaunchedEffect(userId) {
         if (userId != 0L) graph.td.updates.collect { u -> if (u is TdApi.UpdateUserFullInfo && u.userId == userId) full = u.userFullInfo }
@@ -159,15 +162,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             ?: snapshot.lists.values.asSequence().flatten().firstOrNull { it.userId == userId }?.title
     } else null
     val title = localName ?: contactName ?: user?.name ?: chat?.title.orEmpty()
-    val remoteOriginalName by produceState<String?>(null, userId, user?.username, user?.contact) {
-        if (userId == 0L || user?.contact != true) return@produceState
-        val username = user.usernames.firstOrNull() ?: return@produceState
-        val remote = runCatching { graph.td.send(TdApi.SearchPublicChat(username)) }.getOrNull()?.title?.trim().orEmpty()
-        if (remote.isNotBlank()) {
-            value = remote
-        }
-    }
-    val telegramName = remoteOriginalName ?: graph.store.rawName(userId)
+    val telegramName = graph.store.rawName(userId) ?: graph.store.originalName(userId)
     LaunchedEffect(userId, user?.contact, telegramName) {
         if (user?.contact == true && !telegramName.isNullOrBlank()) graph.store.setOriginalName(userId, telegramName)
     }
@@ -285,8 +280,8 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 localName != null -> graph.store.rawName(userId)
                 else -> null
             }
-            val alternate = serverName?.takeIf { it != title }
-            var showServerName by remember(userId) { mutableStateOf(userId != 0L && graph.store.showServerName(userId)) }
+            val alternate = serverName?.trim()?.takeIf { it.isNotBlank() && it != title }
+            var showServerName by remember(userId, alternate) { mutableStateOf(userId != 0L && graph.store.showServerName(userId)) }
             val orbitGifts by androidx.compose.runtime.produceState(emptyList<TdApi.UpgradedGift>(), userId) {
                 if (userId == 0L) return@produceState
                 value = runCatching {

@@ -279,10 +279,12 @@ fun ProfileHeader(
             ) {
                 Row(
                     Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .then(onTitleClick?.let { Modifier.clickable(onClick = it).padding(horizontal = 6.dp) } ?: Modifier)
                         .padding(horizontal = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     androidx.compose.animation.AnimatedContent(
                         title,

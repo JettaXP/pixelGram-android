@@ -159,6 +159,15 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
 
     fun rawName(userId: Long): String? = users[userId]?.let { listOf(it.firstName, it.lastName).filter { p -> p.isNotBlank() }.joinToString(" ") }
 
+    fun refreshUser(userId: Long) {
+        if (userId == 0L) return
+        scope.launch(worker) {
+            val user = runCatching { td.send(TdApi.GetUser(userId)) }.getOrNull() ?: return@launch
+            users[user.id] = user
+            publish()
+        }
+    }
+
     fun localPhoto(userId: Long): String? = local?.getString("photo_$userId", null)?.takeIf { java.io.File(it).isFile }
 
     fun setLocalName(userId: Long, name: String?) {

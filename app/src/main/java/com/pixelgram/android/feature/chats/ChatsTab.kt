@@ -558,7 +558,7 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp + com.pixelgram.android.ui.components.LocalBottomBarPadding.current),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(pullConnection),
         ) {
             val pinnedCount = rows.takeWhile { it.pinned }.size
@@ -737,7 +737,8 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                     seed = row.id,
                     path = row.photoPath,
                     minithumb = row.minithumb,
-                    size = 52.dp,
+                    size = 48.dp,
+                    modifier = Modifier.padding(2.dp),
                     icon = when {
                         row.kind == ChatKind.Saved -> Icons.Rounded.Bookmark
                         row.deleted -> com.pixelgram.android.ui.icons.GhostIcon
@@ -900,7 +901,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             append(" ")
         }
         val label = albumLabel ?: kindLabel
-        if (label != null && !((hasThumb || fileIcon || audioIcon) && raw.isNotBlank())) {
+        if (label != null && !hasThumb) {
             append(label)
             if (raw.isNotBlank()) append(", ")
         }
