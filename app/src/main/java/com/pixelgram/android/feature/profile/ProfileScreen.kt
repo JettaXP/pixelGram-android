@@ -159,6 +159,18 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             ?: snapshot.lists.values.asSequence().flatten().firstOrNull { it.userId == userId }?.title
     } else null
     val title = localName ?: contactName ?: user?.name ?: chat?.title.orEmpty()
+    val remoteOriginalName by produceState<String?>(null, userId, user?.username, user?.contact) {
+        if (userId == 0L || user?.contact != true) return@produceState
+        val username = user.usernames.firstOrNull() ?: return@produceState
+        val remote = runCatching { graph.td.send(TdApi.SearchPublicChat(username)) }.getOrNull()?.title?.trim().orEmpty()
+        if (remote.isNotBlank()) {
+            value = remote
+        }
+    }
+    val telegramName = remoteOriginalName ?: graph.store.rawName(userId)
+    LaunchedEffect(userId, user?.contact, telegramName) {
+        if (user?.contact == true && !telegramName.isNullOrBlank()) graph.store.setOriginalName(userId, telegramName)
+    }
     val username = user?.username
     val storyOwnerId = if (userId != 0L) userId else chatId
     val storyOwner = snapshot.stories.firstOrNull { it.chatId == storyOwnerId && !it.archived }
@@ -269,7 +281,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
         ) {
             val status = user?.let { com.pixelgram.android.ui.components.statusLine(it) } ?: channelSubtitle
             val serverName = when {
-                user?.contact == true -> graph.store.originalName(userId) ?: graph.store.rawName(userId)
+                user?.contact == true -> telegramName ?: graph.store.originalName(userId)
                 localName != null -> graph.store.rawName(userId)
                 else -> null
             }

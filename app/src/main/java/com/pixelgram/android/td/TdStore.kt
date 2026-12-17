@@ -153,6 +153,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         if (originalName(userId) == null && name.isNotBlank()) local?.edit()?.putString("orig_$userId", name.trim())?.apply()
     }
 
+    fun setOriginalName(userId: Long, name: String) {
+        if (name.isNotBlank()) local?.edit()?.putString("orig_$userId", name.trim())?.apply()
+    }
+
     fun rawName(userId: Long): String? = users[userId]?.let { listOf(it.firstName, it.lastName).filter { p -> p.isNotBlank() }.joinToString(" ") }
 
     fun localPhoto(userId: Long): String? = local?.getString("photo_$userId", null)?.takeIf { java.io.File(it).isFile }

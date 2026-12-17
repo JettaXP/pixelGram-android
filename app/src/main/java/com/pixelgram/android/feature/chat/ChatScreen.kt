@@ -3368,6 +3368,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
     val scope = rememberCoroutineScope()
     val single = items.singleOrNull()
     val round = items.size == 1 && single != null && isVideoPath(single) && videoEdits[single]?.round == true
+    val photoCarousel = com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel
     val send = {
         if (!exporting && (round || formatted != null)) {
             exporting = true
@@ -3443,49 +3444,46 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(items.size, key = { items[it] }) { index ->
-                    val path = items[index]
+            if (items.size > 1 && photoCarousel) {
+                val carouselState = androidx.compose.material3.carousel.rememberCarouselState { items.size }
+                androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
+                    state = carouselState,
+                    preferredItemWidth = 240.dp,
+                    modifier = Modifier.fillMaxWidth().height(244.dp),
+                    itemSpacing = 4.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                ) { index ->
+                    val path = items.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
                     val video = isVideoPath(path)
-                    val shape = if (video && round) CircleShape else RoundedCornerShape(20.dp)
-                    Box(Modifier.size(if (items.size == 1) 260.dp else 160.dp).animateItem().clip(shape).clickable { if (video) editingVideo = path else editing = path }) {
-                        val edit = edits[path]
-                        val rendered by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path, edit) {
-                            value = if (edit == null || edit.untouched) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.render(path, edit, 480) }.getOrNull() }
-                        }
-                        val start = videoEdits[path]?.startMs ?: 0L
-                        val frame by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path, start) {
-                            if (video) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                runCatching { android.media.MediaMetadataRetriever().run { setDataSource(path); getFrameAtTime(start * 1000).also { release() } } }.getOrNull()
-                            }
-                        }
-                        AsyncImage(
-                            model = if (video) frame else rendered ?: File(path),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                        Icon(Icons.Rounded.Edit, stringResource(R.string.action_edit), tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(36.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(8.dp))
-                        if (video) {
-                            Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(48.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(8.dp))
-                            val ve = videoEdits[path]
-                            val length = remember(path) { videoInfo(path).durationMs }
-                            val shown = if (ve == null) length else (if (ve.endMs > 0) ve.endMs else length) - ve.startMs
-                            Text(
-                                "%d:%02d".format(shown / 60000, shown / 1000 % 60),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                        if (items.size > 1) {
-                            Surface(
-                                onClick = { items.remove(path) },
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.55f),
-                                contentColor = Color.White,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp),
-                            ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, stringResource(R.string.action_remove), Modifier.size(20.dp)) } }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .maskClip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                if (carouselState.currentItem == index) {
+                                    if (video) editingVideo = path else editing = path
+                                } else {
+                                    scope.launch { carouselState.animateScrollToItem(index) }
+                                }
+                            },
+                    ) {
+                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) { items.remove(path) }
+                    }
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(items.size, key = { items[it] }) { index ->
+                        val path = items[index]
+                        val video = isVideoPath(path)
+                        val shape = if (video && round) CircleShape else RoundedCornerShape(20.dp)
+                        Box(
+                            Modifier
+                                .size(if (items.size == 1) 260.dp else 160.dp)
+                                .animateItem()
+                                .clip(shape)
+                                .clickable { if (video) editingVideo = path else editing = path },
+                        ) {
+                            SendMediaPreviewContents(path, edits[path], videoEdits[path], if (items.size > 1) ({ items.remove(path) }) else null)
                         }
                     }
                 }
@@ -3521,6 +3519,47 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SendMediaPreviewContents(path: String, edit: PhotoEdit?, videoEdit: VideoEdit?, onRemove: (() -> Unit)?) {
+    val video = isVideoPath(path)
+    val rendered by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path, edit) {
+        value = if (edit == null || edit.untouched) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.render(path, edit, 480) }.getOrNull() }
+    }
+    val start = videoEdit?.startMs ?: 0L
+    val frame by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path, start) {
+        if (video) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { android.media.MediaMetadataRetriever().run { setDataSource(path); getFrameAtTime(start * 1000).also { release() } } }.getOrNull()
+        }
+    }
+    AsyncImage(
+        model = if (video) frame else rendered ?: File(path),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.matchParentSize(),
+    )
+    Icon(Icons.Rounded.Edit, stringResource(R.string.action_edit), tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(36.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(8.dp))
+    if (video) {
+        Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(48.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(8.dp))
+        val length = remember(path) { videoInfo(path).durationMs }
+        val shown = if (videoEdit == null) length else (if (videoEdit.endMs > 0) videoEdit.endMs else length) - videoEdit.startMs
+        Text(
+            "%d:%02d".format(shown / 60000, shown / 1000 % 60),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+    onRemove?.let {
+        Surface(
+            onClick = it,
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.55f),
+            contentColor = Color.White,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp),
+        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, stringResource(R.string.action_remove), Modifier.size(20.dp)) } }
     }
 }
 

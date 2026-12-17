@@ -277,7 +277,13 @@ fun ProfileHeader(
                     .graphicsLayer { alpha = (1f - e * 2.5f).coerceIn(0f, 1f) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(onTitleClick?.let { Modifier.clickable(onClick = it).padding(horizontal = 6.dp) } ?: Modifier)
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     androidx.compose.animation.AnimatedContent(
                         title,
                         transitionSpec = {
@@ -289,7 +295,7 @@ fun ProfileHeader(
                         com.pixelgram.android.ui.components.MarqueeText(
                             value,
                             style = MaterialTheme.typography.headlineSmallEmphasized,
-                            modifier = if (onTitleClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onTitleClick).padding(horizontal = 6.dp) else Modifier,
+                            modifier = Modifier,
                         )
                     }
                     NameBadges(userId, verified, 28.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
