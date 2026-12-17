@@ -239,7 +239,17 @@ private fun MainPage(
                     Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()).fillMaxWidth()) {
                         IconButton(onClick = { open(EditorPage.Crop) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Crop, stringResource(R.string.editor_crop), tint = Color.White) }
                         IconButton(onClick = { open(EditorPage.Draw) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Brush, stringResource(R.string.editor_draw), tint = Color.White) }
-                        androidx.compose.material3.FilledIconToggleButton(checked = hd, onCheckedChange = { onHd() }, modifier = Modifier.size(48.dp), colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White)) {
+                        androidx.compose.material3.FilledIconToggleButton(
+                            checked = hd,
+                            onCheckedChange = { onHd() },
+                            modifier = Modifier.size(48.dp),
+                            colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.12f),
+                                contentColor = Color.White,
+                                checkedContainerColor = Color.White.copy(alpha = 0.24f),
+                                checkedContentColor = Color.White,
+                            ),
+                        ) {
                             Text(if (hd) "HD" else "SD", fontWeight = FontWeight.Bold)
                         }
                         IconButton(onClick = { open(EditorPage.Adjust) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Tune, stringResource(R.string.editor_adjust), tint = Color.White) }
