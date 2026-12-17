@@ -1,0 +1,6 @@
+<resources>
+    <string name="channel_comments_title">Коментарі</string>
+    <string name="channel_discussion_started">Обговорення розпочато</string>
+    <string name="channel_comments_unavailable">Не вдалося завантажити коментарі. Спробуйте ще раз.</string>
+    <string name="channel_comments_retry">Повторити</string>
+</resources>

@@ -904,8 +904,10 @@
     <string name="emoji_set_remove">Remove %d emoji</string>
     <string name="search_tab_chats">Chats</string>
     <string name="search_tab_channels">Channels</string>
+    <string name="search_tab_messages">Messages</string>
     <string name="search_tab_apps">Apps</string>
     <string name="search_tab_media">Media</string>
+    <string name="search_tab_files">Files</string>
     <string name="search_recent_apps">Recent</string>
     <string name="search_global">Global search</string>
     <string name="search_show_more">Show more</string>

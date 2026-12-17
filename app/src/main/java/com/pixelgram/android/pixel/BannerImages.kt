@@ -60,9 +60,9 @@ object BannerImages {
         }
     }
 
-    suspend fun prepare(context: Context, image: Bitmap, position: Float = 0.5f): File = withContext(Dispatchers.Default) {
+    suspend fun prepare(context: Context, image: Bitmap, framing: BannerFraming = BannerFraming()): File = withContext(Dispatchers.Default) {
         require(!image.isRecycled)
-        val crop = bannerCrop(image.width, image.height, position)
+        val crop = bannerCrop(image.width, image.height, framing)
         val cropped = Bitmap.createBitmap(image, crop.x, crop.y, crop.width, crop.height)
         var scaled: Bitmap? = null
         try {
@@ -144,15 +144,37 @@ object BannerImages {
 
 internal data class BannerCrop(val x: Int, val y: Int, val width: Int, val height: Int)
 
-internal fun bannerCrop(width: Int, height: Int, position: Float = 0.5f): BannerCrop {
+data class BannerFraming(val zoom: Float = 1f, val x: Float = 0.5f, val y: Float = 0.5f) {
+    fun bounded() = BannerFraming(
+        if (zoom.isFinite()) zoom.coerceIn(1f, 6f) else 1f,
+        if (x.isFinite()) x.coerceIn(0f, 1f) else 0.5f,
+        if (y.isFinite()) y.coerceIn(0f, 1f) else 0.5f,
+    )
+
+    fun transform(imageWidth: Int, imageHeight: Int, frameWidth: Float, frameHeight: Float, zoomChange: Float, panX: Float, panY: Float): BannerFraming {
+        if (frameWidth <= 0f || frameHeight <= 0f) return this
+        val old = bounded()
+        val next = old.copy(zoom = old.zoom * zoomChange).bounded()
+        val scale = max(frameWidth / imageWidth, frameHeight / imageHeight)
+        val ratio = next.zoom / old.zoom
+        fun position(fraction: Float, image: Int, frame: Float, pan: Float): Float {
+            val before = (image * scale * old.zoom - frame).coerceAtLeast(0f)
+            val after = (image * scale * next.zoom - frame).coerceAtLeast(0f)
+            return if (after < 0.5f) 0.5f else 0.5f - ((0.5f - fraction) * before * ratio + pan) / after
+        }
+        return next.copy(x = position(old.x, imageWidth, frameWidth, panX), y = position(old.y, imageHeight, frameHeight, panY)).bounded()
+    }
+}
+
+internal fun bannerCrop(width: Int, height: Int, framing: BannerFraming = BannerFraming()): BannerCrop {
     require(width > 0 && height > 0)
-    val fraction = if (position.isFinite()) position.coerceIn(0f, 1f) else 0.5f
+    val frame = framing.bounded()
     val wide = width.toLong() > height.toLong() * 3
-    val cropWidth = if (wide) height * 3 else width
-    val cropHeight = if (wide) height else max(1, width / 3)
+    val cropWidth = max(1, ((if (wide) height * 3 else width) / frame.zoom).roundToInt()).coerceAtMost(width)
+    val cropHeight = max(1, ((if (wide) height.toFloat() else width / 3f) / frame.zoom).roundToInt()).coerceAtMost(height)
     return BannerCrop(
-        x = ((width - cropWidth) * if (wide) fraction else 0.5f).roundToInt(),
-        y = ((height - cropHeight) * if (wide) 0.5f else fraction).roundToInt(),
+        x = ((width - cropWidth) * frame.x).roundToInt(),
+        y = ((height - cropHeight) * frame.y).roundToInt(),
         width = cropWidth,
         height = cropHeight,
     )

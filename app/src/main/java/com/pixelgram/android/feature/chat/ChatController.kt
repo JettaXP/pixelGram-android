@@ -86,6 +86,9 @@ data class ChatUi(
     val unreadAnchor: Long = 0,
     val unreadCount: Int = 0,
     val moderator: Boolean = false,
+    val commentCount: Int = 0,
+    val threadRoots: Set<Long> = emptySet(),
+    val threadFailed: Boolean = false,
 ) {
     val topicClosed get() = topicInfo?.isClosed == true && !manageTopics
     val canSend get() = writeAllowed && !topicClosed
@@ -101,9 +104,17 @@ internal val TdApi.MessageContent.captionAbove: Boolean
     }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0) {
-    private val topic: TdApi.MessageTopic? = if (topicId != 0) TdApi.MessageTopicForum(topicId) else null
-    private val readSource: org.drinkless.tdlib.TdApi.MessageSource = if (topicId != 0) TdApi.MessageSourceForumTopicHistory() else TdApi.MessageSourceChatHistory()
+class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0, val threadId: Long = 0) {
+    private val topic: TdApi.MessageTopic? = when {
+        threadId != 0L -> TdApi.MessageTopicThread(threadId)
+        topicId != 0 -> TdApi.MessageTopicForum(topicId)
+        else -> null
+    }
+    private val readSource: TdApi.MessageSource = when {
+        threadId != 0L -> TdApi.MessageSourceMessageThreadHistory()
+        topicId != 0 -> TdApi.MessageSourceForumTopicHistory()
+        else -> TdApi.MessageSourceChatHistory()
+    }
 
     fun translate(message: UiMessage, language: String, done: (String?) -> Unit) {
         scope.launch {
@@ -111,10 +122,15 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    private fun inTopic(message: TdApi.Message): Boolean = topicId == 0 || (message.topicId as? TdApi.MessageTopicForum)?.forumTopicId == topicId
+    private fun inTopic(message: TdApi.Message): Boolean = when {
+        threadId != 0L -> message.id in threadMessages || (message.topicId as? TdApi.MessageTopicThread)?.messageThreadId == threadId
+        topicId != 0 -> (message.topicId as? TdApi.MessageTopicForum)?.forumTopicId == topicId
+        else -> true
+    }
     private val scope = CoroutineScope(graph.scope.coroutineContext + Job())
     private val worker = Dispatchers.Default.limitedParallelism(1)
     private val messages = LinkedHashMap<Long, TdApi.Message>()
+    private val threadMessages = LinkedHashMap<Long, TdApi.Message>()
     private val replies = HashMap<Long, TdApi.Message>()
     private val loadingReplies = HashSet<Long>()
     private var loadingHistoryPage = false
@@ -129,8 +145,11 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     val state: StateFlow<ChatUi> = ui.asStateFlow()
 
     init {
-        if (topicId == 0) com.pixelgram.android.notify.AppVisibility.openChat = chatId
-        graph.notifier.clear(chatId)
+        require(topicId == 0 || threadId == 0L)
+        if (topicId == 0 && threadId == 0L) {
+            com.pixelgram.android.notify.AppVisibility.openChat = chatId
+            graph.notifier.clear(chatId)
+        }
         val chat = graph.store.chat(chatId)
         readOutbox = chat?.lastReadOutboxMessageId ?: 0
         ui.value = ui.value.copy(title = chat?.title.orEmpty())
@@ -193,16 +212,47 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         loadPinned()
         val anchor = chat?.lastReadInboxMessageId ?: 0L
         val unread = chat?.unreadCount ?: 0
-        if (topicId == 0) {
+        if (threadId != 0L) loadThread()
+        else if (topicId == 0) {
             if (unread > 0 && anchor != 0L) loadAround(anchor, unread) else loadMore()
         }
+    }
+
+    fun loadThread() {
+        if (threadId == 0L) return
+        ui.value = ui.value.copy(loading = true, threadFailed = false)
+        scope.launch(worker) {
+            val info = try {
+                graph.td.send(TdApi.GetMessageThread(chatId, threadId))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ui.value = ui.value.copy(loading = false, threadFailed = true)
+                return@launch
+            }
+            if (info.chatId != chatId || info.messageThreadId != threadId) {
+                ui.value = ui.value.copy(loading = false, threadFailed = true)
+                return@launch
+            }
+            info.messages.orEmpty().forEach { threadMessages[it.id] = it }
+            readOutbox = info.replyInfo?.lastReadOutboxMessageId ?: 0L
+            ui.value = ui.value.copy(commentCount = info.replyInfo?.replyCount ?: 0, threadRoots = setOf(threadId))
+            val anchor = info.replyInfo?.lastReadInboxMessageId ?: 0L
+            if (info.unreadMessageCount > 0 && anchor != 0L) loadAround(anchor, info.unreadMessageCount.coerceAtMost(59)) else loadMore()
+        }
+    }
+
+    private suspend fun history(from: Long, offset: Int, limit: Int): TdApi.Messages = when {
+        threadId != 0L -> graph.td.send(TdApi.GetMessageThreadHistory(chatId, threadId, from, offset, limit))
+        topicId != 0 -> graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, offset, limit))
+        else -> graph.td.send(TdApi.GetChatHistory(chatId, from, offset, limit, false))
     }
 
     private fun loadAround(anchor: Long, unread: Int) {
         ui.value = ui.value.copy(unreadAnchor = anchor, unreadCount = unread, loading = true)
         scope.launch(worker) {
             val page = runCatching {
-                if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, anchor, -unread, 60)) else graph.td.send(TdApi.GetChatHistory(chatId, anchor, -unread, 60, false))
+                history(anchor, -unread, 60)
             }.getOrNull()
             val list = page?.messages.orEmpty()
             for (message in list) messages[message.id] = message
@@ -213,7 +263,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 publish()
                 if (list.size <= unread) loadMore()
                 val newest = runCatching {
-                    if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, 0, 0, 60)) else graph.td.send(TdApi.GetChatHistory(chatId, 0, 0, 60, false))
+                    history(0, 0, 60)
                 }.getOrNull()?.messages.orEmpty()
                 if (newest.isNotEmpty()) {
                     for (message in newest) messages[message.id] = message
@@ -236,7 +286,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     private fun loadPinned() {
-        if (topicId != 0) return
+        if (topicId != 0 || threadId != 0L) return
         scope.launch {
             val message = runCatching { graph.td.send(TdApi.GetChatPinnedMessage(chatId)) }.getOrNull()
             val all = runCatching { graph.td.send(TdApi.SearchChatMessages(chatId, null, "", null, 0, 0, 100, TdApi.SearchMessagesFilterPinned())).messages.toList() }.getOrDefault(emptyList())
@@ -268,9 +318,17 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else return
             is TdApi.UpdateMessageContent -> if (update.chatId == chatId) {
                 messages[update.messageId]?.content = update.newContent
+                threadMessages[update.messageId]?.content = update.newContent
             } else return
             is TdApi.UpdateMessageInteractionInfo -> if (update.chatId == chatId) {
                 messages[update.messageId]?.interactionInfo = update.interactionInfo
+                threadMessages[update.messageId]?.let {
+                    it.interactionInfo = update.interactionInfo
+                    update.interactionInfo?.replyInfo?.takeIf { threadId != 0L && update.messageId == threadId }?.let { replies ->
+                        readOutbox = replies.lastReadOutboxMessageId
+                        ui.value = ui.value.copy(commentCount = replies.replyCount)
+                    }
+                }
             } else return
             is TdApi.UpdateMessageEdited -> if (update.chatId == chatId) {
                 messages[update.messageId]?.editDate = update.editDate
@@ -288,10 +346,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 readOutbox = update.lastReadOutboxMessageId
                 ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId)
             } else return
-            is TdApi.UpdateChatReadInbox -> if (topicId == 0 && update.chatId == chatId) {
+            is TdApi.UpdateChatReadInbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
                 ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId, unreadCount = update.unreadCount)
             } else return
-            is TdApi.UpdateChatReadOutbox -> if (topicId == 0 && update.chatId == chatId) {
+            is TdApi.UpdateChatReadOutbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
                 readOutbox = update.lastReadOutboxMessageId
             } else return
             else -> return
@@ -299,8 +357,9 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         publish()
     }
 
-    private fun publish() {
-        val sorted = messages.values.sortedByDescending { it.id }.map { it.toUi(readOutbox) }
+    private fun publish(loading: Boolean = ui.value.loading, reachedEnd: Boolean = ui.value.reachedEnd) {
+        val source = messages.values.filter { it.id !in threadMessages } + if (reachedEnd) threadMessages.values else emptyList()
+        val sorted = source.sortedByDescending { it.id }.map { it.toUi(readOutbox) }
         val grouped = ArrayList<UiMessage>(sorted.size)
         var index = 0
         while (index < sorted.size) {
@@ -318,7 +377,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             index = end + 1
         }
         val wanted = sorted.map { it.replyToId }.filter { it != 0L && it !in messages && it !in replies }
-        ui.value = ui.value.copy(messages = grouped, replies = replies.mapValues { it.value.toUi(readOutbox) })
+        ui.value = ui.value.copy(messages = grouped, replies = replies.mapValues { it.value.toUi(readOutbox) }, loading = loading, reachedEnd = reachedEnd)
         for (id in wanted) loadReply(id)
     }
 
@@ -339,7 +398,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         while (messages.keys.none { it == id } && pages < RevealPages) {
             val from = messages.keys.minOrNull() ?: 0L
             val page = runCatching {
-                if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 100)) else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 100, false))
+                history(from, 0, 100)
             }.getOrNull()
             val list = page?.messages.orEmpty()
             if (list.isEmpty()) break
@@ -348,10 +407,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
         if (id !in messages) {
             val around = runCatching {
-                if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, id, -20, 60)) else graph.td.send(TdApi.GetChatHistory(chatId, id, -20, 60, false))
+                history(id, -20, 60)
             }.getOrNull()?.messages.orEmpty()
             for (message in around) messages[message.id] = message
-            if (id !in messages) runCatching { graph.td.send(TdApi.GetMessage(chatId, id)) }.getOrNull()?.let { messages[it.id] = it }
+            if (id !in messages) runCatching { graph.td.send(TdApi.GetMessage(chatId, id)) }.getOrNull()?.takeIf(::inTopic)?.let { messages[it.id] = it }
         }
         publish()
         id in messages
@@ -373,6 +432,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 ui.value = ui.value.copy(loading = true)
                 val from = messages.keys.minOrNull() ?: 0L
                 val page = loadHistoryPage(from)
+                if (threadId != 0L) ui.value = ui.value.copy(threadFailed = page == null)
                 val list = page?.messages.orEmpty().filterNotNull()
                 val advanced = list.any { from == 0L || it.id < from }
                 for (message in list) messages.putIfAbsent(message.id, message)
@@ -384,7 +444,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 continueHistory = from == 0L && list.size in 1..9
             } finally {
                 loadingHistoryPage = false
-                ui.value = ui.value.copy(loading = false, reachedEnd = reachedEnd)
+                publish(loading = false, reachedEnd = reachedEnd)
             }
             if (continueHistory) loadMore()
         }
@@ -393,8 +453,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private suspend fun loadHistoryPage(from: Long): TdApi.Messages? {
         repeat(3) { attempt ->
             try {
-                return if (topicId != 0) graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, from, 0, 50))
-                else graph.td.send(TdApi.GetChatHistory(chatId, from, 0, 50, false))
+                return history(from, 0, 50)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -464,6 +523,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             runCatching {
                 graph.td.send(TdApi.SendInlineQueryResultMessage().apply {
                     chatId = this@ChatController.chatId
+                    topicId = topic
                     replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
                     this.queryId = queryId
                     this.resultId = resultId
@@ -473,7 +533,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun forwardDraft(draft: ForwardDraft) {
-        scope.launch { runCatching { sendForward(graph, chatId, draft) } }
+        scope.launch { runCatching { sendForward(graph, chatId, draft, topic) } }
     }
 
     fun delete(message: UiMessage, everyone: Boolean) {
@@ -494,11 +554,16 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    fun openComments(message: UiMessage, open: (Long, Long) -> Unit) {
+    fun openComments(message: UiMessage, open: (Long, Long) -> Unit, onFailure: () -> Unit = {}) {
         scope.launch {
-            val info = runCatching { graph.td.send(TdApi.GetMessageThread(chatId, message.id)) }.getOrNull() ?: return@launch
-            val root = info.messages.lastOrNull()?.id ?: info.messageThreadId
-            open(info.chatId, root)
+            try {
+                val info = graph.td.send(TdApi.GetMessageThread(chatId, message.id))
+                if (info.chatId != 0L && info.messageThreadId != 0L) open(info.chatId, info.messageThreadId) else onFailure()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                onFailure()
+            }
         }
     }
 
@@ -533,6 +598,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             chatId = this@ChatController.chatId
             messageId = message.id
             forAlbum = message.parts.size > 1
+            inMessageThread = threadId != 0L || topicId != 0
         }).link
     }.getOrNull()
 
@@ -883,7 +949,13 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
                 is TdApi.ReactionTypePaid -> PaidStar
                 else -> null
             }
-            key?.let { ReactionUi(it, reaction.totalCount, reaction.isChosen, reaction.recentSenderIds.orEmpty().mapNotNull { sender -> (sender as? TdApi.MessageSenderUser)?.userId }) }
+            key?.let { ReactionUi(it, reaction.totalCount, reaction.isChosen, reaction.recentSenderIds.orEmpty().mapNotNull { sender ->
+                when (sender) {
+                    is TdApi.MessageSenderUser -> sender.userId
+                    is TdApi.MessageSenderChat -> sender.chatId
+                    else -> null
+                }
+            }.distinct()) }
         }.sortedByDescending { it.emoji == PaidStar },
         views = if (isChannelPost) interactionInfo?.viewCount ?: 0 else 0,
         comments = if (isChannelPost) interactionInfo?.replyInfo?.replyCount ?: -1 else -1,

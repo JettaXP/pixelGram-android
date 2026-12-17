@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.navigation3.runtime.NavKey
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.feature.profile.ProfileScreen
@@ -50,6 +51,16 @@ class ChatLayoutTest {
             graph.appearance.state.first { it == com.pixelgram.android.settings.AppearanceSettings() }
         } }
         graph.scope.cancel()
+    }
+
+    @Test fun reopeningProfileFromItsChatDoesNotDuplicateItOnTheBackStack() {
+        val stack = mutableListOf<NavKey>(ChatKey(422))
+        val navigator = Navigator(stack)
+        navigator.open(ProfileKey(423, 422))
+        navigator.open(ProfileKey(423))
+        assertEquals(listOf(ChatKey(422), ProfileKey(423, 422)), stack)
+        navigator.back()
+        assertEquals(listOf(ChatKey(422)), stack)
     }
 
     @Implements(android.widget.Magnifier::class)

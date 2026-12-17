@@ -1,0 +1,4 @@
+<resources>
+    <string name="banner_zoom">Zoom</string>
+    <string name="banner_zoom_hint">Pinch to zoom and drag to move the photo.</string>
+</resources>

@@ -97,4 +97,39 @@ class BubbleNavigationTest {
         assertChatDisplayed()
         rule.runOnIdle { assertEquals(1, closes) }
     }
+
+    @Test fun completedSystemGestureReturnsFromProfileAndKeepsChatOpen() {
+        showBubble()
+        rule.onNode(hasText("Alice") and hasClickAction()).performClick()
+        advanceLayout()
+        rule.onNodeWithText("Call").assertIsDisplayed()
+        startBackGesture()
+        rule.runOnUiThread { backOwner.onBackPressedDispatcher.onBackPressed() }
+        advanceLayout()
+        assertChatDisplayed()
+        advanceLayout()
+        assertChatDisplayed()
+        rule.runOnIdle { assertEquals(0, closes) }
+    }
+
+    @Test fun cancelledSystemGestureKeepsProfileOpen() {
+        showBubble()
+        rule.onNode(hasText("Alice") and hasClickAction()).performClick()
+        advanceLayout()
+        startBackGesture()
+        rule.runOnUiThread { backOwner.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        advanceLayout()
+        rule.onNodeWithText("Call").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.runOnIdle { assertEquals(0, closes) }
+    }
+
+    private fun startBackGesture() {
+        rule.runOnUiThread {
+            backOwner.onBackPressedDispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(5f, 600f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT))
+            backOwner.onBackPressedDispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(360f, 650f, 0.6f, androidx.activity.BackEventCompat.EDGE_LEFT))
+        }
+        rule.mainClock.advanceTimeBy(160)
+        rule.waitForIdle()
+    }
 }

@@ -89,11 +89,12 @@ object ForwardDrafts {
     val map = mutableStateMapOf<Long, ForwardDraft>()
 }
 
-suspend fun sendForward(graph: com.pixelgram.android.AppGraph, toChatId: Long, draft: ForwardDraft) {
+suspend fun sendForward(graph: com.pixelgram.android.AppGraph, toChatId: Long, draft: ForwardDraft, topic: TdApi.MessageTopic? = null) {
     val ids = draft.ids
     if (ids.isEmpty()) return
     graph.td.send(TdApi.ForwardMessages().apply {
         chatId = toChatId
+        topicId = topic
         fromChatId = draft.fromChatId
         messageIds = ids
         sendCopy = draft.hideSender

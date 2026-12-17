@@ -7,6 +7,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRatesTest {
+    @Test fun localNamesCryptoFormsAndSpacingKeepTheWholeAmount() {
+        val currencies = listOf(
+            "BYN" to listOf("бун", "буна", "бунов", "бунаў", "BYN"),
+            "UAH" to listOf("гривен", "гривна", "гривны", "гривень", "гривні", "гривнями", "грн"),
+            "GRAM" to listOf("тон", "тона", "тонов", "тоны", "тонів", "TON", "toncoin", "тонкоинов"),
+            "GRAM" to listOf("грам", "грама", "грамов", "грамм", "граммов", "грамів", "GRAM", "grams"),
+        )
+        for ((code, units) in currencies) for (unit in units) for (gap in listOf("", " ", "  ", "\t", "\u00a0")) {
+            val text = "12,5$gap$unit"
+            val found = ChatRates.amounts(text).single()
+            assertEquals(text, code, found.code)
+            assertEquals(text, "12.5", found.amount.toPlainString())
+            assertEquals(text, text.indices, found.range)
+            assertEquals(code, ChatRates.expression("$text=")?.code)
+        }
+        val tinyGram = ChatRates.amounts("0.0005 GRAM").single()
+        assertEquals("GRAM", tinyGram.code)
+        assertEquals("0.0005", tinyGram.amount.toPlainString())
+        assertEquals(0..10, tinyGram.range)
+        for ((sample, code) in listOf("3 ₩" to "KRW", "4 ₾" to "GEL", "5 ₼" to "AZN", "6 ֏" to "AMD", "7 ₫" to "VND", "8 ฿" to "THB", "9 ₱" to "PHP", "10 ₦" to "NGN", "11 ★" to "XTR")) {
+            assertEquals(sample, code, ChatRates.amounts(sample).single().code)
+        }
+        for (text in listOf("12 гривенник", "@12грамов", "https://ton12", "12тоновый")) {
+            assertTrue(text, ChatRates.amounts(text).isEmpty())
+        }
+    }
+
+    @Test fun gramUsesLiveTonQuotesAndFallsBackToDailyTonRates() {
+        val price = ChatRates.amounts("0.0005 GRAM").single()
+        val rates = mapOf("USD" to "1".toBigDecimal(), "UAH" to "40".toBigDecimal(), "TON" to "0.5".toBigDecimal())
+        val live = mapOf("GRAM" to "3".toBigDecimal(), "TON" to "3".toBigDecimal())
+        assertEquals(0, ChatRates.quote(price, "UAH", rates, live)!!.compareTo("0.06".toBigDecimal()))
+        assertEquals(0, ChatRates.quote(price, "UAH", rates, emptyMap())!!.compareTo("0.04".toBigDecimal()))
+        assertEquals(0, ChatRates.quote(price, "USD", emptyMap(), live)!!.compareTo("0.0015".toBigDecimal()))
+        assertNull(ChatRates.quote(price, "USD", emptyMap(), emptyMap()))
+    }
+
     @Test fun currencyNamesAndStarPackages() {
         val text = "1 бакс, 5 bucks, 3 доллара, 5 гривен, 5 hryvnas, 5 рублей, 5 rubles, 7 тенге, 4 белорусских рубля, 100 stars, 50 звёзд, 12 звезд"
         val prices = ChatRates.amounts(text)

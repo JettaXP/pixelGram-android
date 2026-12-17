@@ -938,8 +938,10 @@
     <string name="emoji_set_remove">Выдаліць %d эмодзі</string>
     <string name="search_tab_chats">Чаты</string>
     <string name="search_tab_channels">Каналы</string>
+    <string name="search_tab_messages">Паведамленні</string>
     <string name="search_tab_apps">Дадаткі</string>
     <string name="search_tab_media">Медыя</string>
+    <string name="search_tab_files">Файлы</string>
     <string name="search_recent_apps">Нядаўнія</string>
     <string name="search_global">Глабальны пошук</string>
     <string name="search_show_more">Паказаць болей</string>

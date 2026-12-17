@@ -42,7 +42,7 @@ import com.pixelgram.android.feature.settings.SessionsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable data object MainKey : NavKey
-@Serializable data class ChatKey(val chatId: Long, val topicId: Int = 0) : NavKey
+@Serializable data class ChatKey(val chatId: Long, val topicId: Int = 0, val threadId: Long = 0) : NavKey
 @Serializable data class ForumKey(val chatId: Long) : NavKey
 @Serializable data class TopicProfileKey(val chatId: Long, val topicId: Int) : NavKey
 @Serializable data class ManageChatKey(val chatId: Long, val page: String = "") : NavKey
@@ -105,6 +105,11 @@ class Navigator(
     fun open(key: NavKey) {
         if (predictive.matches(key.toString(), predictive.hidden)) predictive.hidden = null
         lastWasPop = false
+        val current = stack.lastOrNull()
+        if (current is ProfileKey && key is ProfileKey && current.sameProfile(key)) {
+            if (key.chatId != 0L && current.chatId != key.chatId) stack[stack.lastIndex] = key
+            return
+        }
         stack.add(key)
     }
 
@@ -126,6 +131,9 @@ class Navigator(
     fun toChat(chatId: Long) {
         if (stack.size >= 2 && stack[stack.lastIndex - 1] == ChatKey(chatId)) back() else open(ChatKey(chatId))
     }
+
+    private fun ProfileKey.sameProfile(other: ProfileKey): Boolean =
+        if (userId != 0L || other.userId != 0L) userId != 0L && userId == other.userId else chatId == other.chatId
 }
 
 @Composable
@@ -194,7 +202,7 @@ fun AppNavigation(
         ),
         entryProvider = entryProvider {
             entry<MainKey> { MainShell(graph, navigator) }
-            entry<ChatKey> { key -> ChatScreen(graph, key.chatId, navigator, key.topicId) }
+            entry<ChatKey> { key -> ChatScreen(graph, key.chatId, navigator, key.topicId, key.threadId) }
             entry<ForumKey> { key -> com.pixelgram.android.feature.chat.ForumScreen(graph, key.chatId, navigator) }
             entry<TopicProfileKey> { key -> com.pixelgram.android.feature.chat.TopicProfile(graph, navigator, key.chatId, key.topicId) }
             entry<ManageChatKey> { key -> com.pixelgram.android.feature.admin.ManageChatScreen(graph, key.chatId, key.page, navigator) }

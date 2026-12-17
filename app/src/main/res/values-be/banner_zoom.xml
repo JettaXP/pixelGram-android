@@ -1,0 +1,4 @@
+<resources>
+    <string name="banner_zoom">Маштаб</string>
+    <string name="banner_zoom_hint">Звядзіце або развядзіце два пальцы для маштабу. Перацягніце фота для кадравання.</string>
+</resources>

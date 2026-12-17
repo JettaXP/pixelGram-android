@@ -1,0 +1,4 @@
+<resources>
+    <string name="banner_zoom">Масштаб</string>
+    <string name="banner_zoom_hint">Зведіть або розведіть два пальці для масштабування. Перетягніть фото для кадрування.</string>
+</resources>

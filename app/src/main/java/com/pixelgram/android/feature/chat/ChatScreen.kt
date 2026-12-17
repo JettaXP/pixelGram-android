@@ -235,8 +235,9 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int = 0) {
-    val controller = remember(chatId, topicId) { ChatController(graph, chatId, topicId) }
+fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int = 0, threadId: Long = 0) {
+    val context = LocalContext.current
+    val controller = remember(graph, chatId, topicId, threadId) { ChatController(graph, chatId, topicId, threadId) }
     DisposableEffect(controller) { onDispose { controller.close() } }
     val ui by controller.state.collectAsState()
     val translations = remember(controller) { ChatTranslation() }
@@ -252,7 +253,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
     val repliesChat = privateUserId == RepliesUserId || snapshot.users[privateUserId]?.username == "replies"
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
-    val activity = snapshot.chatActivity(chatId, topicId)
+    val activity = snapshot.chatActivity(chatId, topicId).takeIf { threadId == 0L }
     val composing by controller.composerActivity.collectAsState()
     val uploading = remember(ui.messages) { ui.messages.uploadLabel() }
     val ownActivity = if (uploading != 0) uploading else composing
@@ -316,7 +317,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var shooting by remember { mutableStateOf<List<UiMessage>?>(null) }
     val appearance by graph.appearance.state.collectAsState()
     val listState = rememberLazyListState()
-    val anchor = androidx.compose.runtime.saveable.rememberSaveable(chatId, topicId) { longArrayOf(0L, 0L) }
+    val anchor = androidx.compose.runtime.saveable.rememberSaveable(chatId, topicId, threadId) { longArrayOf(0L, 0L) }
     LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow {
             val first = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key is Long }
@@ -473,6 +474,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     ) {
                         com.pixelgram.android.ui.components.MarqueeText(
                             when {
+                                threadId != 0L -> stringResource(R.string.channel_comments_title)
                                 saved -> stringResource(R.string.drawer_saved)
                                 repliesChat -> stringResource(R.string.chat_replies)
                                 snapshot.users[privateUserId]?.deleted == true -> stringResource(R.string.chat_deleted_account)
@@ -480,7 +482,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             },
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (!saved && topicId == 0) {
+                        if (!saved && topicId == 0 && threadId == 0L) {
                             val row = snapshot.lists.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == chatId } }
                             com.pixelgram.android.ui.components.NameBadges(privateUserId, snapshot.users[privateUserId]?.verified == true || row?.verified == true, 20.dp, row?.scam == true, row?.fake == true, official = graph.store.isOfficial(chatId))
                         }
@@ -488,6 +490,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 },
                 subtitle = {
                     when {
+                        threadId != 0L -> Text(androidx.compose.ui.res.pluralStringResource(R.plurals.channel_comments_count, ui.commentCount, ui.commentCount), maxLines = 1)
                         saved -> Unit
                         activity != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             com.pixelgram.android.feature.chats.TypingDots(MaterialTheme.colorScheme.primary)
@@ -769,10 +772,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                                 embedded = true,
                                                 onOpenUrl = { url -> linkOpener.url(url) },
                                                 onComments = {
-                                                    controller.openComments(message) { chat, root ->
-                                                        navigator.open(ChatKey(chat))
-                                                        com.pixelgram.android.nav.PendingNav.jump = chat to root
-                                                    }
+                                                    controller.openComments(message, { chat, thread ->
+                                                        navigator.open(ChatKey(chat, threadId = thread))
+                                                    }, {
+                                                        com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.channel_comments_unavailable))
+                                                    })
                                                 },
                                             )
                                         }
@@ -826,13 +830,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     highlighted = highlighted == message.id,
                                     reactor = { userId, size ->
                                         val user = snapshot.users[userId]
+                                        val reactorChat = if (user == null) graph.store.chat(userId) else null
                                         Avatar(
-                                            title = user?.name.orEmpty(),
+                                            title = user?.name ?: reactorChat?.title.orEmpty(),
                                             seed = userId,
-                                            path = user?.localPhoto ?: user?.photoFileId?.let { snapshot.files[it] },
-                                            minithumb = user?.minithumb,
+                                            path = user?.localPhoto ?: user?.photoFileId?.let { snapshot.files[it] } ?: reactorChat?.photo?.small?.id?.let { snapshot.files[it] },
+                                            minithumb = user?.minithumb ?: reactorChat?.photo?.minithumbnail?.data,
                                             size = size,
-                                            onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) },
+                                            onNeedFile = { (user?.photoFileId ?: reactorChat?.photo?.small?.id)?.let(graph.store::requestFileAsync) },
                                         )
                                     },
                                     onTap = { rect, time ->
@@ -885,6 +890,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     },
                                 )
                             }
+                            if (message.id in ui.threadRoots && newer?.id !in ui.threadRoots) {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                        Text(stringResource(R.string.channel_discussion_started), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                             if (repliesChat && !message.service && message.forwardChatId != 0L && message.forwardMessageId != 0L) {
                                 androidx.compose.material3.FilledTonalButton(
                                     onClick = {
@@ -922,6 +934,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 }
             }
             val greetUser = snapshot.users[privateUserId]
+            if (ui.threadFailed) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.channel_comments_unavailable))
+                androidx.compose.material3.TextButton(onClick = controller::loadThread) { Text(stringResource(R.string.channel_comments_retry)) }
+            }
             if (topicMessages == 0 && !ui.loading && ui.messages.all { it.content is TdApi.MessageForumTopicCreated }) {
                 ui.topicInfo?.let { TopicGreeting(it, Modifier.align(Alignment.Center).padding(16.dp)) }
             }
@@ -1739,7 +1755,7 @@ internal fun MessageBubble(
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
                     if (!showMeta || reactionGhosts.isNotEmpty()) {
-                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(horizontal = 8.dp)) {
+                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 5.dp)) {
                             message.reactions.forEach { reaction ->
                                 if (reaction.emoji == PaidStar) {
                                     StarChip(reaction.count, onReact)
@@ -1775,11 +1791,12 @@ internal fun MessageBubble(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     ) {
                                         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { ReactionGlyph(reaction.emoji, 18.dp) }
-                                        if (reactor != null && reaction.count <= ReactorAvatars && reaction.recent.size == reaction.count) {
+                                        if (reactor != null && reaction.count in 1..ReactorAvatars && reaction.recent.isNotEmpty()) {
                                             Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                                                reaction.recent.forEach { id ->
+                                                reaction.recent.forEachIndexed { index, id ->
                                                     Box(
                                                         Modifier
+                                                            .zIndex(index.toFloat())
                                                             .size(ReactorSize + 2.dp)
                                                             .clip(CircleShape)
                                                             .background(if (chosen) MaterialTheme.colorScheme.primary else container)
@@ -2989,7 +3006,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                                         Text(stringResource(R.string.paid_message_hint) + " ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tg_star_small), null, Modifier.size(18.dp))
                                         Text(" $price", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    } else if (text.isEmpty()) Text(stringResource(R.string.chat_message_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    } else if (text.isEmpty()) Text(stringResource(if (controller.threadId != 0L) R.string.channel_leave_comment else R.string.chat_message_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val placeholder = (inlineBot?.user?.type as? TdApi.UserTypeBot)?.inlineQueryPlaceholder
                                     val hintLayout = fieldLayout
                                     if (inlineBot != null && inlineBot.query.isEmpty() && !placeholder.isNullOrBlank() && hintLayout != null && text.isNotEmpty()) {
@@ -4017,7 +4034,7 @@ private const val DatePillMs = 1_500L
 private val SpoilerBlur = 8.dp
 private const val GhostFadeMs = 220
 private const val GhostAlpha = 0.6f
-private const val ReactorAvatars = 4
+private const val ReactorAvatars = 3
 private const val HighlightMs = 1_400L
 private const val QuoteLines = 3
 
@@ -4195,7 +4212,13 @@ private fun PlainText(
             .map { it.offset until it.offset + it.length }
     }
     val command = LocalBotCommand.current
-    val base = remember(text, entities, link, content, command) { formatted(text, entities, link, content, SpoilerMode.Shown, command) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val copied = stringResource(R.string.profile_copied)
+    val copyCode: (String) -> Unit = remember(clipboard, copied) { { value ->
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(value))
+        com.pixelgram.android.ui.components.Notice.show(copied)
+    } }
+    val base = remember(text, entities, link, content, command, copyCode) { formatted(text, entities, link, content, SpoilerMode.Shown, command, copyCode) }
     if (!hasSpoiler) {
         com.pixelgram.android.ui.components.PricedText(base, link, modifier.then(wave), style = style, slots = inline, excluded = excluded, maxLines = maxLines, onTextLayout = reportAll)
         return
@@ -4206,8 +4229,8 @@ private fun PlainText(
     var spoilerLayout by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val ranges = remember(entities) { entities.filter { it.type is TdApi.TextEntityTypeSpoiler }.map { it.offset until (it.offset + it.length) } }
-    val hiddenText = remember(text, entities, link, content, blurSupported) {
-        val hidden = formatted(text, entities, link, content, if (blurSupported) SpoilerMode.Hidden else SpoilerMode.Block).flatMapAnnotations { span ->
+    val hiddenText = remember(text, entities, link, content, blurSupported, command, copyCode) {
+        val hidden = formatted(text, entities, link, content, if (blurSupported) SpoilerMode.Hidden else SpoilerMode.Block, command, copyCode).flatMapAnnotations { span ->
             if (span.item is androidx.compose.ui.text.LinkAnnotation && ranges.any { it.first < span.end && it.last >= span.start }) emptyList()
             else listOf(span)
         }
@@ -4405,7 +4428,7 @@ private enum class SpoilerMode { Block, Hidden, Only, Shown }
 private val LocalBotCommand = androidx.compose.runtime.compositionLocalOf<((String) -> Unit)?> { null }
 private val SlashCommand = Regex("/[a-zA-Z0-9_]{1,64}(@[a-zA-Z0-9_]{1,32})?")
 
-private fun formatted(text: String, entities: List<TdApi.TextEntity>, link: Color, content: Color, spoiler: SpoilerMode = SpoilerMode.Block, command: ((String) -> Unit)? = null): androidx.compose.ui.text.AnnotatedString =
+private fun formatted(text: String, entities: List<TdApi.TextEntity>, link: Color, content: Color, spoiler: SpoilerMode = SpoilerMode.Block, command: ((String) -> Unit)? = null, copyCode: ((String) -> Unit)? = null): androidx.compose.ui.text.AnnotatedString =
     androidx.compose.ui.text.buildAnnotatedString {
         append(text)
         if (spoiler == SpoilerMode.Only) addStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent), 0, text.length)
@@ -4418,8 +4441,10 @@ private fun formatted(text: String, entities: List<TdApi.TextEntity>, link: Colo
                 is TdApi.TextEntityTypeItalic -> addStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), start, end)
                 is TdApi.TextEntityTypeUnderline -> addStyle(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), start, end)
                 is TdApi.TextEntityTypeStrikethrough -> Unit
-                is TdApi.TextEntityTypeCode, is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode ->
+                is TdApi.TextEntityTypeCode, is TdApi.TextEntityTypePre, is TdApi.TextEntityTypePreCode -> {
                     addStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, background = content.copy(alpha = 0.1f)), start, end)
+                    if (copyCode != null) addLink(androidx.compose.ui.text.LinkAnnotation.Clickable("copy-code-$start") { copyCode(text.substring(start, end)) }, start, end)
+                }
                 is TdApi.TextEntityTypeSpoiler -> when (spoiler) {
                     SpoilerMode.Block -> addStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent, background = content.copy(alpha = 0.35f)), start, end)
                     SpoilerMode.Hidden -> addStyle(androidx.compose.ui.text.SpanStyle(color = Color.Transparent), start, end)

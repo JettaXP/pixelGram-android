@@ -1,5 +1,10 @@
 package com.pixelgram.android.feature.search
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,7 +75,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
 
-private enum class SearchTab(val title: Int) { Chats(R.string.search_tab_chats), Channels(R.string.search_tab_channels), Apps(R.string.search_tab_apps), Media(R.string.search_tab_media) }
+private enum class SearchTab(val title: Int) {
+    Chats(R.string.search_tab_chats),
+    Channels(R.string.search_tab_channels),
+    Messages(R.string.search_tab_messages),
+    Media(R.string.search_tab_media),
+    Files(R.string.search_tab_files),
+    Apps(R.string.search_tab_apps),
+}
 
 private class Results(
     val local: List<TdApi.Chat> = emptyList(),
@@ -78,6 +90,7 @@ private class Results(
     val messages: List<TdApi.Message> = emptyList(),
     val media: List<TdApi.Message> = emptyList(),
     val apps: List<TdApi.Chat> = emptyList(),
+    val files: List<TdApi.Message> = emptyList(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -89,6 +102,8 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
     var loading by remember { mutableStateOf(false) }
     var showAllGlobal by remember(query) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val resultEnter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val resultExit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(query) {
         val text = query.trim()
@@ -136,9 +151,19 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         }).messages.toList()
                     }.getOrDefault(emptyList())
                 }
+                val files = async {
+                    runCatching {
+                        graph.td.send(TdApi.SearchMessages().apply {
+                            this.query = text
+                            limit = 60
+                            offset = ""
+                            filter = TdApi.SearchMessagesFilterDocument()
+                        }).messages.toList()
+                    }.getOrDefault(emptyList())
+                }
                 val l = local.await()
                 val g = global.await().filter { c -> l.none { it.id == c.id } }
-                Results(l, g, messages.await(), media.await())
+                Results(l, g, messages.await(), media.await(), files = files.await())
             }
         } finally {
             loading = false
@@ -154,7 +179,22 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         onValueChange = { query = it },
                         placeholder = { Text(stringResource(R.string.search_chats)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_cancel)) } },
+                        trailingIcon = {
+                            AnimatedContent(
+                                targetState = when {
+                                    loading && query.isNotBlank() -> 1
+                                    query.isNotEmpty() -> 2
+                                    else -> 0
+                                },
+                                label = "search-progress",
+                            ) { action ->
+                                when (action) {
+                                    1 -> LoadingIndicator(Modifier.size(28.dp))
+                                    2 -> IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_cancel)) }
+                                    else -> Spacer(Modifier.size(48.dp))
+                                }
+                            }
+                        },
                         singleLine = true,
                         shape = CircleShape,
                         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
@@ -162,13 +202,25 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                     )
                 }
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    LazyRow(contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                    ) {
                         items(SearchTab.entries) { t ->
                             val active = t == tab
+                            val background by animateColorAsState(
+                                if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                label = "search-tab-background",
+                            )
+                            val foreground by animateColorAsState(
+                                if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                label = "search-tab-foreground",
+                            )
                             Box(
-                                Modifier.clip(CircleShape).background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).clickable { tab = t }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                Modifier.clip(CircleShape).background(background).clickable { tab = t }.padding(horizontal = 16.dp, vertical = 10.dp),
                             ) {
-                                Text(stringResource(t.title), style = MaterialTheme.typography.labelLarge, color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(t.title), style = MaterialTheme.typography.labelLarge, color = foreground)
                             }
                         }
                     }
@@ -177,23 +229,35 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                SearchTab.Media -> LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
-                    items(results.media, key = { it.chatId.toString() + ":" + it.id }) { message -> MediaCell(graph, message) { open(navigator, message) } }
-                }
-                SearchTab.Apps -> {
-                    val apps = if (query.isBlank()) results.apps else (results.local + results.global).filter { isBot(graph, it) }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                        item { Header(stringResource(if (query.isBlank()) R.string.search_recent_apps else R.string.search_tab_apps)) }
-                        items(apps, key = { it.id }) { chat -> AppRow(graph, chat, navigator) }
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = { fadeIn(resultEnter) togetherWith fadeOut(resultExit) },
+                label = "search-results",
+            ) { selectedTab ->
+                when (selectedTab) {
+                    SearchTab.Media -> LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp)) {
+                        items(results.media, key = { it.chatId.toString() + ":" + it.id }) { message -> MediaCell(graph, message) { open(navigator, message) } }
                     }
-                }
-                else -> {
-                    val channelsOnly = tab == SearchTab.Channels
+                    SearchTab.Files -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        items(results.files, key = { "f" + it.chatId + ":" + it.id }) { message -> MessageRow(graph, message) { open(navigator, message) } }
+                        if (!loading && query.isNotBlank() && results.files.isEmpty()) item { EmptySearchResult() }
+                    }
+                    SearchTab.Messages -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        items(results.messages, key = { "m" + it.chatId + ":" + it.id }) { message -> MessageRow(graph, message) { open(navigator, message) } }
+                        if (!loading && query.isNotBlank() && results.messages.isEmpty()) item { EmptySearchResult() }
+                    }
+                    SearchTab.Apps -> {
+                        val apps = if (query.isBlank()) results.apps else (results.local + results.global).filter { isBot(graph, it) }
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                            item { Header(stringResource(if (query.isBlank()) R.string.search_recent_apps else R.string.search_tab_apps)) }
+                            items(apps, key = { it.id }) { chat -> AppRow(graph, chat, navigator) }
+                        }
+                    }
+                    else -> {
+                    val channelsOnly = selectedTab == SearchTab.Channels
                     val filter: (TdApi.Chat) -> Boolean = { c -> !channelsOnly || (c.type as? TdApi.ChatTypeSupergroup)?.isChannel == true }
                     val local = results.local.filter(filter)
                     val global = results.global.filter(filter)
-                    val messages = if (channelsOnly) emptyList() else results.messages
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                         items(local, key = { "l" + it.id }) { chat -> ChatRowItem(graph, chat, null) { navigator.open(ChatKey(chat.id)) } }
                         if (global.isNotEmpty()) {
@@ -202,18 +266,21 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                                 ChatRowItem(graph, chat, publicSubtitle(graph, chat)) { navigator.open(ChatKey(chat.id)) }
                             }
                         }
-                        if (messages.isNotEmpty()) {
-                            item(key = "mh") { Header(stringResource(R.string.search_messages)) }
-                            items(messages, key = { "m" + it.chatId + ":" + it.id }) { message -> MessageRow(graph, message) { open(navigator, message) } }
-                        }
-                        if (!loading && query.isNotBlank() && local.isEmpty() && global.isEmpty() && messages.isEmpty()) {
-                            item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.search_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                        if (!loading && query.isNotBlank() && local.isEmpty() && global.isEmpty()) {
+                            item { EmptySearchResult() }
                         }
                     }
                 }
             }
-            if (loading) LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun EmptySearchResult() {
+    Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.search_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

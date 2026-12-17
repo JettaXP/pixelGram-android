@@ -939,8 +939,10 @@
     <string name="emoji_set_remove">Удалить %d эмодзи</string>
     <string name="search_tab_chats">Чаты</string>
     <string name="search_tab_channels">Каналы</string>
+    <string name="search_tab_messages">Сообщения</string>
     <string name="search_tab_apps">Приложения</string>
     <string name="search_tab_media">Медиа</string>
+    <string name="search_tab_files">Файлы</string>
     <string name="search_recent_apps">Недавние</string>
     <string name="search_global">Глобальный поиск</string>
     <string name="search_show_more">Показать ещё</string>

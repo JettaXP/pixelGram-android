@@ -1,17 +1,20 @@
 package com.pixelgram.android.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -97,7 +100,7 @@ internal fun PricedText(
     val rates = LocalRates.current
     val amounts = remember(text, rates, excluded) {
         if (rates == null || !rates.highlight) emptyList() else ChatRates.amounts(text.text).filter { price ->
-            price.code != rates.home && text.getLinkAnnotations(price.range.first, price.range.last + 1).isEmpty() &&
+            text.getLinkAnnotations(price.range.first, price.range.last + 1).isEmpty() &&
                 excluded.none { it.first <= price.range.last && it.last >= price.range.first }
         }
     }
@@ -149,6 +152,7 @@ internal fun PricedText(
 }
 
 internal fun TextLayoutResult.amountBounds(range: IntRange): List<Rect> = buildList {
+    if (range.isEmpty() || range.first < 0 || range.last >= layoutInput.text.length) return@buildList
     for (line in getLineForOffset(range.first)..getLineForOffset(range.last)) {
         val start = maxOf(range.first, getLineStart(line))
         val end = minOf(range.last + 1, getLineEnd(line, visibleEnd = true))
@@ -171,39 +175,65 @@ internal class RatePosition(private val amount: IntRect, private val gap: Int) :
 
 @Composable
 private fun RatePopup(price: ChatAmount, rates: RateContext, anchor: IntRect, close: () -> Unit) {
-    val target = rates.home
-    val progress = remember(price, target) { Animatable(0f) }
-    var result by remember(price, target) { mutableStateOf<BigDecimal?>(null) }
-    var failed by remember(price, target) { mutableStateOf(false) }
-    LaunchedEffect(price, target) {
-        result = rates.convert(price, target)
-        failed = result == null
-        if (!failed) progress.animateTo(1f, tween(650))
-    }
+    var closing by remember { mutableStateOf(false) }
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
     Popup(
         popupPositionProvider = remember(anchor, gap) { RatePosition(anchor, gap) },
-        onDismissRequest = close,
+        onDismissRequest = { closing = true },
         properties = PopupProperties(focusable = false),
     ) {
-        val entrance = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { entrance.animateTo(1f, tween(180)) }
-        Surface(onClick = close, modifier = Modifier.graphicsLayer {
-            alpha = entrance.value
-            scaleX = 0.84f + 0.16f * entrance.value
-            scaleY = scaleX
-        }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp) {
-            Column(Modifier.widthIn(min = 104.dp, max = 260.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text("${price.amount.toPlainString()} ${price.code}", style = MaterialTheme.typography.labelMedium)
-                val value = result
-                when {
-                    failed -> Text(stringResource(R.string.rate_unavailable))
-                    value == null -> Text(stringResource(R.string.rate_loading))
-                    else -> Text((if (price.code == "XTR") "≈ " else "") + ChatRates.format(value.multiply(progress.value.toBigDecimal()), target, true),
-                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                }
+        DisableSelection {
+            RateCard(price, rates, closing, { closing = true }, close)
+        }
+    }
+}
+
+@Composable
+private fun RateCard(price: ChatAmount, rates: RateContext, closing: Boolean, dismiss: () -> Unit, close: () -> Unit) {
+    val target = price.target(rates.home)
+    val entrance = remember { Animatable(0f) }
+    var result by remember { mutableStateOf<BigDecimal?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val onClosed by rememberUpdatedState(close)
+    LaunchedEffect(closing) {
+        entrance.animateTo(if (closing) 0f else 1f, tween(if (closing) 140 else 220))
+        if (closing) onClosed()
+    }
+    LaunchedEffect(rates, price, target) {
+        withFrameNanos { }
+        result = rates.convert(price, target)
+        failed = result == null
+    }
+    Surface(onClick = dismiss, enabled = !closing, modifier = Modifier.graphicsLayer {
+        alpha = entrance.value
+        scaleX = 0.84f + 0.16f * entrance.value
+        scaleY = scaleX
+    }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp) {
+        Column(Modifier.widthIn(min = 104.dp, max = 260.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Text("${price.amount.toPlainString()} ${price.code}", style = MaterialTheme.typography.labelMedium)
+            val value = result
+            when {
+                failed -> Text(stringResource(R.string.rate_unavailable))
+                value == null -> Text(stringResource(R.string.rate_loading))
+                else -> AnimatedRateAmount(value, target, price.code == "XTR")
             }
         }
+    }
+}
+
+@Composable
+private fun AnimatedRateAmount(value: BigDecimal, target: String, approximate: Boolean) {
+    val progress = remember(value, target) { Animatable(0f) }
+    LaunchedEffect(value, target) { progress.animateTo(1f, tween(440, easing = Easing { fraction ->
+        val remaining = 1f - fraction
+        1f - remaining * remaining * remaining
+    })) }
+    val prefix = if (approximate) "≈ " else ""
+    val style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+    Box {
+        Text(prefix + ChatRates.format(value, target, true), modifier = Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}, style = style)
+        Text(prefix + ChatRates.format(value.multiply(progress.value.toBigDecimal()), target, true),
+            color = MaterialTheme.colorScheme.primary, style = style)
     }
 }

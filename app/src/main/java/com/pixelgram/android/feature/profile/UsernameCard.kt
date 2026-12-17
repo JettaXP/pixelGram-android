@@ -203,6 +203,12 @@ internal fun UsernameCard(name: String, owner: UsernameOwner?, details: Username
                 contentAlignment = Alignment.Center,
             ) {
                 UsernamePattern(palette.pattern, Modifier.matchParentSize())
+                Text(
+                    "#${usernamePaletteIndex(normalized)} ${palette.name}",
+                    Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.label,
+                )
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 76.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

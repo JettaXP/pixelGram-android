@@ -28,6 +28,7 @@ import com.pixelgram.android.feature.profile.ProfileBannerEditor
 import com.pixelgram.android.feature.profile.ProfileScreen
 import com.pixelgram.android.nav.MainKey
 import com.pixelgram.android.nav.Navigator
+import com.pixelgram.android.pixel.BannerFraming
 import com.pixelgram.android.settings.AppearanceSettings
 import com.pixelgram.android.settings.ThemeMode
 import com.pixelgram.android.ui.theme.PixelTheme
@@ -103,19 +104,19 @@ class BannerEditorTest {
 
     @Test fun selectedPhotoCanBeFramedAndSavedAndFailureKeepsItAvailable() {
         var selected by mutableStateOf<Bitmap?>(null)
-        var position by mutableFloatStateOf(0.5f)
+        var framing by mutableStateOf(BannerFraming())
         var error by mutableStateOf<String?>(null)
         var saves = 0
         show {
-            BannerEditorContent("Алиса", 1, null, null, selected, position, false, false, error,
-                onChoose = { selected = image() }, onPosition = { position = it },
+            BannerEditorContent("Алиса", 1, null, null, selected, framing, false, false, error,
+                onChoose = { selected = image() }, onFraming = { framing = it },
                 onSave = { saves++; error = "Не удалось сохранить баннер. Проверьте соединение и попробуйте ещё раз." }, onRemove = {}, onDismiss = {})
         }
         rule.onNodeWithText("Сохранить баннер").assertIsNotEnabled()
         rule.onNodeWithText("Выбрать фото").performClick()
         rule.onNodeWithContentDescription("Предпросмотр баннера").assertIsDisplayed()
         rule.onNodeWithContentDescription("Кадрирование").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0.8f) }
-        rule.runOnIdle { assertEquals(0.8f, position, 0.01f) }
+        rule.runOnIdle { assertEquals(0.8f, framing.y, 0.01f) }
         val bounds = rule.onNodeWithTag("BannerPreview").fetchSemanticsNode().boundsInRoot
         assertEquals(3f, bounds.width / bounds.height, 0.01f)
         capture("editor-photo-dark")
@@ -128,12 +129,13 @@ class BannerEditorTest {
 
     @Test fun savingDisablesImageFramingRemovalAndDuplicateSends() {
         show {
-            BannerEditorContent("Алиса", 1, null, File(context.cacheDir, "current-banner.jpg"), image(), 0.5f, false, true, null,
-                onChoose = { fail("Cannot choose while saving") }, onPosition = { fail("Cannot crop while saving") },
+            BannerEditorContent("Алиса", 1, null, File(context.cacheDir, "current-banner.jpg"), image(), BannerFraming(), false, true, null,
+                onChoose = { fail("Cannot choose while saving") }, onFraming = { fail("Cannot crop while saving") },
                 onSave = { fail("Cannot send twice") }, onRemove = { fail("Cannot remove while saving") }, onDismiss = {})
         }
         rule.onNodeWithText("Выбрать другое фото").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Кадрирование").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Масштаб").assertIsNotEnabled()
         rule.onNodeWithText("Сохранение…").assertIsNotEnabled()
         rule.onNodeWithText("Удалить баннер").assertIsNotEnabled()
         rule.onNodeWithText("Отмена").assertIsNotEnabled()
@@ -238,8 +240,8 @@ class BannerEditorTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.8f)) {
                 Box(Modifier.width(300.dp)) {
-                    BannerEditorContent("Алиса", 1, null, null, photo, 0.5f, false, false, null,
-                        onChoose = {}, onPosition = {}, onSave = { saved = true }, onRemove = {}, onDismiss = {})
+                    BannerEditorContent("Алиса", 1, null, null, photo, BannerFraming(), false, false, null,
+                        onChoose = {}, onFraming = {}, onSave = { saved = true }, onRemove = {}, onDismiss = {})
                 }
             }
         }
@@ -247,5 +249,25 @@ class BannerEditorTest {
         capture("editor-narrow-large-font")
         rule.onNodeWithText("Сохранить баннер").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(saved)
+    }
+
+    @Test fun photoZoomsWithPinchAndSliderAndReturnsToFit() {
+        val photo = image()
+        var framing by mutableStateOf(BannerFraming())
+        show {
+            BannerEditorContent("Алиса", 1, null, null, photo, framing, false, false, null,
+                onChoose = {}, onFraming = { framing = it }, onSave = {}, onRemove = {}, onDismiss = {})
+        }
+        val preview = rule.onNodeWithTag("BannerPreview")
+        preview.performTouchInput {
+            pinch(center.copy(x = center.x - 24f), center.copy(x = center.x + 24f),
+                center.copy(x = center.x - 110f), center.copy(x = center.x + 110f), 400)
+        }
+        rule.runOnIdle { assertTrue("Pinch must zoom the photo", framing.zoom > 1.5f) }
+        val before = framing
+        preview.performTouchInput { swipe(center, center.copy(x = center.x + 70f), 400) }
+        rule.runOnIdle { assertTrue("Drag must move the zoomed photo", framing.x < before.x) }
+        rule.onNodeWithContentDescription("Масштаб").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(1f) }
+        rule.runOnIdle { assertEquals(1f, framing.zoom, 0.001f) }
     }
 }

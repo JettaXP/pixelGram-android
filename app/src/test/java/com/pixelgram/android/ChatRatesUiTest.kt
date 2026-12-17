@@ -1,6 +1,7 @@
 package com.pixelgram.android
 
 import android.app.Application
+import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,13 @@ class ChatRatesUiTest {
         return layouts.single()
     }
 
+    private fun advancePopup(milliseconds: Int = 1000) {
+        repeat((milliseconds + 15) / 16) {
+            rule.mainClock.advanceTimeBy(16)
+            rule.waitForIdle()
+        }
+    }
+
     @Test fun wrappedAmountOpensFromTheSecondLine() {
         val text = "12345 USD"
         val rates = RateContext("UAH", true, false) { _, _ -> BigDecimal("555") }
@@ -76,7 +84,7 @@ class ChatRatesUiTest {
         val amount = node.fetchSemanticsNode()
         val bottom = amount.positionOnScreen.y + amount.size.height
         node.performTouchInput { click(boxes.last().center) }
-        rule.mainClock.advanceTimeBy(1000)
+        advancePopup()
         val popup = rule.onNode(isPopup()).assertIsDisplayed().fetchSemanticsNode()
         assertTrue("Popup at ${popup.positionOnScreen.y}, amount ends at $bottom", popup.positionOnScreen.y >= bottom)
         rule.onNodeWithText("555 ₴").assertIsDisplayed()
@@ -157,11 +165,15 @@ class ChatRatesUiTest {
             fun tap(token: String) {
                 val center = node.layout().getBoundingBox(text.indexOf(token) + 1).center
                 node.performTouchInput { click(center) }
-                rule.mainClock.advanceTimeBy(1000)
+                advancePopup()
             }
-            val visible = listOf("10 USD", "12 EUR", "3 GBP")
+            val visible = listOf("10 USD", "12 EUR", "3 GBP", "4 PLN", "8 UAH")
             assertEquals(visible + "spoiler", links())
             assertTrue(requests.isEmpty())
+            tap("4 PLN")
+            assertEquals("4 PLN", context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+            assertTrue(requests.isEmpty())
+            rule.onNode(isPopup()).assertDoesNotExist()
             val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
             File(dir, "rates-spoiler.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
             tap("12 EUR")
@@ -173,10 +185,84 @@ class ChatRatesUiTest {
             rule.onNode(isPopup()).assertDoesNotExist()
             assertEquals(visible + "spoiler", links())
             tap("5 BTC")
-            assertEquals(visible + "5 BTC", links())
+            assertEquals((visible + "5 BTC").sorted(), links())
             assertEquals(1, requests.size)
         } finally {
             controller.close()
         }
+    }
+
+    @Test fun inlineMonospaceCopiesItsTextWhenTapped() {
+        val graph = AppGraph(context, offline = true)
+        val text = "prefix code suffix"
+        val code = "code"
+        val message = UiMessage(
+            2,
+            42,
+            false,
+            0,
+            text,
+            listOf(TdApi.TextEntity(text.indexOf(code), code.length, TdApi.TextEntityTypeCode())),
+            TdApi.MessageText(),
+            0,
+            pending = false,
+            failed = false,
+            edited = false,
+            read = true,
+            service = false,
+            mediaFileId = 0,
+            mediaThumb = null,
+            mediaWidth = 0,
+            mediaHeight = 0,
+        )
+        show(graph) {
+            MessageBubble(
+                message = message,
+                joinsAbove = false,
+                joinsBelow = false,
+                files = emptyMap(),
+                onNeedFile = {},
+                onOpenPhoto = { _, _ -> },
+                reply = null,
+                replySender = null,
+            )
+        }
+        val node = rule.onNodeWithText(text, useUnmergedTree = true)
+        val point = node.layout().getBoundingBox(text.indexOf(code) + 1).center
+        node.performTouchInput { click(point) }
+        assertEquals(code, context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString())
+    }
+
+    @Test fun homeCurrencyOpensAndTheCountAnimatesAfterThePopupAppears() {
+        val text = "500 гривен"
+        val requests = mutableListOf<String>()
+        val rates = RateContext("UAH", true, false) { price, target ->
+            requests += "${price.code}-$target"
+            BigDecimal("555")
+        }
+        show(AppGraph(context, offline = true)) {
+            ChatRatesHost(rates) { PricedText(AnnotatedString(text), androidx.compose.ui.graphics.Color.Blue) }
+        }
+        val node = rule.onNodeWithText(text, useUnmergedTree = true)
+        fun open() {
+            val point = node.layout().getBoundingBox(2).center
+            node.performTouchInput { click(point) }
+            advancePopup(128)
+        }
+        open()
+        rule.onNode(isPopup()).assertExists()
+        val values = rule.onAllNodes(hasText(" $", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+        val interim = values.single().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text.removeSuffix(" $").toBigDecimal()
+        assertTrue("Must display a partial amount: $interim", interim > BigDecimal.ZERO && interim < BigDecimal("555"))
+        advancePopup(600)
+        rule.onNodeWithText("555 $").assertIsDisplayed().performClick()
+        advancePopup(32)
+        rule.onNode(isPopup()).assertExists()
+        advancePopup(200)
+        rule.onNode(isPopup()).assertDoesNotExist()
+        open()
+        advancePopup(600)
+        rule.onNodeWithText("555 $").assertIsDisplayed()
+        assertEquals(listOf("UAH-USD", "UAH-USD"), requests)
     }
 }

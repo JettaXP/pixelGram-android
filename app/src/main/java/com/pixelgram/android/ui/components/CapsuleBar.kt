@@ -94,7 +94,12 @@ fun <K> CapsuleBar(
                     checked = active,
                     onCheckedChange = { onSelect(item.key) },
                     shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                     contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 18.dp),
                     modifier = Modifier.height(itemHeight).widthIn(min = buttonWidth, max = if (active) activeWidth else buttonWidth).semantics {
                         role = Role.Tab
