@@ -226,7 +226,7 @@ private fun HelpGroup(varied: Boolean) {
     SettingsGroup {
         val colors = MaterialTheme.colorScheme
         val rows = listOf(
-            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramChat", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Pink),
+            HelpItem(Icons.Rounded.Forum, R.string.help_ask, "https://t.me/pixelGramForum", androidx.compose.material3.MaterialShapes.Pill.toShape(), Tone.Pink),
             HelpItem(Icons.Rounded.Public, R.string.help_site, "https://pixelgram.jettax.xyz/", androidx.compose.material3.MaterialShapes.Clover4Leaf.toShape(), Tone.Primary),
             HelpItem(Icons.Rounded.Code, R.string.help_source, "https://github.com/JettaXP/pixelGram-android", androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape(), Tone.Secondary),
             HelpItem(Icons.Rounded.Favorite, R.string.help_support, "pg://support", androidx.compose.material3.MaterialShapes.Heart.toShape(), Tone.Tertiary),

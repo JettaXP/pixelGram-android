@@ -85,7 +85,7 @@ private data class CommunityChatInfo(val title: String, val count: Int, val isCh
 
 private suspend fun resolveCommunity(graph: AppGraph): Map<String, Resolved> {
     val result = mutableMapOf<String, Resolved>()
-    listOf("pixelgramclient" to "channel", "pixelgramchat" to "chat").forEach { (username, kind) ->
+    listOf("pixelgramclient" to "channel", "pixelgramforum" to "chat").forEach { (username, kind) ->
         runCatching { graph.td.send(TdApi.SearchPublicChat(username)) }.getOrNull()?.let { chat ->
             val supergroupId = (chat.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return@let
             result[kind] = Resolved(chat.id, supergroupId)
