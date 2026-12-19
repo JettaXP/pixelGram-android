@@ -790,9 +790,9 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                 exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 SettingsGroup(stringResource(R.string.pixel_icons)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Row(Modifier.fillMaxWidth()) {
                         LauncherIcon.entries.forEach { variant ->
-                            IconVariantCard(variant, picked == variant) { picked = variant }
+                            IconVariantCard(variant, picked == variant, Modifier.weight(1f)) { picked = variant }
                         }
                     }
                 }
@@ -835,7 +835,7 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
 }
 
 @Composable
-private fun IconVariantCard(variant: LauncherIcon, selected: Boolean, onPick: () -> Unit) {
+private fun IconVariantCard(variant: LauncherIcon, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
     val highlight by androidx.compose.animation.animateColorAsState(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
         MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -844,12 +844,12 @@ private fun IconVariantCard(variant: LauncherIcon, selected: Boolean, onPick: ()
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.clickable { onPick() },
+        modifier = modifier.clickable { onPick() },
     ) {
-        Box {
+        Box(Modifier.size(64.dp)) {
             Box(
                 Modifier
-                    .size(64.dp)
+                    .fillMaxSize()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                     .background(highlight)
                     .padding(6.dp),
