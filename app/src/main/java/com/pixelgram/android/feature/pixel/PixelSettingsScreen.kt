@@ -790,8 +790,10 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                 exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 SettingsGroup(stringResource(R.string.pixel_icons)) {
-                    LauncherIcon.entries.forEachIndexed { index, variant ->
-                        IconVariantRow(variant, picked == variant, segmentPosition(index, LauncherIcon.entries.size)) { picked = variant }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        LauncherIcon.entries.forEach { variant ->
+                            IconVariantCard(variant, picked == variant) { picked = variant }
+                        }
                     }
                 }
             }
@@ -833,44 +835,39 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
 }
 
 @Composable
-private fun IconVariantRow(variant: LauncherIcon, selected: Boolean, position: SegmentPosition, onPick: () -> Unit) {
-    val (index, count) = position.index()
-    androidx.compose.material3.SegmentedListItem(
-        shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count),
-        colors = com.pixelgram.android.ui.components.segmentedColors(),
+private fun IconVariantCard(variant: LauncherIcon, selected: Boolean, onPick: () -> Unit) {
+    val highlight by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "icon-highlight",
+    )
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.clickable { onPick() },
-        leadingContent = {
-            val highlight by androidx.compose.animation.animateColorAsState(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                MaterialTheme.motionScheme.defaultEffectsSpec(),
-                label = "icon-highlight",
-            )
-            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box {
-                    Box(
-                        Modifier
-                            .size(64.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
-                            .background(highlight)
-                            .padding(6.dp),
-                    ) {
-                        Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
-                    }
-                    androidx.compose.animation.AnimatedVisibility(
-                        selected,
-                        enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                        exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-                        modifier = Modifier.padding(start = 54.dp),
-                    ) {
-                        Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                Text(stringResource(variant.label), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            }
-        },
     ) {
+        Box {
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                    .background(highlight)
+                    .padding(6.dp),
+            ) {
+                Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                selected,
+                enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier.padding(start = 54.dp),
+            ) {
+                Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        Text(stringResource(variant.label), style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
