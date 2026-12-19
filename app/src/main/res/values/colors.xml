@@ -2,4 +2,6 @@
 <resources>
     <color name="surface">#FFF9FAEF</color>
     <color name="ic_launcher_google_background">#FFFFFFFF</color>
+    <color name="ic_launcher_beatblock_background">#FFFFFFFF</color>
+    <color name="ic_launcher_glitch_background">#FF0E0B1A</color>
 </resources>

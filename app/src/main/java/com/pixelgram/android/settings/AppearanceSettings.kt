@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pixelgram.android.R
 import com.pixelgram.android.ui.theme.AvatarShape
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +31,12 @@ enum class IconPack { Material, Telegram, Solar, Remix }
 
 enum class FolderTitle { NamesAndIcons, Names, Icons, ActiveName }
 
+enum class LauncherIcon(val label: Int, val icon: Int, val logo: Int?, val alias: String) {
+    Google(R.string.pixel_icon_google, R.drawable.ic_launcher_google, null, "LauncherGoogle"),
+    Beatblock(R.string.pixel_icon_beatblock, R.drawable.ic_launcher_beatblock, R.drawable.pixelgram_beatblock12, "LauncherBeatblock"),
+    Glitch(R.string.pixel_icon_glitch, R.drawable.ic_launcher_glitch, R.drawable.pixelgram_glitch12, "LauncherGlitch"),
+}
+
 data class AppearanceSettings(
     val settingsShapes: Boolean = true,
     val themeReplies: Boolean = false,
@@ -42,7 +49,7 @@ data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = Build.VERSION.SDK_INT >= 31,
     val dynamicIcon: Boolean = false,
-    val customIcon: Boolean = false,
+    val customIcon: LauncherIcon? = null,
     val monochrome: Boolean = false,
     val avatarShape: AvatarShape = AvatarShape.Circle,
     val avatarCorner: Int = 50,
@@ -129,6 +136,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val Dynamic = booleanPreferencesKey("dynamic")
         val DynamicIcon = booleanPreferencesKey("dynamic_icon")
         val CustomIcon = booleanPreferencesKey("custom_icon")
+        val CustomLauncher = stringPreferencesKey("custom_launcher")
         val K_settingsShapes = booleanPreferencesKey("settings_shapes")
         val K_themeReplies = booleanPreferencesKey("theme_replies")
         val K_themeWallpapers = booleanPreferencesKey("theme_wallpapers")
@@ -215,7 +223,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
         val booleans = listOf(WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(K_themeSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe)
+        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -228,6 +236,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
             for (key in Keys.ints) values[key.name]?.toIntOrNull()?.let { p[key] = it; applied++ }
             for (key in Keys.strings) values[key.name]?.let { p[key] = it; applied++ }
             if (Keys.Pack.name in values) p.remove(Keys.CustomPack)
+            if (Keys.CustomLauncher.name !in values) p.remove(Keys.CustomLauncher)
         }
         read(context.store.data.first()).let { applyLauncherIcon(it.dynamicIcon, it.customIcon) }
         return applied > 0
@@ -249,7 +258,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.Theme] } ?: ThemeMode.System,
         dynamicColor = p[Keys.Dynamic] ?: (Build.VERSION.SDK_INT >= 31),
         dynamicIcon = p[Keys.DynamicIcon] ?: false,
-        customIcon = p[Keys.CustomIcon] ?: false,
+        customIcon = p[Keys.CustomLauncher]?.let { stored -> LauncherIcon.entries.firstOrNull { it.name == stored } }
+            ?: (if (p[Keys.CustomIcon] == true) LauncherIcon.Google else null),
         monochrome = p[Keys.Mono] ?: false,
         avatarShape = AvatarShape.entries.firstOrNull { it.name == p[Keys.Shape] } ?: AvatarShape.Circle,
         avatarCorner = p[Keys.Corner] ?: 50,
@@ -360,7 +370,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_chatWallpaper] = next.chatWallpaper
                 p[Keys.Dynamic] = next.dynamicColor
                 p[Keys.DynamicIcon] = next.dynamicIcon
-                p[Keys.CustomIcon] = next.customIcon
+                p[Keys.CustomIcon] = next.customIcon != null
+                if (next.customIcon == null) p.remove(Keys.CustomLauncher) else p[Keys.CustomLauncher] = next.customIcon.name
                 p[Keys.Mono] = next.monochrome
                 p[Keys.Shape] = next.avatarShape.name
                 p[Keys.Corner] = next.avatarCorner
@@ -443,7 +454,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         }
     }
 
-    private fun applyLauncherIcon(dynamic: Boolean, custom: Boolean) {
+    private fun applyLauncherIcon(dynamic: Boolean, custom: LauncherIcon?) {
         val pm = context.packageManager
         fun set(alias: String, enabled: Boolean) {
             val component = ComponentName(context, "com.pixelgram.android.$alias")
@@ -454,7 +465,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
             }
         }
         set("LauncherDynamic", dynamic)
-        set("LauncherGoogle", !dynamic && custom)
-        set("LauncherDefault", !dynamic && !custom)
+        LauncherIcon.entries.forEach { icon -> set(icon.alias, !dynamic && custom == icon) }
+        set("LauncherDefault", !dynamic && custom == null)
     }
 }

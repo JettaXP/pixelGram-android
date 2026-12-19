@@ -2,6 +2,7 @@
 
 ## 0.2.316
 
+- Choose the Beatblock or Glitch app icon in pixelGram settings alongside the Google one.
 - Change your profile banner from your phone, preview the framing and remove it when you want.
 - Close the chat bubble with Back and reduce extra space around message reactions.
 - Open any username in a colored card with a patterned background and Copy link. Collectible usernames also show their purchase date and price.

@@ -122,6 +122,7 @@ import com.pixelgram.android.R
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.nav.PixelSettingsKey
 import com.pixelgram.android.settings.AppearanceSettings
+import com.pixelgram.android.settings.LauncherIcon
 import com.pixelgram.android.settings.ThemeMode
 import com.pixelgram.android.settings.NavBarStyle
 import com.pixelgram.android.feature.main.MainTab
@@ -237,10 +238,11 @@ private fun GoogleLogo(size: androidx.compose.ui.unit.Dp) {
 @Composable
 internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSettings, open: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (settings.customIcon && !settings.dynamicIcon) {
-            GoogleLogo(104.dp)
-        } else {
-            PixelLogo(104.dp)
+        val customLogo = settings.customIcon?.logo
+        when {
+            settings.customIcon == null || settings.dynamicIcon -> PixelLogo(104.dp)
+            customLogo != null -> androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(customLogo), contentDescription = null, modifier = Modifier.size(104.dp))
+            else -> GoogleLogo(104.dp)
         }
         Spacer(Modifier.height(16.dp))
         Text("pixelGram", style = MaterialTheme.typography.headlineMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
@@ -766,8 +768,8 @@ private fun AvatarSettings(settings: AppearanceSettings, update: ((AppearanceSet
 
 @Composable
 internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    val applied = if (settings.customIcon) IconVariants.Google else null
-    var picked by remember(applied) { mutableStateOf(applied ?: IconVariants.Google) }
+    val applied = settings.customIcon
+    var picked by remember(applied) { mutableStateOf(applied ?: LauncherIcon.Google) }
     val kept = applied != null && picked == applied
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -788,8 +790,8 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
                 exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 SettingsGroup(stringResource(R.string.pixel_icons)) {
-                    IconVariants.entries.forEachIndexed { index, variant ->
-                        IconVariantRow(variant, picked == variant, segmentPosition(index, IconVariants.entries.size)) { picked = variant }
+                    LauncherIcon.entries.forEachIndexed { index, variant ->
+                        IconVariantRow(variant, picked == variant, segmentPosition(index, LauncherIcon.entries.size)) { picked = variant }
                     }
                 }
             }
@@ -805,7 +807,7 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
             val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
             val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
             androidx.compose.material3.Button(
-                onClick = { if (kept) navigator.back() else update { it.copy(customIcon = true) } },
+                onClick = { if (kept) navigator.back() else update { it.copy(customIcon = picked) } },
                 shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -830,12 +832,8 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
     }
 }
 
-internal enum class IconVariants(val label: Int, val icon: Int) {
-    Google(R.string.pixel_icon_google, R.drawable.ic_launcher_google),
-}
-
 @Composable
-private fun IconVariantRow(variant: IconVariants, selected: Boolean, position: SegmentPosition, onPick: () -> Unit) {
+private fun IconVariantRow(variant: LauncherIcon, selected: Boolean, position: SegmentPosition, onPick: () -> Unit) {
     val (index, count) = position.index()
     androidx.compose.material3.SegmentedListItem(
         shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count),

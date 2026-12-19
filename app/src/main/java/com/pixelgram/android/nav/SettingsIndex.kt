@@ -62,6 +62,8 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "icons" to R.string.pixel_custom_icon,
     "icons" to R.string.pixel_custom_icon_sub,
     "icons" to R.string.pixel_icon_google,
+    "icons" to R.string.pixel_icon_beatblock,
+    "icons" to R.string.pixel_icon_glitch,
     "icons" to R.string.pixel_icon_select,
     "icons" to R.string.pixel_icon_keep,
     "appearance" to R.string.pixel_nav_bar,

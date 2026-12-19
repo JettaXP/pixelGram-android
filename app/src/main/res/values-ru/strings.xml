@@ -137,6 +137,8 @@
     <string name="pixel_app_icon_sub">Другие иконки приложения</string>
     <string name="pixel_icons">Иконки</string>
     <string name="pixel_icon_google">Google</string>
+    <string name="pixel_icon_beatblock">Beatblock</string>
+    <string name="pixel_icon_glitch">Glitch</string>
     <string name="pixel_app_icon">Иконка приложения</string>
     <string name="pixel_custom_icon">Иконка Google</string>
     <string name="pixel_custom_icon_sub">Альтернативная иконка pixelGram в цветах Google</string>
