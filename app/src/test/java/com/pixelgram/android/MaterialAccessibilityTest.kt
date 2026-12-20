@@ -36,7 +36,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.feature.chats.ChatRemovalDialog
 import com.pixelgram.android.feature.settings.SettingsSection
-import com.pixelgram.android.feature.settings.container
 import com.pixelgram.android.feature.main.MainNavigationLayout
 import com.pixelgram.android.feature.main.MainTab
 import com.pixelgram.android.feature.main.MainTabItem
@@ -80,7 +79,7 @@ class MaterialAccessibilityTest {
         File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun settingsNavigationUsesSevenDistinctThemeColors() {
+    @Test fun settingsNavigationUsesDistinctSectionColors() {
         val expected = mutableListOf<Int>()
         show {
             val scheme = MaterialTheme.colorScheme
@@ -330,17 +329,67 @@ class MaterialAccessibilityTest {
         assertTrue(!isRepeatTap(first, first, 302, 300, 32f))
     }
 
+    @Test fun themeModePickerIsIndependentOfThePalette() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        show {
+            com.pixelgram.android.feature.settings.SettingsSectionScreen(graph, "Chats", remember { com.pixelgram.android.nav.Navigator(mutableListOf()) })
+        }
+        fun mode(label: Int) = rule.onNodeWithText(context.getString(label)).performScrollTo()
+        mode(R.string.theme_system).assertIsDisplayed()
+        mode(R.string.theme_light).assertIsDisplayed()
+        mode(R.string.theme_dark).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.themeMode == ThemeMode.Dark }
+        rule.onNodeWithContentDescription(context.getString(R.string.pixel_dynamic_color)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(ThemeMode.Dark, graph.appearance.state.value.themeMode)
+        rule.onNodeWithText(context.getString(R.string.pixel_monochrome)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.pixel_snow)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun firstThemeRestoresSystemColorsAfterRapidSelections() {
+        val store = graph.appearance
+        store.update { it.copy(themeMode = ThemeMode.Dark, monochrome = true, dynamicColor = false) }
+        rule.waitUntil(5000) { store.state.value.themeMode == ThemeMode.Dark && store.state.value.monochrome }
+        store.selectChatTheme("🌊", 0xff336699.toInt(), 0xff5577bb.toInt())
+        rule.waitUntil(5000) { store.state.value.telegramTheme == "🌊" }
+        store.selectChatTheme("🍊", 0xffff9944.toInt(), 0xffcc6611.toInt())
+        store.selectChatTheme("", 0, 0)
+        rule.waitUntil(5000) { store.state.value.telegramTheme.isEmpty() && store.state.value.dynamicColor }
+        assertEquals(0, store.state.value.themeSeed)
+        assertEquals(0, store.state.value.telegramDarkSeed)
+        assertEquals(ThemeMode.Dark, store.state.value.themeMode)
+        assertTrue(!store.state.value.monochrome)
+    }
+
+    @Test fun webLinkOpensWithoutWaitingForTelegram() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val opener = com.pixelgram.android.nav.LinkOpener(graph, com.pixelgram.android.nav.Navigator(mutableListOf()), context) {
+            error("Unexpected Telegram lookup")
+        }
+        opener.url("example.org/hello")
+        val intent = org.robolectric.Shadows.shadowOf(context).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://example.org/hello", intent.dataString)
+    }
+
     @Test fun themePreviewOnlyPersistsAfterApply() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val initial = graph.appearance.state.value.themeSeed
         val seed = if (initial == 0xff2376cc.toInt()) 0xff008570.toInt() else 0xff2376cc.toInt()
-        val label = "#%06X".format(seed and 0xffffff)
+        val label = "🌊"
+        val light = TdApi.ThemeSettings().apply { accentColor = seed }
+        val dark = TdApi.ThemeSettings().apply { accentColor = 0xff123456.toInt() }
+        val update = TdApi.UpdateEmojiChatThemes(arrayOf(TdApi.EmojiChatTheme(label, light, dark)))
+        rule.waitUntil(5000) {
+            graph.td.emit(update)
+            graph.store.chatThemes.value.any { it.name == label }
+        }
         show {
             com.pixelgram.android.feature.settings.SettingsSectionScreen(graph, "Chats", remember { com.pixelgram.android.nav.Navigator(mutableListOf()) })
         }
         fun preview() {
             rule.onNodeWithText(context.getString(R.string.chat_themes)).performScrollTo().performClick()
-            rule.onNode(hasContentDescription(label) and hasAnyAncestor(isDialog())).performClick().assertIsSelected()
+            rule.onNode(hasContentDescription(label) and hasAnyAncestor(isDialog())).performScrollTo().performClick().assertIsSelected()
         }
         preview()
         rule.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
@@ -349,6 +398,8 @@ class MaterialAccessibilityTest {
         preview()
         rule.onNodeWithText(context.getString(R.string.action_apply)).performClick()
         rule.waitUntil(5000) { graph.appearance.state.value.themeSeed == seed }
+        assertEquals(label, graph.appearance.state.value.telegramTheme)
+        assertEquals(dark.accentColor, graph.appearance.state.value.telegramDarkSeed)
         assertTrue(!graph.appearance.state.value.dynamicColor && !graph.appearance.state.value.wallpaperColors)
     }
 

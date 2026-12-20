@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRatesTest {
+    @Test fun currencyLensAliasesAndGrouping() {
+        val symbols = listOf("US$" to "USD", "CA$" to "CAD", "AU$" to "AUD", "HK$" to "HKD",
+            "NZ$" to "NZD", "CN¥" to "CNY", "JP¥" to "JPY", "R$" to "BRL", "баксов" to "USD")
+        for ((unit, code) in symbols) {
+            for (sample in listOf("$unit 5", "5 $unit", "5$unit")) {
+                val found = ChatRates.amounts(sample).single()
+                assertEquals(sample, code, found.code)
+                assertEquals(sample, sample.indices, found.range)
+                assertEquals(sample, code, ChatRates.expression("$sample=")?.code)
+            }
+        }
+        assertEquals(listOf("-1234.50", "1234.50", "1234", "0.125", "2.345"),
+            ChatRates.amounts("−US$1,234.50 и 1.234,50 € и 1’234 ₽ и 0.125 USD и 2.345 BTC").map { it.amount.toPlainString() })
+    }
+
+
     @Test fun localNamesCryptoFormsAndSpacingKeepTheWholeAmount() {
         val currencies = listOf(
             "BYN" to listOf("бун", "буна", "бунов", "бунаў", "BYN"),

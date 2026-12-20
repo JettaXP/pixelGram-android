@@ -21,7 +21,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -90,33 +91,43 @@ fun <K> CapsuleBar(
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.width(spacing))
                 val active = item.key == selected
-                ToggleButton(
-                    checked = active,
-                    onCheckedChange = { onSelect(item.key) },
-                    shapes = shapes,
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        checkedContainerColor = MaterialTheme.colorScheme.primary,
-                        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 18.dp),
-                    modifier = Modifier.height(itemHeight).widthIn(min = buttonWidth, max = if (active) activeWidth else buttonWidth).semantics {
-                        role = Role.Tab
-                        this.selected = active
-                    },
-                ) {
-                    BadgedBox(badge = {
-                        if (item.badge > 0) Badge { com.pixelgram.android.ui.components.AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
-                    }) {
-                        Icon(if (active) item.selectedIcon else item.icon, contentDescription = if (active) null else item.label, modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize))
-                    }
-                    AnimatedVisibility(
-                        visible = active,
-                        enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-                        exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                Box {
+                    ToggleButton(
+                        checked = active,
+                        onCheckedChange = { onSelect(item.key) },
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.colors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.colorScheme.primary,
+                            checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 18.dp),
+                        modifier = Modifier.height(itemHeight).widthIn(min = buttonWidth, max = if (active) activeWidth else buttonWidth).semantics {
+                            role = Role.Tab
+                            this.selected = active
+                        },
                     ) {
-                        Text(item.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
+                        Icon(
+                            if (active) item.selectedIcon else item.icon,
+                            contentDescription = if (active) null else item.label,
+                            modifier = Modifier.size(androidx.compose.material3.ButtonDefaults.IconSize),
+                        )
+                        AnimatedVisibility(
+                            visible = active,
+                            enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                            exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        ) {
+                            Text(item.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing))
+                        }
+                    }
+                    if (item.badge > 0) {
+                        val exact = com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers
+                        Badge(Modifier.align(Alignment.TopEnd).offset(y = -minOf(4.dp, inset))) {
+                            AnimatedCounter(item.badge, androidx.compose.material3.LocalTextStyle.current) {
+                                com.pixelgram.android.ui.theme.countLabel(it, exact)
+                            }
+                        }
                     }
                 }
             }

@@ -255,6 +255,8 @@ class ChatRatesUiTest {
         val interim = values.single().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text.removeSuffix(" $").toBigDecimal()
         assertTrue("Must display a partial amount: $interim", interim > BigDecimal.ZERO && interim < BigDecimal("555"))
         advancePopup(600)
+        val width = rule.onNode(isPopup()).fetchSemanticsNode().size.width
+        assertTrue(width < with(rule.density) { 180.dp.roundToPx() })
         rule.onNodeWithText("555 $").assertIsDisplayed().performClick()
         advancePopup(32)
         rule.onNode(isPopup()).assertExists()

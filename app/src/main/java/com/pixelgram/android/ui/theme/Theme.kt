@@ -3,6 +3,7 @@ package com.pixelgram.android.ui.theme
 import androidx.compose.ui.graphics.toArgb
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -17,6 +18,26 @@ import androidx.compose.ui.platform.LocalContext
 import com.pixelgram.android.settings.AppearanceSettings
 import com.pixelgram.android.settings.ThemeMode
 
+private val chatSchemes = android.util.LruCache<Pair<Int, Boolean>, ColorScheme>(48)
+
+internal fun chatScheme(seed: Int, dark: Boolean): ColorScheme {
+    val key = seed to dark
+    return chatSchemes.get(key) ?: com.pixelgram.android.feature.player.schemeFromSeed(seed, dark).also {
+        chatSchemes.put(key, it)
+    }
+}
+
+@Composable
+internal fun systemScheme(dark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    return remember(context, configuration, dark) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else if (dark) PixelDarkScheme else PixelLightScheme
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PixelTheme(settings: AppearanceSettings, content: @Composable () -> Unit) {
@@ -26,16 +47,17 @@ fun PixelTheme(settings: AppearanceSettings, content: @Composable () -> Unit) {
         ThemeMode.Dark -> true
     }
     val context = LocalContext.current
-    val seed = if (settings.wallpaperColors) settings.wallpaperSeed else settings.themeSeed
-    val scheme = remember(dark, settings.dynamicColor, settings.monochrome, seed) {
-        when {
-            settings.monochrome -> if (dark) MonochromeDarkScheme else MonochromeLightScheme
-            settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            seed != 0 -> com.pixelgram.android.feature.player.schemeFromSeed(seed, dark)
-            dark -> PixelDarkScheme
-            else -> PixelLightScheme
-        }
+    val seed = when {
+        settings.wallpaperColors -> settings.wallpaperSeed
+        dark && settings.telegramTheme.isNotEmpty() -> settings.telegramDarkSeed
+        else -> settings.themeSeed
+    }
+    val scheme = when {
+        settings.monochrome -> if (dark) MonochromeDarkScheme else MonochromeLightScheme
+        settings.dynamicColor -> systemScheme(dark)
+        seed != 0 -> remember(seed, dark) { chatScheme(seed, dark) }
+        dark -> PixelDarkScheme
+        else -> PixelLightScheme
     }
     androidx.compose.runtime.SideEffect { com.pixelgram.android.notify.NotificationAccent.save(context, scheme.primary.toArgb(), scheme.onPrimary.toArgb()) }
     val typography = remember(settings.appFont, settings.emojiStyle, settings.fontStamp) { pixelTypography(AppFonts.family(context, settings.appFont, settings.emojiStyle)) }

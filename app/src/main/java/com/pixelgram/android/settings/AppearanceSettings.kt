@@ -14,6 +14,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pixelgram.android.R
 import com.pixelgram.android.ui.theme.AvatarShape
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -45,6 +47,8 @@ data class AppearanceSettings(
     val wallpaperColors: Boolean = false,
     val wallpaperSeed: Int = 0,
     val themeSeed: Int = 0,
+    val telegramTheme: String = "",
+    val telegramDarkSeed: Int = 0,
     val chatWallpaper: String = "",
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = Build.VERSION.SDK_INT >= 31,
@@ -143,6 +147,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_threeLines = booleanPreferencesKey("three_lines")
         val K_wallpaperColors = booleanPreferencesKey("wallpaper_colors")
         val K_wallpaperSeed = intPreferencesKey("wallpaper_seed")
+        val K_telegramTheme = stringPreferencesKey("telegram_theme")
+        val K_telegramDarkSeed = intPreferencesKey("telegram_dark_seed")
         val K_themeSeed = intPreferencesKey("theme_seed")
         val K_chatWallpaper = stringPreferencesKey("chat_wallpaper")
         val Mono = booleanPreferencesKey("monochrome")
@@ -222,8 +228,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
         val booleans = listOf(WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
-        val ints = listOf(K_themeSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
+        val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
+        val strings = listOf(K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -242,9 +248,48 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         return applied > 0
     }
 
-    val state: StateFlow<AppearanceSettings> = context.store.data
-        .map(::read)
-        .stateIn(scope, SharingStarted.Eagerly, AppearanceSettings())
+    private class ChatThemeChoice(val name: String, val light: Int, val dark: Int) {
+        fun applyTo(settings: AppearanceSettings) = settings.copy(
+            telegramTheme = name,
+            themeSeed = light,
+            telegramDarkSeed = dark,
+            chatWallpaper = if (name.isEmpty()) settings.chatWallpaper else "",
+            dynamicColor = name.isEmpty() && Build.VERSION.SDK_INT >= 31,
+            monochrome = false,
+            wallpaperColors = false,
+        )
+    }
+
+    private val pendingTheme = MutableStateFlow<ChatThemeChoice?>(null)
+    private val saved = context.store.data.map(::read).stateIn(scope, SharingStarted.Eagerly, AppearanceSettings())
+    val state: StateFlow<AppearanceSettings> = saved.combine(pendingTheme) { settings, choice ->
+        choice?.applyTo(settings) ?: settings
+    }.stateIn(scope, SharingStarted.Eagerly, saved.value)
+
+    fun selectChatTheme(name: String, light: Int, dark: Int) {
+        val choice = ChatThemeChoice(name, light, dark)
+        pendingTheme.value = choice
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                context.store.edit { p ->
+                    if (pendingTheme.value !== choice) return@edit
+                    val next = choice.applyTo(read(p))
+                    p[Keys.K_telegramTheme] = name
+                    p[Keys.K_themeSeed] = light
+                    p[Keys.K_telegramDarkSeed] = dark
+                    p[Keys.K_chatWallpaper] = next.chatWallpaper
+                    p[Keys.Dynamic] = next.dynamicColor
+                    p[Keys.Mono] = false
+                    p[Keys.K_wallpaperColors] = false
+                }
+                saved.combine(pendingTheme) { settings, latest ->
+                    latest !== choice || choice.applyTo(settings) == settings
+                }.first { it }
+            } finally {
+                pendingTheme.compareAndSet(choice, null)
+            }
+        }
+    }
 
     private fun read(p: Preferences) = AppearanceSettings(
         settingsShapes = p[Keys.K_settingsShapes] ?: true,
@@ -253,6 +298,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         threeLines = p[Keys.K_threeLines] ?: false,
         wallpaperColors = p[Keys.K_wallpaperColors] ?: false,
         wallpaperSeed = p[Keys.K_wallpaperSeed] ?: 0,
+        telegramTheme = p[Keys.K_telegramTheme].orEmpty(),
+        telegramDarkSeed = p[Keys.K_telegramDarkSeed] ?: 0,
         themeSeed = p[Keys.K_themeSeed] ?: 0,
         chatWallpaper = p[Keys.K_chatWallpaper] ?: "",
         themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.Theme] } ?: ThemeMode.System,
@@ -366,6 +413,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_threeLines] = next.threeLines
                 p[Keys.K_wallpaperColors] = next.wallpaperColors
                 p[Keys.K_wallpaperSeed] = next.wallpaperSeed
+                p[Keys.K_telegramTheme] = next.telegramTheme
+                p[Keys.K_telegramDarkSeed] = next.telegramDarkSeed
                 p[Keys.K_themeSeed] = next.themeSeed
                 p[Keys.K_chatWallpaper] = next.chatWallpaper
                 p[Keys.Dynamic] = next.dynamicColor

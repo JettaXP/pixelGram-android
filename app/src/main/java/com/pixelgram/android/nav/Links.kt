@@ -21,6 +21,13 @@ import com.pixelgram.android.feature.pixel.Credits
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
+private fun isTelegramUrl(url: String): Boolean {
+    val uri = Uri.parse(url)
+    val host = uri.host?.lowercase()?.removePrefix("www.") ?: return uri.scheme.equals("tg", true)
+    return uri.scheme.equals("tg", true) || host == "t.me" || host.endsWith(".t.me") ||
+        host == "telegram.me" || host == "telegram.dog"
+}
+
 class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, private val context: Context, private val launch: (suspend () -> Unit) -> Unit) {
     fun url(url: String) {
         if (Credits.handles(url)) {
@@ -35,14 +42,16 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
             browser(url)
             return
         }
-        val full = if (url.contains("://")) url else "https://$url"
+        val full = if (url.contains("://") || url.startsWith("tg:", true)) url else "https://$url"
+        if (!isTelegramUrl(full)) {
+            browser(full)
+            return
+        }
         launch {
-            var type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
-            var attempts = 0
-            while (type == null && attempts < 15) {
-                attempts++
-                kotlinx.coroutines.delay(1000)
-                type = runCatching { graph.td.send(TdApi.GetInternalLinkType(full)) }.getOrNull()
+            val type = try {
+                graph.td.send(TdApi.GetInternalLinkType(full))
+            } catch (_: com.pixelgram.android.td.TdException) {
+                null
             }
             when (type) {
                 is TdApi.InternalLinkTypePublicChat -> openUsername(type.chatUsername)
@@ -95,13 +104,14 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
     }
 
     private fun browser(url: String) {
-        val own = Uri.parse(url).host?.removePrefix("www.") in setOf("t.me", "telegram.me", "telegram.dog") || url.startsWith("tg:")
-        if (own) {
+        if (isTelegramUrl(url)) {
             com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.link_failed))
             return
         }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
+        runCatching { context.startActivity(intent) }.onFailure {
+            com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.link_failed))
+        }
     }
 }
 

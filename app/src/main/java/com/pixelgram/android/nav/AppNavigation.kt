@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.getValue
@@ -178,7 +180,11 @@ fun AppNavigation(
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(currentStack, swipe, predictive, appearance.inAppBackGesture && dispatcher != null),
+        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(
+            currentStack, swipe, predictive, WindowInsets.systemGestures,
+            androidx.compose.ui.platform.LocalLayoutDirection.current,
+            appearance.inAppBackGesture && dispatcher != null,
+        ),
     ) {
     com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
     NavDisplay(
@@ -338,13 +344,18 @@ private fun androidx.compose.ui.Modifier.swipeBack(
     stack: androidx.compose.runtime.State<List<NavKey>>,
     input: SwipeBackInput,
     predictive: PredictiveBack,
+    systemGestures: WindowInsets,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
     enabled: Boolean,
 ): androidx.compose.ui.Modifier = this.then(
-    androidx.compose.ui.Modifier.pointerInput(enabled, input) {
+    androidx.compose.ui.Modifier.pointerInput(enabled, input, systemGestures, layoutDirection) {
         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (!enabled || stack.value.size < 2 || predictive.phase != PredictiveBack.Idle) return@awaitEachGesture
+            val left = systemGestures.getLeft(this, layoutDirection)
+            val right = systemGestures.getRight(this, layoutDirection)
+            if (down.position.x < left || down.position.x >= size.width - right) return@awaitEachGesture
             var dragged = false
             var total = androidx.compose.ui.geometry.Offset.Zero
             velocity.resetTracking()
@@ -352,11 +363,15 @@ private fun androidx.compose.ui.Modifier.swipeBack(
             val start = stack.value
             try {
                 while (true) {
-                    val change = awaitPointerEvent().changes.singleOrNull { it.id == down.id } ?: break
+                    val pass = if (dragged) androidx.compose.ui.input.pointer.PointerEventPass.Initial else androidx.compose.ui.input.pointer.PointerEventPass.Main
+                    val change = awaitPointerEvent(pass).changes.singleOrNull { it.id == down.id } ?: break
                     if (stack.value != start || change.isConsumed) break
                     val fraction = ((change.position.x - down.position.x) / size.width).coerceIn(0f, 1f)
                     if (!change.pressed) {
-                        if (dragged && completesBackGesture(fraction, velocity.calculateVelocity().x)) input.finish()
+                        if (dragged) {
+                            change.consume()
+                            if (completesBackGesture(fraction, velocity.calculateVelocity().x)) input.finish()
+                        }
                         break
                     }
                     if (!dragged) {

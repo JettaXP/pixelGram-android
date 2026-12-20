@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +66,21 @@ import com.pixelgram.android.ui.components.SegmentPosition
 import com.pixelgram.android.ui.components.SettingsGroup
 import com.pixelgram.android.ui.components.SettingsItem
 
-enum class Tone { Primary, Secondary, Tertiary, Error }
+enum class Tone(private val light: Color, private val dark: Color) {
+    Blue(Color(0xFFA3CAFF), Color(0xFF00315E)),
+    Teal(Color(0xFF66DBCE), Color(0xFF003731)),
+    Indigo(Color(0xFFBEC2FF), Color(0xFF22286A)),
+    Pink(Color(0xFFFFAFDC), Color(0xFF600043)),
+    Cyan(Color(0xFF64D5FF), Color(0xFF003548)),
+    Orange(Color(0xFFFFB77F), Color(0xFF502400)),
+    Green(Color(0xFF92DA87), Color(0xFF07390B)),
+    Lavender(Color(0xFFD5BBFF), Color(0xFF40216D)),
+    Gold(Color(0xFFFFD66C), Color(0xFF422D00)),
+    Coral(Color(0xFFFFB4AA), Color(0xFF660A08));
+
+    fun container(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) light else dark
+    fun content(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) dark else light
+}
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @androidx.compose.runtime.Composable
@@ -80,29 +95,15 @@ fun SettingsSection.shape(): androidx.compose.ui.graphics.Shape = when (this) {
     else -> androidx.compose.material3.MaterialShapes.Circle
 }.toShape()
 
-fun Tone.container(scheme: ColorScheme): Color = when (this) {
-    Tone.Primary -> scheme.primaryContainer
-    Tone.Secondary -> scheme.secondaryContainer
-    Tone.Tertiary -> scheme.tertiaryContainer
-    Tone.Error -> scheme.errorContainer
-}
-
-fun Tone.content(scheme: ColorScheme): Color = when (this) {
-    Tone.Primary -> scheme.onPrimaryContainer
-    Tone.Secondary -> scheme.onSecondaryContainer
-    Tone.Tertiary -> scheme.onTertiaryContainer
-    Tone.Error -> scheme.onErrorContainer
-}
-
 enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVector, val tone: Tone) {
-    Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Primary),
-    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Secondary),
-    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Tertiary),
-    Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Error),
-    Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Primary),
-    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Secondary),
-    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Tertiary),
-    Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Primary),
+    Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Blue),
+    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Teal),
+    Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Indigo),
+    Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Pink),
+    Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Cyan),
+    Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Orange),
+    Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Green),
+    Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Lavender),
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

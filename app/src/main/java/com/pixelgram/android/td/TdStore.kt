@@ -447,6 +447,17 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         }
     }
 
+    suspend fun restoreChatThemes() {
+        if (chatThemesFlow.value.isNotEmpty()) return
+        val updates = try {
+            td.send(TdApi.GetCurrentState()).updates
+        } catch (_: TdException) {
+            return
+        }
+        val latest = updates.filterIsInstance<TdApi.UpdateEmojiChatThemes>().lastOrNull() ?: return
+        chatThemesFlow.compareAndSet(emptyList(), latest.chatThemes.toList())
+    }
+
     fun requestFileAsync(fileId: Int) {
         scope.launch(worker) { requestFile(fileId, 16) }
     }

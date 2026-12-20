@@ -124,7 +124,6 @@ import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.nav.PixelSettingsKey
 import com.pixelgram.android.settings.AppearanceSettings
 import com.pixelgram.android.settings.LauncherIcon
-import com.pixelgram.android.settings.ThemeMode
 import com.pixelgram.android.settings.NavBarStyle
 import com.pixelgram.android.feature.main.MainTab
 import com.pixelgram.android.ui.components.PixelSwitch
@@ -509,7 +508,6 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
-    Theme(R.string.pixel_theme, R.string.pixel_dynamic_color, R.string.pixel_monochrome, R.string.pixel_snow),
     Fonts(R.string.font_title),
     Emoji(R.string.emoji_style_title),
     AppIcon(R.string.pixel_app_icon, R.string.pixel_app_icon_sub),
@@ -531,7 +529,6 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         items(AppearanceSection.entries, key = { it.name }) { section ->
             when (section) {
-                AppearanceSection.Theme -> ThemeSettings(settings, update)
                 AppearanceSection.Fonts -> FontSettings(settings, update)
                 AppearanceSection.Emoji -> EmojiStyleSettings(settings, scope, update)
                 AppearanceSection.AppIcon -> AppIconSettings(open)
@@ -559,69 +556,6 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ThemeSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    SettingsGroup(stringResource(R.string.pixel_theme)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
-            val modes = ThemeMode.entries
-            modes.forEachIndexed { index, mode ->
-                ToggleButton(
-                    checked = settings.themeMode == mode,
-                    onCheckedChange = { update { it.copy(themeMode = mode) } },
-                    colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        stringResource(
-                            when (mode) {
-                                ThemeMode.System -> R.string.theme_system
-                                ThemeMode.Light -> R.string.theme_light
-                                ThemeMode.Dark -> R.string.theme_dark
-                            },
-                        ),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        SettingsSwitch(
-            stringResource(R.string.pixel_dynamic_color),
-            settings.dynamicColor,
-            { value -> update { it.copy(dynamicColor = value, monochrome = if (value) false else it.monochrome) } },
-            SegmentPosition.Top,
-            stringResource(R.string.pixel_dynamic_color_sub),
-            Icons.Rounded.Wallpaper,
-            enabled = android.os.Build.VERSION.SDK_INT >= 31,
-        )
-        SettingsSwitch(
-            stringResource(R.string.pixel_monochrome),
-            settings.monochrome,
-            { value -> update { it.copy(monochrome = value, dynamicColor = if (value) false else it.dynamicColor) } },
-            SegmentPosition.Middle,
-            stringResource(R.string.pixel_monochrome_sub),
-            Icons.Rounded.Contrast,
-        )
-        SettingsSwitch(
-            stringResource(R.string.pixel_snow),
-            settings.snow,
-            { value -> update { it.copy(snow = value) } },
-            SegmentPosition.Bottom,
-            stringResource(R.string.pixel_snow_sub),
-            Icons.Rounded.AcUnit,
-            link = "pg://pixel/appearance",
-        )
     }
 }
 
@@ -1249,7 +1183,7 @@ private val MainTab.label: Int
     }
 
 @Composable
-internal fun BubblePreview(settings: AppearanceSettings) {
+internal fun BubblePreview(settings: AppearanceSettings, wallpaper: (@Composable (Modifier) -> Unit)? = null) {
     val big = settings.bubbleRadius.dp
     val small = settings.bubbleTailRadius.dp
     androidx.compose.material3.Card(
@@ -1257,7 +1191,8 @@ internal fun BubblePreview(settings: AppearanceSettings) {
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Box {
-        com.pixelgram.android.feature.settings.ChatWallpaper(settings.chatWallpaper, Modifier.matchParentSize())
+        if (wallpaper != null) wallpaper(Modifier.matchParentSize())
+        else com.pixelgram.android.feature.settings.ChatWallpaper(settings.chatWallpaper, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val style = MaterialTheme.typography.bodyLarge.copy(fontSize = settings.messageFontSize.sp)
             androidx.compose.material3.Surface(

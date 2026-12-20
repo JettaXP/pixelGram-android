@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.swipeDown
@@ -421,7 +422,7 @@ class Screens {
 
     @Test fun googleLogo() {
         val graph = graph()
-        graph.appearance.update { it.copy(customIcon = true, dynamicIcon = false) }
+        graph.appearance.update { it.copy(customIcon = com.pixelgram.android.settings.LauncherIcon.Google, dynamicIcon = false) }
         shoot("pixel_google", graph, listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.PixelSettingsKey()))
     }
 
@@ -468,6 +469,26 @@ class Screens {
         val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
         val bitmap = rule.runOnIdle { requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView.drawToBitmap() }
         File(dir, "photo-caption.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun backSwipeCompletesAfterLongDrag() {
+        val graph = graph()
+        val start = listOf(com.pixelgram.android.nav.SettingsKey, com.pixelgram.android.nav.SettingsSectionKey("Chats"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val appearance by graph.appearance.state.collectAsState()
+            PixelTheme(appearance) {
+                CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph, start) }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val slider = androidx.compose.ui.test.hasText(context.getString(R.string.pixel_font_size))
+        rule.onAllNodes(slider).onFirst().assertIsDisplayed()
+        rule.onRoot().performTouchInput { swipeRight(startX = width * 0.15f, endX = width * 0.97f, durationMillis = 1100) }
+        rule.mainClock.advanceTimeBy(1800)
+        rule.onAllNodes(slider).assertCountEquals(0)
+        rule.onNode(androidx.compose.ui.test.hasText(context.getString(R.string.pixel_settings))).assertIsDisplayed()
     }
 
     @Test fun backSwipeRequiresEnoughDistanceOrACommittedFling() {

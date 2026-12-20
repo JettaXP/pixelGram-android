@@ -20,7 +20,7 @@ import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-private fun backgroundImage(file: File): ImageBitmap? = runCatching {
+private fun backgroundImage(file: File, limit: Int): ImageBitmap? = runCatching {
     val svg = file.inputStream().buffered().use { stream ->
         stream.mark(2)
         val gzip = stream.read() == 31 && stream.read() == 139
@@ -28,8 +28,8 @@ private fun backgroundImage(file: File): ImageBitmap? = runCatching {
         com.caverock.androidsvg.SVG.getFromInputStream(if (gzip) GZIPInputStream(stream) else stream)
     }
     val aspect = svg.documentAspectRatio.takeIf { it > 0f } ?: 1f
-    val width = (1920 * aspect).toInt().coerceIn(1, 1920)
-    val height = (width / aspect).toInt().coerceIn(1, 1920)
+    val width = (limit * aspect).toInt().coerceIn(1, limit)
+    val height = (width / aspect).toInt().coerceIn(1, limit)
     val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
     svg.renderToCanvas(android.graphics.Canvas(bitmap))
     bitmap.asImageBitmap()
@@ -43,7 +43,9 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
     val own = chat?.background
     val named = (own?.background?.type as? TdApi.BackgroundTypeChatTheme)?.themeName
     val theme = chat?.theme
-    val pair = themes.firstOrNull { it.name == (named ?: (theme as? TdApi.ChatThemeEmoji)?.name) }
+    val fallback = settings.telegramTheme.takeIf { theme == null && settings.chatWallpaper.isEmpty() }
+    val name = named ?: (theme as? TdApi.ChatThemeEmoji)?.name ?: fallback
+    val pair = themes.firstOrNull { it.name == name }
     val gift = (theme as? TdApi.ChatThemeGift)?.giftTheme
     val colors = if (dark) pair?.darkSettings ?: gift?.darkSettings else pair?.lightSettings ?: gift?.lightSettings
     val background = own?.background?.takeIf { named == null } ?: colors?.background
@@ -51,6 +53,20 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
         com.pixelgram.android.feature.settings.ChatWallpaper(settings.chatWallpaper, modifier)
         return
     }
+    TelegramBackground(graph, background, files, modifier, own?.darkThemeDimming ?: 0)
+}
+
+@Composable
+internal fun TelegramBackground(
+    graph: AppGraph,
+    background: TdApi.Background,
+    files: Map<Int, String>,
+    modifier: Modifier,
+    dimming: Int = 0,
+    thumbnail: Boolean = false,
+) {
+    val dark = LocalDarkTheme.current
+    val settings = LocalAppearance.current
     val file = background.document?.document
     val path = file?.let { files[it.id] ?: it.local?.path?.takeIf { path -> path.isNotEmpty() && it.local.isDownloadingCompleted } }
     LaunchedEffect(file?.id, path) { if (file != null && path == null) graph.store.requestFileAsync(file.id) }
@@ -59,13 +75,9 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
     val fill = pattern?.fill ?: (type as? TdApi.BackgroundTypeFill)?.fill
     val scheme = MaterialTheme.colorScheme
     val inverted = pattern != null && (pattern.isInverted || pattern.intensity < 0)
-    val palette = when {
-        settings.themeWallpapers -> listOf(scheme.surfaceContainer, scheme.primaryContainer, scheme.tertiaryContainer)
-        fill is TdApi.BackgroundFillSolid -> listOf(Color(fill.color or 0xff000000.toInt()))
-        fill is TdApi.BackgroundFillGradient -> listOf(fill.topColor, fill.bottomColor).map { Color(it or 0xff000000.toInt()) }
-        fill is TdApi.BackgroundFillFreeformGradient -> fill.colors.map { Color(it or 0xff000000.toInt()) }
-        else -> emptyList()
-    }.ifEmpty { listOf(scheme.surface) }
+    val palette = if (settings.themeWallpapers) {
+        listOf(scheme.surfaceContainer, scheme.primaryContainer, scheme.tertiaryContainer)
+    } else fill?.palette().orEmpty().ifEmpty { listOf(scheme.surface) }
     Box(modifier) {
         val layer = Modifier.fillMaxSize()
         Box(when {
@@ -73,8 +85,8 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
             palette.size == 1 -> layer.background(palette.first())
             else -> layer.background(Brush.linearGradient(palette))
         })
-        if (path != null && pattern != null) key(path) {
-            val image by produceState<ImageBitmap?>(null) { value = withContext(Dispatchers.IO) { backgroundImage(File(path)) } }
+        if (path != null && pattern != null) key(path, thumbnail) {
+            val image by produceState<ImageBitmap?>(null) { value = withContext(Dispatchers.IO) { backgroundImage(File(path), if (thumbnail) 320 else 1920) } }
             image?.let {
                 val tint = if (settings.themeWallpapers) scheme.primary else if (inverted) palette.first() else Color.Black
                 Image(it, null, layer, contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(tint),
@@ -83,6 +95,13 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
         } else if (path != null && type is TdApi.BackgroundTypeWallpaper) {
             coil.compose.AsyncImage(File(path), null, if (type.isBlurred) layer.blur(12.dp) else layer, contentScale = ContentScale.Crop)
         }
-        if (dark && own != null) Box(layer.background(Color.Black.copy(alpha = (own.darkThemeDimming / 100f).coerceIn(0f, 1f))))
+        if (dark && dimming > 0) Box(layer.background(Color.Black.copy(alpha = (dimming / 100f).coerceIn(0f, 1f))))
     }
 }
+
+internal fun TdApi.BackgroundFill.palette(): List<Color> = when (this) {
+    is TdApi.BackgroundFillSolid -> listOf(color)
+    is TdApi.BackgroundFillGradient -> listOf(topColor, bottomColor)
+    is TdApi.BackgroundFillFreeformGradient -> colors.toList()
+    else -> emptyList()
+}.map { Color(it or 0xff000000.toInt()) }
