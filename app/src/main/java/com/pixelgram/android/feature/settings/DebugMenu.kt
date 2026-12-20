@@ -16,14 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.pixelgram.android.td.pendingCrash
+import com.pixelgram.android.td.sendReport
 import com.pixelgram.android.LocalGraph
 import com.pixelgram.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
-
-private const val OwnerUserId = 1780288121L
 
 object DebugFlags {
     private const val Prefs = "pixel_debug"
@@ -50,10 +50,10 @@ fun DebugMenu(onDismiss: () -> Unit) {
         }
         onDismiss()
     }
-    val logs = DebugFlags.get(context, "logs")
-    val sendLogs = DebugFlags.get(context, "send_logs")
+    val logs = graph.td.logs.enabled
     val webDebug = DebugFlags.get(context, "webview_debug")
-    val crashSend = DebugFlags.get(context, "auto_send_crash")
+    val crashKey = "bot_crash_" + graph.td.accountId
+    val crashSend = DebugFlags.get(context, crashKey)
     val items: List<Pair<String, () -> Unit>> = listOf(
         stringResource(R.string.debug_reload_contacts) to { run { graph.td.send(TdApi.GetContacts()) } },
         stringResource(R.string.debug_reset_imported) to { run { graph.td.send(TdApi.ClearImportedContacts()) } },
@@ -67,7 +67,8 @@ fun DebugMenu(onDismiss: () -> Unit) {
         stringResource(if (logs) R.string.debug_disable_logs else R.string.debug_enable_logs) to {
             run {
                 val on = DebugFlags.toggle(context, "logs")
-                graph.td.send(TdApi.SetLogVerbosityLevel(if (on) 4 else 1))
+                graph.td.logs.recording(on)
+                if (on) graph.td.send(TdApi.GetOption("version"))
             }
         },
         stringResource(R.string.debug_clear_cache) to {
@@ -82,37 +83,25 @@ fun DebugMenu(onDismiss: () -> Unit) {
         stringResource(R.string.debug_reload_config) to { run { graph.td.send(TdApi.GetApplicationConfig()) } },
         stringResource(R.string.debug_optimize_storage) to { run { graph.td.send(TdApi.OptimizeStorage(0, -1, -1, 0, emptyArray(), longArrayOf(), longArrayOf(), false, 0)) } },
         stringResource(if (crashSend) R.string.debug_crash_off else R.string.debug_crash_on) to {
-            run { DebugFlags.toggle(context, "auto_send_crash"); Unit }
-        },
-        stringResource(if (sendLogs) R.string.debug_send_logs_off else R.string.debug_send_logs_on) to {
             run {
-                val on = DebugFlags.toggle(context, "send_logs")
-                val dir = java.io.File(context.filesDir, "logs").apply { mkdirs() }
-                if (on) {
-                    graph.td.send(TdApi.SetLogVerbosityLevel(4))
-                    graph.td.send(TdApi.SetLogStream(TdApi.LogStreamFile(dir.absolutePath + "/tdlog.txt", 10_000_000L, false)))
-                    val text = java.io.File(dir, "tdlog.txt").takeIf { it.isFile }?.readText().orEmpty()
-                    if (text.isNotBlank()) {
-                        val chat = runCatching { graph.td.send(TdApi.CreatePrivateChat(OwnerUserId, false)) }.getOrNull()
-                        if (chat != null) {
-                            val tail = text.takeLast(30_000)
-                            var at = 0
-                            while (at < tail.length) {
-                                val chunk = tail.substring(at, (at + 3_900).coerceAtMost(tail.length))
-                                at += 3_900
-                                runCatching {
-                                    graph.td.send(TdApi.SendMessage().apply {
-                                        chatId = chat.id
-                                        inputMessageContent = TdApi.InputMessageText().apply { this.text = TdApi.FormattedText(chunk, emptyArray()) }
-                                    })
-                                }
-                            }
-                        }
+                if (!DebugFlags.toggle(context, crashKey)) pendingCrash(context, graph.td.accountId).delete()
+            }
+        },
+        stringResource(R.string.debug_send_logs_on) to {
+            val report = graph.td.logs.report()
+            if (report.isBlank()) {
+                toast(context.getString(R.string.debug_logs_empty))
+            } else {
+                val app = context.applicationContext
+                toast(app.getString(R.string.debug_logs_sending))
+                graph.scope.launch {
+                    val result = runCatching { sendReport(app, graph.td, report) }
+                    withContext(Dispatchers.Main) {
+                        val label = if (result.isSuccess) R.string.debug_logs_sent else R.string.debug_logs_failed
+                        android.widget.Toast.makeText(app, label, android.widget.Toast.LENGTH_LONG).show()
                     }
-                } else {
-                    graph.td.send(TdApi.SetLogVerbosityLevel(1))
-                    graph.td.send(TdApi.SetLogStream(TdApi.LogStreamDefault()))
                 }
+                onDismiss()
             }
         },
     )

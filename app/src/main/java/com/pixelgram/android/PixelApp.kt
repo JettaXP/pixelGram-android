@@ -1,6 +1,12 @@
 package com.pixelgram.android
 
 import android.app.Application
+import com.pixelgram.android.feature.settings.DebugFlags
+import com.pixelgram.android.td.crashReport
+import com.pixelgram.android.td.pendingCrash
+import com.pixelgram.android.td.sendReport
+import kotlinx.coroutines.flow.first
+import org.drinkless.tdlib.TdApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -18,14 +24,25 @@ class PixelApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             val log = "pixelGram ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" + android.util.Log.getStackTraceString(error)
             runCatching { java.io.File(filesDir, CrashFile).writeText(log) }
-            deliverCrash(log)
+            runCatching {
+                val account = com.pixelgram.android.account.Accounts.active(this)
+                if (DebugFlags.get(this, "bot_crash_$account")) pendingCrash(this, account).writeText(crashReport(error))
+            }
             previous?.uncaughtException(thread, error)
         }
-        Thread {
-            val saved = runCatching { java.io.File(filesDir, CrashFile).takeIf { it.isFile }?.readText() }.getOrNull()
-            if (saved != null) deliverCrash(saved)
-        }.start()
         graph = AppGraph(this)
+        graph.scope.launch {
+            val account = graph.td.accountId
+            val pending = pendingCrash(this@PixelApp, account)
+            if (!pending.isFile) return@launch
+            graph.td.authorizationState.first { it is TdApi.AuthorizationStateReady }
+            if (!DebugFlags.get(this@PixelApp, "bot_crash_$account")) return@launch
+            runCatching {
+                val report = pending.readText()
+                sendReport(this@PixelApp, graph.td, report, crash = true)
+                if (pending.readText() == report) pending.delete()
+            }
+        }
         com.pixelgram.android.notify.startPush(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
@@ -49,31 +66,6 @@ class PixelApp : Application() {
             }
         }
     }
-    private fun deliverCrash(log: String) {
-        if (CrashEndpoint.isBlank()) return
-        if (!com.pixelgram.android.feature.settings.DebugFlags.get(this, "auto_send_crash")) return
-        val sentFile = java.io.File(filesDir, CrashSentFile)
-        val hash = log.hashCode()
-        if (runCatching { sentFile.readText().toIntOrNull() }.getOrNull() == hash) return
-        runCatching {
-            val connection = java.net.URL(CrashEndpoint).openConnection() as java.net.HttpURLConnection
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 1500
-            connection.readTimeout = 1500
-            connection.doOutput = true
-            connection.setRequestProperty("X-Pixel-Crash", "pixelgram-crash")
-            connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-            connection.outputStream.use { it.write(log.toByteArray()) }
-            val code = connection.responseCode
-            connection.disconnect()
-            if (code in 200..299) {
-                sentFile.writeText(hash.toString())
-                java.io.File(filesDir, CrashFile).delete()
-            }
-        }
-    }
 }
 
 const val CrashFile = "last_crash.txt"
-private const val CrashSentFile = "crash_sent.txt"
-private const val CrashEndpoint = "https://pixelgram-banners.j377ax.workers.dev/crash"

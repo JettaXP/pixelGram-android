@@ -1242,9 +1242,12 @@
     <string name="debug_webview_off">Disable WebView debug</string>
     <string name="debug_reload_config">Reload app config</string>
     <string name="debug_optimize_storage">Optimize storage</string>
-    <string name="debug_crash_on">Enable automatic crash log delivery</string>
-    <string name="debug_send_logs_on">Send logs to developer</string>
-    <string name="debug_send_logs_off">Stop sending logs</string>
+    <string name="debug_send_logs_on">Send logs to the developer via @pixelGramCI_bot</string>
+    <string name="debug_crash_on">Automatically send crash reports via @pixelGramCI_bot on next launch</string>
+    <string name="debug_logs_empty">Enable logs, reproduce the issue and try again.</string>
+    <string name="debug_logs_sending">Sending logs…</string>
+    <string name="debug_logs_sent">The bot delivered your logs.</string>
+    <string name="debug_logs_failed">Delivery was not confirmed. Check the connection and try again.</string>
     <string name="debug_crash_off">Disable automatic crash log delivery</string>
     <string name="account_your_name">Your name</string>
     <string name="account_bio_note">Everyone can see your bio.</string>

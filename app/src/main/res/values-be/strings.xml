@@ -1280,9 +1280,12 @@
     <string name="debug_webview_off">Выключыць наладжванне WebView</string>
     <string name="debug_reload_config">Перазагрузіць канфіг дадатку</string>
     <string name="debug_optimize_storage">Аптымізаваць памяць</string>
-    <string name="debug_crash_on">Уключыць аўтаперасылку логаў падзенняў</string>
-    <string name="debug_send_logs_on">Дасылаць логі распрацоўшчыку</string>
-    <string name="debug_send_logs_off">Не дасылаць логі</string>
+    <string name="debug_send_logs_on">Даслаць логі распрацоўшчыку праз @pixelGramCI_bot</string>
+    <string name="debug_crash_on">Аўтаматычна дасылаць справаздачы пра збоі праз @pixelGramCI_bot пры наступным запуску</string>
+    <string name="debug_logs_empty">Уключыце логі, паўтарыце памылку і паспрабуйце зноў.</string>
+    <string name="debug_logs_sending">Адпраўка логаў…</string>
+    <string name="debug_logs_sent">Бот даставіў логі распрацоўшчыку.</string>
+    <string name="debug_logs_failed">Дастаўка не пацверджана. Праверце злучэнне і паспрабуйце зноў.</string>
     <string name="debug_crash_off">Выключыць аўтаперасылку логаў падзенняў</string>
     <string name="account_your_name">Ваша імя</string>
     <string name="account_bio_note">Вашу інфармацыю пра сябе бачаць усе.</string>

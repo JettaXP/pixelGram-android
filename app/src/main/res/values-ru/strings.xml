@@ -1281,9 +1281,12 @@
     <string name="debug_webview_off">Выключить отладку WebView</string>
     <string name="debug_reload_config">Перезагрузить конфиг</string>
     <string name="debug_optimize_storage">Оптимизировать хранилище</string>
-    <string name="debug_crash_on">Включить автоотправку крашлогов боту</string>
-    <string name="debug_send_logs_on">Отправлять логи разработчику</string>
-    <string name="debug_send_logs_off">Не отправлять логи</string>
+    <string name="debug_send_logs_on">Отправить логи разработчику через @pixelGramCI_bot</string>
+    <string name="debug_crash_on">Автоматически отправлять отчёты о сбоях через @pixelGramCI_bot при следующем запуске</string>
+    <string name="debug_logs_empty">Включите логи, повторите ошибку и попробуйте снова.</string>
+    <string name="debug_logs_sending">Отправка логов…</string>
+    <string name="debug_logs_sent">Бот доставил логи разработчику.</string>
+    <string name="debug_logs_failed">Доставка не подтверждена. Проверьте соединение и попробуйте снова.</string>
     <string name="debug_crash_off">Отключить автоотправку крашлогов боту</string>
     <string name="account_your_name">Ваше имя</string>
     <string name="account_bio_note">Описание видят все.</string>

@@ -23,6 +23,7 @@ class TdException(val error: TdApi.Error) : Exception("${error.code}: ${error.me
 
 class TdClient(private val context: Context, private val scope: CoroutineScope, private val offline: Boolean = false) {
     val accountId = com.pixelgram.android.account.Accounts.active(context)
+    internal val logs = DebugLogs(com.pixelgram.android.feature.settings.DebugFlags.get(context, "logs"))
     private val updateFlow = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 4096)
     val updates: SharedFlow<TdApi.Object> = updateFlow.asSharedFlow()
 
@@ -62,6 +63,9 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
     }
 
     private fun onUpdate(update: TdApi.Object) {
+        if (logs.enabled && (update is TdApi.UpdateConnectionState || update is TdApi.UpdateMessageSendFailed)) {
+            if (update is TdApi.UpdateConnectionState) logs.record(update.state) else logs.record(update, (update as TdApi.UpdateMessageSendFailed).error)
+        }
         if (update is TdApi.UpdateHavePendingNotifications) {
             pendingFlow.value = update.haveDelayedNotifications || update.haveUnreceivedNotifications
         }
@@ -114,6 +118,7 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
                 else -> continuation.resume(reply as T)
             }
             client.send(function) { result ->
+                if (logs.enabled) logs.record(function, result as? TdApi.Error)
                 if (result is TdApi.Error) {
                     continuation.resumeWithException(TdException(result))
                 } else {

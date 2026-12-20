@@ -1280,9 +1280,12 @@
     <string name="debug_webview_off">Вимкнути налагодження WebView</string>
     <string name="debug_reload_config">Перезавантажити конфіг застосунку</string>
     <string name="debug_optimize_storage">Оптимізувати пам’ять</string>
-    <string name="debug_crash_on">Увімкнути автопересилання логів падінь</string>
-    <string name="debug_send_logs_on">Надсилати логи розробнику</string>
-    <string name="debug_send_logs_off">Не надсилати логи</string>
+    <string name="debug_send_logs_on">Надіслати логи розробнику через @pixelGramCI_bot</string>
+    <string name="debug_crash_on">Автоматично надсилати звіти про збої через @pixelGramCI_bot під час наступного запуску</string>
+    <string name="debug_logs_empty">Увімкніть логи, повторіть помилку та спробуйте ще раз.</string>
+    <string name="debug_logs_sending">Надсилання логів…</string>
+    <string name="debug_logs_sent">Бот доставив логи розробнику.</string>
+    <string name="debug_logs_failed">Доставку не підтверджено. Перевірте з’єднання та спробуйте ще раз.</string>
     <string name="debug_crash_off">Вимкнути автопересилання логів падінь</string>
     <string name="account_your_name">Ваше ім’я</string>
     <string name="account_bio_note">Вашу інформацію про себе бачать усі.</string>
