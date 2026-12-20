@@ -89,6 +89,18 @@ class ChatRatesTest {
         assertEquals("UAH", ChatRates.home("380501234567"))
     }
 
+    @Test fun acceptsToBetweenCurrencies() {
+        for (query in listOf("5 usd uah =", "5 usd to uah=", "5 ush to uah =", "5USD TO UAH =", "5 usd  To\tUAH=", "5 баксов to uah =")) {
+            val price = requireNotNull(ChatRates.expression(query)) { query }
+            assertEquals(query, "USD", price.code)
+            assertEquals(query, "UAH", price.target("EUR"))
+            assertEquals(query, "5", price.amount.toPlainString())
+        }
+        assertNull(ChatRates.expression("5 USD to ="))
+        assertNull(ChatRates.expression("5 USD to NOPE ="))
+        assertNull(ChatRates.expression("5 ush="))
+    }
+
     @Test fun matchesAndConvertsOnlyCompleteAmounts() {
         val text = "Цена 88 pln, 1 234,50 грн и 0.01BTC"
         val prices = ChatRates.amounts(text)

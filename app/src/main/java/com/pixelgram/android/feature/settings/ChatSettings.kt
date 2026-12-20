@@ -156,7 +156,7 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
         AlertDialog(onDismissRequest = { browse = false }, title = { Text(stringResource(R.string.chat_themes)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MaterialTheme(colorScheme = scheme) {
-                    ChatThemePreview(graph, settings.copy(chatWallpaper = if (selected == null) settings.chatWallpaper else ""), selected)
+                    ChatThemePreview(graph, settings, selected)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ThemeChoice(graph, null, draft.isEmpty()) { draft = "" }
@@ -289,6 +289,7 @@ private fun ThemeOptions(settings: AppearanceSettings, update: ((AppearanceSetti
 
 private fun TdApi.EmojiChatTheme.variant(dark: Boolean) = if (dark) darkSettings else lightSettings
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThemeChoice(graph: AppGraph, theme: TdApi.EmojiChatTheme?, selected: Boolean, pick: () -> Unit) {
     val dark = LocalDarkTheme.current
@@ -296,14 +297,18 @@ private fun ThemeChoice(graph: AppGraph, theme: TdApi.EmojiChatTheme?, selected:
     val seed = variant?.accentColor ?: 0
     val scheme = if (seed == 0) systemScheme(dark) else remember(seed, dark) { chatScheme(seed, dark) }
     val label = theme?.name ?: stringResource(if (android.os.Build.VERSION.SDK_INT >= 31) R.string.pixel_dynamic_color else R.string.shot_theme_default)
-    val frame = MaterialTheme.colorScheme.primary
+    val frame by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "Theme selection",
+    )
     val shape = MaterialTheme.shapes.medium
     Surface(
         selected = selected,
         onClick = pick,
         shape = shape,
         color = Color.Transparent,
-        border = if (selected) BorderStroke(2.dp, frame) else null,
+        border = BorderStroke(2.dp, frame),
         modifier = Modifier.size(78.dp, 104.dp).semantics { contentDescription = label },
     ) {
         Surface(Modifier.padding(4.dp), shape = MaterialTheme.shapes.small, color = scheme.surface) {
@@ -353,6 +358,10 @@ private fun ChatThemePreview(graph: AppGraph, settings: AppearanceSettings, them
         BubblePreview(settings)
     } else {
         val snapshot by graph.store.snapshot.collectAsState()
-        BubblePreview(settings) { modifier -> TelegramBackground(graph, background, snapshot.files, modifier) }
+        BubblePreview(settings) { modifier ->
+            androidx.compose.animation.Crossfade(background, modifier, label = "Chat wallpaper") { current ->
+                TelegramBackground(graph, current, snapshot.files, Modifier.fillMaxSize(), preview = true)
+            }
+        }
     }
 }

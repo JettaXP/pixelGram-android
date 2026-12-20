@@ -1766,4 +1766,7 @@
     <string name="banner_remove_confirm">Видалити банер із вашого профілю в pixelGram? Фото профілю залишиться.</string>
     <string name="banner_image_failed">Не вдалося відкрити фото. Виберіть інше зображення.</string>
     <string name="banner_save_failed">Не вдалося зберегти банер. Перевірте з’єднання та спробуйте ще раз.</string>
+    <string name="location_ended">Трансляцію завершено</string>
+    <string name="location_stop">Зупинити трансляцію</string>
+    <string name="location_stop_failed">Не вдалося зупинити трансляцію</string>
 </resources>

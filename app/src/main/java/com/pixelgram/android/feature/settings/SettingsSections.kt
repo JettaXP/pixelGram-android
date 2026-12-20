@@ -50,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -110,6 +111,15 @@ enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVec
 @Composable
 fun SettingsSectionScreen(graph: AppGraph, section: String, navigator: Navigator) {
     val current = SettingsSection.entries.firstOrNull { it.name == section } ?: SettingsSection.Account
+    val entry = androidx.compose.runtime.remember {
+        androidx.compose.animation.core.Animatable(if (current == SettingsSection.Chats && !navigator.lastWasPop) 0f else 1f)
+    }
+    androidx.compose.runtime.LaunchedEffect(entry) {
+        if (entry.value < 1f) {
+            androidx.compose.runtime.withFrameNanos { }
+            entry.animateTo(1f, androidx.compose.animation.core.tween(300))
+        }
+    }
     val collapse = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(collapse.nestedScrollConnection),
@@ -121,7 +131,10 @@ fun SettingsSectionScreen(graph: AppGraph, section: String, navigator: Navigator
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(padding).graphicsLayer {
+            alpha = entry.value
+            translationX = size.width * 0.12f * (1f - entry.value)
+        }.verticalScroll(rememberScrollState())) {
             if (current == SettingsSection.Account) {
                 AccountEditorScreen(graph, navigator)
                 return@Column

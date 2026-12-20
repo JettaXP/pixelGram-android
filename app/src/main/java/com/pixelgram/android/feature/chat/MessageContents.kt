@@ -51,6 +51,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -98,7 +99,7 @@ import java.io.File
 
 internal fun isRichContent(content: TdApi.MessageContent): Boolean = when (content) {
     is TdApi.MessageVideo, is TdApi.MessageVoiceNote, is TdApi.MessageVideoNote, is TdApi.MessageSticker,
-    is TdApi.MessageAnimatedEmoji, is TdApi.MessageLocation, is TdApi.MessageVenue, is TdApi.MessageContact, is TdApi.MessagePoll,
+    is TdApi.MessageAnimatedEmoji, is TdApi.MessageLocation, is TdApi.MessageLiveLocation, is TdApi.MessageVenue, is TdApi.MessageContact, is TdApi.MessagePoll,
     is TdApi.MessageDice, is TdApi.MessageGame, is TdApi.MessageInvoice, is TdApi.MessageStory,
     is TdApi.MessageCall, is TdApi.MessageGift, is TdApi.MessageUpgradedGift, is TdApi.MessageChecklist,
     is TdApi.MessageGiveaway, is TdApi.MessagePaidMedia, is TdApi.MessageExpiredPhoto, is TdApi.MessageExpiredVideo,
@@ -130,8 +131,9 @@ internal fun RichContent(
         }
         is TdApi.MessageSticker -> StickerContent(c.sticker, files, onNeedFile, com.pixelgram.android.ui.theme.LocalAppearance.current.stickerRadius, meta)
         is TdApi.MessageAnimatedEmoji -> AnimatedEmojiContent(message, c, files, onNeedFile)
-        is TdApi.MessageLocation -> PlaceCard(c.location, null, null, content)
-        is TdApi.MessageVenue -> PlaceCard(c.venue.location, c.venue.title, c.venue.address, content)
+        is TdApi.MessageLocation -> PlaceCard(message, c.location, content)
+        is TdApi.MessageLiveLocation -> PlaceCard(message, c.location.location, content, live = c)
+        is TdApi.MessageVenue -> PlaceCard(message, c.venue.location, content, venue = c.venue)
         is TdApi.MessageContact -> ContactCard(c.contact, content, onOpenUser)
         is TdApi.MessagePoll -> PollView(c.poll, content, onVote)
         is TdApi.MessageDice -> DiceView(c.emoji, c.value, content)
@@ -877,13 +879,101 @@ private fun TgsFrame(path: String, thumb: String?, emoji: String, animate: Boole
     com.airbnb.lottie.compose.LottieAnimation(composition = composition, progress = { progress }, modifier = modifier)
 }
 
+internal fun liveSecondsLeft(date: Int, period: Int, expiresIn: Int, now: Long): Int {
+    if (expiresIn <= 0 || period <= 0) return 0
+    if (period == Int.MAX_VALUE) return Int.MAX_VALUE
+    return (date.toLong() + period - now).coerceIn(0L, expiresIn.toLong()).toInt()
+}
+
 @Composable
-private fun PlaceCard(location: TdApi.Location, title: String?, address: String?, content: Color) {
+private fun remainingTime(date: Int, live: TdApi.MessageLiveLocation): Int {
+    val period = live.location.livePeriod
+    fun remaining() = liveSecondsLeft(date, period, live.expiresIn, System.currentTimeMillis() / 1000)
+    return androidx.compose.runtime.key(date, period, live.expiresIn) {
+        produceState(remaining()) {
+            while (value in 1 until Int.MAX_VALUE) {
+                kotlinx.coroutines.delay(1000)
+                value = remaining()
+            }
+        }.value
+    }
+}
+
+private fun timeLeft(seconds: Int): String = when {
+    seconds == Int.MAX_VALUE -> "∞"
+    seconds >= 3600 -> "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else -> "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+@Composable
+private fun PlaceCard(
+    message: UiMessage,
+    point: TdApi.Location,
+    content: Color,
+    venue: TdApi.Venue? = null,
+    live: TdApi.MessageLiveLocation? = null,
+) {
     val context = LocalContext.current
-    val coords = "%.5f, %.5f".format(location.latitude, location.longitude)
-    InfoCard(Icons.Rounded.LocationOn, title ?: stringResource(R.string.content_location), address?.takeIf { it.isNotBlank() } ?: coords, content) {
-        val label = Uri.encode(title ?: coords)
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}($label)")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val graph = com.pixelgram.android.LocalGraph.current
+    val lat = point.latitude
+    val lon = point.longitude
+    val coords = "%.5f, %.5f".format(lat, lon)
+    val map = remember(graph, message.chatId, lat, lon) { mutableStateOf<TdApi.File?>(null) }
+    LaunchedEffect(map) {
+        map.value = runCatching { graph.td.send(TdApi.GetMapThumbnailFile(point, 15, 280, 150, 2, message.chatId)) }.getOrNull()
+    }
+    val path = rememberFilePath(map.value)
+    LaunchedEffect(map.value?.id, path) {
+        if (path == null) map.value?.let { graph.store.requestFileAsync(it.id) }
+    }
+    val left = if (live != null) remainingTime(message.date, live) else 0
+    val title = venue?.title?.takeIf { it.isNotBlank() }
+        ?: stringResource(if (live == null) R.string.content_location else R.string.attach_live_location)
+    val detail = when {
+        live != null -> if (left > 0) timeLeft(left) else stringResource(R.string.location_ended)
+        else -> venue?.address?.takeIf { it.isNotBlank() } ?: coords
+    }
+    Column(Modifier.width(280.dp)) {
+        Surface(
+            onClick = {
+                val label = Uri.encode(venue?.title ?: coords)
+                fun open(url: String) = runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                if (open("geo:$lat,$lon?q=$lat,$lon($label)").isFailure) {
+                    open("https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=16/$lat/$lon")
+                }
+            },
+            shape = MaterialTheme.shapes.medium,
+            color = content.copy(alpha = 0.06f),
+            contentColor = content,
+        ) {
+            Column {
+                Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                    if (path != null) AsyncImage(File(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Icon(Icons.Rounded.LocationOn, null, Modifier.padding(bottom = 26.dp).size(32.dp), tint = MaterialTheme.colorScheme.error)
+                }
+                Column(Modifier.padding(10.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(detail, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (left > 0 && message.outgoing) {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var stopping by remember(message.id) { mutableStateOf(false) }
+            androidx.compose.material3.TextButton(
+                enabled = !stopping,
+                onClick = {
+                    stopping = true
+                    scope.launch {
+                        runCatching { graph.td.send(TdApi.EditMessageLiveLocation(message.chatId, message.id, null, null)) }
+                            .onFailure { android.widget.Toast.makeText(context, R.string.location_stop_failed, android.widget.Toast.LENGTH_SHORT).show() }
+                        stopping = false
+                    }
+                },
+            ) { Text(stringResource(R.string.location_stop), color = content) }
+        }
     }
 }
 

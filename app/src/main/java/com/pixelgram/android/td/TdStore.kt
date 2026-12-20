@@ -200,6 +200,8 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val dirty = MutableStateFlow(0L)
     private val snapshotFlow = MutableStateFlow(StoreSnapshot())
     val snapshot: StateFlow<StoreSnapshot> = snapshotFlow.asStateFlow()
+    private val activeSharesFlow = MutableStateFlow<List<LiveShare>>(emptyList())
+    internal val activeShares = activeSharesFlow.asStateFlow()
     private val chatThemesFlow = MutableStateFlow<List<TdApi.EmojiChatTheme>>(emptyList())
     val chatThemes = chatThemesFlow.asStateFlow()
     private val backgroundChanges = MutableStateFlow(0L)
@@ -255,6 +257,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 }
             }
             is TdApi.UpdateUnconfirmedSession -> unconfirmedSession.value = update.session
+            is TdApi.UpdateActiveLiveLocationMessages -> {
+                activeSharesFlow.value = update.messages.mapNotNull { it.liveShare() }
+                return
+            }
             is TdApi.UpdateEmojiChatThemes -> chatThemesFlow.value = update.chatThemes.toList()
             is TdApi.UpdateChatBackground -> {
                 chats[update.chatId]?.background = update.background
@@ -318,6 +324,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 }
             }
             is TdApi.UpdateAuthorizationState -> {
+                if (update.authorizationState !is TdApi.AuthorizationStateReady) activeSharesFlow.value = emptyList()
                 if (update.authorizationState is TdApi.AuthorizationStateReady) {
                     scope.launch(worker) {
                         runCatching {

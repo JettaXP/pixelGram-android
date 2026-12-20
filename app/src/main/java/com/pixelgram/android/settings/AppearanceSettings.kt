@@ -253,7 +253,6 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
             telegramTheme = name,
             themeSeed = light,
             telegramDarkSeed = dark,
-            chatWallpaper = if (name.isEmpty()) settings.chatWallpaper else "",
             dynamicColor = name.isEmpty() && Build.VERSION.SDK_INT >= 31,
             monochrome = false,
             wallpaperColors = false,
@@ -277,7 +276,6 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                     p[Keys.K_telegramTheme] = name
                     p[Keys.K_themeSeed] = light
                     p[Keys.K_telegramDarkSeed] = dark
-                    p[Keys.K_chatWallpaper] = next.chatWallpaper
                     p[Keys.Dynamic] = next.dynamicColor
                     p[Keys.Mono] = false
                     p[Keys.K_wallpaperColors] = false

@@ -114,14 +114,19 @@ class ChatRatesUiTest {
             input.performTextInput(" ")
             rule.mainClock.advanceTimeBy(500)
             input.assertTextContains("2eur ")
-            for ((query, result) in listOf("8uah=" to "8uah=0.18$", "8 uah =" to "8 uah = 0.18$")) {
+            for ((query, result) in listOf(
+                "8uah=" to "8uah=0.18$",
+                "8 uah =" to "8 uah = 0.18$",
+                "5 usd to uah=" to "5 usd to uah=0.18₴",
+                "5 ush to uah =" to "5 ush to uah = 0.18₴",
+            )) {
                 replace(query)
                 assertEquals(result, input.layout().layoutInput.text.text)
                 input.performTextInput(" ")
                 rule.mainClock.advanceTimeBy(500)
                 input.assertTextContains("$result ")
             }
-            assertEquals(listOf("EUR-UAH", "UAH-USD", "UAH-USD"), requests)
+            assertEquals(listOf("EUR-UAH", "UAH-USD", "UAH-USD", "USD-UAH", "USD-UAH"), requests)
             rule.runOnIdle { rates.value = RateContext("UAH", true, false) { _, _ -> error("Disabled") } }
             replace("8uah=")
             assertEquals("8uah=", input.layout().layoutInput.text.text)

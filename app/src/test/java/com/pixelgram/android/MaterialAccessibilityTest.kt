@@ -346,19 +346,56 @@ class MaterialAccessibilityTest {
         rule.onNodeWithText(context.getString(R.string.pixel_snow)).performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun liveLocationOpensMapPreviewAndStopsOwnShare() {
+        val point = TdApi.Location(51.5, -0.1, 0.0)
+        val message = TdApi.Message().apply {
+            chatId = 123
+            id = 456
+            isOutgoing = true
+            senderId = TdApi.MessageSenderUser(1)
+            content = TdApi.MessageLiveLocation(TdApi.LiveLocation(point, Int.MAX_VALUE, 0, 0), Int.MAX_VALUE)
+        }
+        val requests = java.util.concurrent.CopyOnWriteArrayList<TdApi.Function<*>>()
+        graph.td.offlineReply = { request ->
+            requests.add(request)
+            if (request is TdApi.EditMessageLiveLocation) message else null
+        }
+        show {
+            RichContent(message.toUi(0), emptyMap(), {}, Color.White, {}, {})
+        }
+        rule.onNodeWithText("Real-time Location").assertIsDisplayed()
+        rule.onNodeWithText("Stop sharing").performClick()
+        rule.waitUntil(5000) { requests.any { it is TdApi.EditMessageLiveLocation } }
+        val map = requests.filterIsInstance<TdApi.GetMapThumbnailFile>().single()
+        assertEquals(message.chatId, map.chatId)
+        assertEquals(point, map.location)
+        val stop = requests.filterIsInstance<TdApi.EditMessageLiveLocation>().single()
+        assertEquals(message.chatId, stop.chatId)
+        assertEquals(message.id, stop.messageId)
+        assertTrue(stop.location == null)
+    }
+
     @Test fun firstThemeRestoresSystemColorsAfterRapidSelections() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val wallpaper = android.net.Uri.fromFile(File(context.cacheDir, "theme-test.png").apply {
+            outputStream().use { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }).toString()
         val store = graph.appearance
-        store.update { it.copy(themeMode = ThemeMode.Dark, monochrome = true, dynamicColor = false) }
+        store.update { it.copy(chatWallpaper = wallpaper, themeMode = ThemeMode.Dark, monochrome = true, dynamicColor = false) }
         rule.waitUntil(5000) { store.state.value.themeMode == ThemeMode.Dark && store.state.value.monochrome }
         store.selectChatTheme("🌊", 0xff336699.toInt(), 0xff5577bb.toInt())
         rule.waitUntil(5000) { store.state.value.telegramTheme == "🌊" }
+        assertEquals(wallpaper, store.state.value.chatWallpaper)
         store.selectChatTheme("🍊", 0xffff9944.toInt(), 0xffcc6611.toInt())
         store.selectChatTheme("", 0, 0)
         rule.waitUntil(5000) { store.state.value.telegramTheme.isEmpty() && store.state.value.dynamicColor }
+        assertEquals(wallpaper, store.state.value.chatWallpaper)
         assertEquals(0, store.state.value.themeSeed)
         assertEquals(0, store.state.value.telegramDarkSeed)
         assertEquals(ThemeMode.Dark, store.state.value.themeMode)
         assertTrue(!store.state.value.monochrome)
+        store.update { it.copy(chatWallpaper = "") }
+        rule.waitUntil(5000) { store.state.value.chatWallpaper.isEmpty() }
     }
 
     @Test fun webLinkOpensWithoutWaitingForTelegram() {

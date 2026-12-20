@@ -77,7 +77,8 @@ internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, St
     is TdApi.MessageAudio -> PreviewKind.Audio to listOf(content.audio.performer, content.audio.title).filter { it.isNotBlank() }.joinToString(" – ")
     is TdApi.MessageDocument -> PreviewKind.File to (content.caption.text.ifBlank { content.document.fileName })
     is TdApi.MessagePoll -> PreviewKind.Poll to content.poll.question.text
-    is TdApi.MessageLocation -> PreviewKind.Location to ""
+    is TdApi.MessageVenue -> PreviewKind.Location to content.venue.title.orEmpty()
+    is TdApi.MessageLocation, is TdApi.MessageLiveLocation -> PreviewKind.Location to ""
     is TdApi.MessageGift -> PreviewKind.Gift to content.text.text
     is TdApi.MessageUpgradedGift -> PreviewKind.Gift to content.gift.title + " #" + content.gift.number
     is TdApi.MessageContact -> PreviewKind.Contact to listOf(content.contact.firstName, content.contact.lastName).joinToString(" ").trim()
@@ -86,4 +87,9 @@ internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, St
     else -> PreviewKind.Service to ""
 }
 
-internal fun contentPreviewLabel(content: TdApi.MessageContent): String = contentPreview(content).second
+@androidx.compose.runtime.Composable
+internal fun contentPreviewLabel(content: TdApi.MessageContent): String = when (content) {
+    is TdApi.MessageLocation -> androidx.compose.ui.res.stringResource(R.string.preview_location)
+    is TdApi.MessageLiveLocation -> androidx.compose.ui.res.stringResource(R.string.attach_live_location)
+    else -> contentPreview(content).second
+}

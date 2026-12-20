@@ -1707,4 +1707,7 @@
     <string name="banner_remove_confirm">Remove the banner from your pixelGram profile? Your profile photo will stay.</string>
     <string name="banner_image_failed">Could not open this photo. Try another image.</string>
     <string name="banner_save_failed">Could not save the banner. Check your connection and try again.</string>
+    <string name="location_ended">Sharing ended</string>
+    <string name="location_stop">Stop sharing</string>
+    <string name="location_stop_failed">Could not stop sharing</string>
 </resources>
