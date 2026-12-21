@@ -75,7 +75,7 @@ internal fun PythonSettings(graph: AppGraph) {
     val prefs = remember { PythonEngine.prefs(context) }
     var name by remember { mutableStateOf("") }
     val ready = remember(PythonEngine.revision) { PythonEngine.ready(context) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Python 3.14 · Pyodide " + PythonEngine.release, style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.python_description))
         Button(enabled = PythonEngine.progress == null && PythonConsole.session == null, onClick = { PythonEngine.install(context) }) {

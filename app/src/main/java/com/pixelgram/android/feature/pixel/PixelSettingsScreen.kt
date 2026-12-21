@@ -190,8 +190,14 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
                     "python" -> com.pixelgram.android.feature.chat.PythonSettings(graph)
                     "experimental" -> SettingsGroup {
-                        SettingsItem("Python", SegmentPosition.Top, onClick = { navigator.open(PixelSettingsKey("python")) })
-                        SettingsSwitch(stringResource(R.string.settings_shapes), appearance.settingsShapes, { value -> graph.appearance.update { it.copy(settingsShapes = value) } }, SegmentPosition.Bottom, stringResource(R.string.settings_shapes_sub))
+                        SettingsItem(
+                            "Python",
+                            SegmentPosition.Single,
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.python_logo),
+                            iconBackground = com.pixelgram.android.feature.settings.Tone.Tertiary.container(MaterialTheme.colorScheme),
+                            iconTint = com.pixelgram.android.feature.settings.Tone.Tertiary.content(MaterialTheme.colorScheme),
+                            onClick = { navigator.open(PixelSettingsKey("python")) },
+                        )
                     }
                     "conversions" -> ConversionSettings(appearance, graph.appearance::update)
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -262,7 +268,7 @@ internal fun HomePage(settings: com.pixelgram.android.settings.AppearanceSetting
         SettingsItem(stringResource(R.string.pixel_general), SegmentPosition.Top, stringResource(R.string.pixel_general_sub), Icons.Rounded.Tune, onClick = { open("general") }, link = "pg://pixel/general")
         SettingsItem(stringResource(R.string.pixel_appearance), SegmentPosition.Middle, stringResource(R.string.pixel_appearance_sub), Icons.Rounded.Palette, onClick = { open("appearance") }, link = "pg://pixel/appearance")
         SettingsItem(stringResource(R.string.pixel_chats), SegmentPosition.Middle, stringResource(R.string.pixel_chats_sub), Icons.Rounded.Chat, onClick = { open("chats") }, link = "pg://pixel/chats")
-        SettingsItem(stringResource(R.string.pixel_experimental), SegmentPosition.Middle, stringResource(R.string.settings_shapes), Icons.Rounded.Science, onClick = { open("experimental") }, link = "pg://pixel/experimental")
+        SettingsItem(stringResource(R.string.pixel_experimental), SegmentPosition.Middle, "Python", Icons.Rounded.Science, onClick = { open("experimental") }, link = "pg://pixel/experimental")
         val otherIcon = if (settings.customIconPack == null && settings.iconPack == com.pixelgram.android.settings.IconPack.Material && settings.materialRounded) Icons.Rounded.Category else Icons.Filled.Category
         SettingsItem(stringResource(R.string.pixel_other), SegmentPosition.Bottom, stringResource(R.string.pixel_other_sub), otherIcon, onClick = { open("about") }, link = "pg://pixel/about")
     }
@@ -543,6 +549,7 @@ private enum class AppearanceSection(vararg val titles: Int) {
     Drawer(R.string.pixel_drawer_items),
     Capsule(R.string.pixel_capsule, R.string.pixel_capsule_inset, R.string.pixel_capsule_spacing, R.string.pixel_capsule_height),
     Avatars(R.string.pixel_avatars, R.string.pixel_avatar_corner),
+    Shapes(R.string.settings_shapes),
     Privacy(R.string.pixel_privacy, R.string.pixel_hide_phone),
 }
 
@@ -569,6 +576,15 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
                 }
                 AppearanceSection.Capsule -> CapsuleSettings(settings, update)
                 AppearanceSection.Avatars -> AvatarSettings(settings, update)
+                AppearanceSection.Shapes -> SettingsGroup {
+                    SettingsSwitch(
+                        stringResource(R.string.settings_shapes),
+                        settings.settingsShapes,
+                        { value -> update { it.copy(settingsShapes = value) } },
+                        SegmentPosition.Single,
+                        stringResource(R.string.settings_shapes_sub),
+                    )
+                }
                 AppearanceSection.Privacy -> SettingsGroup(stringResource(R.string.pixel_privacy)) {
                     SettingsSwitch(
                         stringResource(R.string.pixel_hide_phone),

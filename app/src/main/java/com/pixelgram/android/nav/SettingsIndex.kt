@@ -45,7 +45,7 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "conversions" to R.string.inline_rates,
     "chats" to R.string.stickers_title,
     "experimental" to R.string.pixel_experimental,
-    "experimental" to R.string.settings_shapes,
+    "appearance" to R.string.settings_shapes,
     "chats" to R.string.notify_settings,
     "chats" to R.string.notify_keep_alive,
     "chats" to R.string.pixel_chat_list,
