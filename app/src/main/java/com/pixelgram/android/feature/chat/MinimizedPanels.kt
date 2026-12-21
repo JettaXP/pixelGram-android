@@ -26,10 +26,19 @@ internal fun MinimizedPanels() {
     val python = PythonConsole.session
     val visible = DocumentViewer.minimized || WebApps.minimized || python?.minimized == true
     AnimatedVisibility(visible, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (document != null && DocumentViewer.minimized) Panel(File(document).name, { DocumentViewer.path = null }) { DocumentViewer.minimized = false }
-            if (app != null && WebApps.minimized) Panel(app.first, { WebApps.open = null }) { WebApps.minimized = false }
-            if (python?.minimized == true) Panel("Python", { PythonConsole.close() }) { python.minimized = false }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (document != null && DocumentViewer.minimized) Panel(File(document).name, { DocumentViewer.path = null }) { DocumentViewer.minimized = false }
+                if (app != null && WebApps.minimized) Panel(app.first, { WebApps.open = null }) { WebApps.minimized = false }
+                if (python?.minimized == true) Panel("Python", { PythonConsole.close() }) { python.minimized = false }
+            }
         }
     }
 }
@@ -38,7 +47,7 @@ internal fun MinimizedPanels() {
 private fun Panel(title: String, close: () -> Unit, restore: () -> Unit) {
     Surface(onClick = restore, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
         ListItem(
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             leadingContent = { IconButton(onClick = close) { Icon(Icons.Rounded.Close, stringResource(R.string.action_close)) } },
             trailingContent = { Icon(Icons.Rounded.KeyboardArrowUp, null) },
         ) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
