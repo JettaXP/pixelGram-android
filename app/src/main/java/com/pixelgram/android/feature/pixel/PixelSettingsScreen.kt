@@ -194,8 +194,6 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                             "Python",
                             SegmentPosition.Single,
                             painter = androidx.compose.ui.res.painterResource(R.drawable.python_logo),
-                            iconBackground = com.pixelgram.android.feature.settings.Tone.Blue.container(MaterialTheme.colorScheme),
-                            iconTint = com.pixelgram.android.feature.settings.Tone.Blue.content(MaterialTheme.colorScheme),
                             onClick = { navigator.open(PixelSettingsKey("python")) },
                         )
                     }
