@@ -4805,7 +4805,7 @@ private fun WidestColumn(modifier: Modifier = Modifier, content: @Composable () 
         measurables.forEach { m ->
             if (m.layoutId == FillWidth) full = maxOf(full, m.maxIntrinsicWidth(constraints.maxHeight.coerceAtMost(10_000)).coerceAtMost(constraints.maxWidth))
         }
-        full = full.coerceAtMost(constraints.maxWidth)
+        full = full.coerceIn(constraints.minWidth, constraints.maxWidth)
         measurables.forEachIndexed { i, m ->
             if (m.layoutId == FillWidth || m.layoutId == StretchWidth) {
                 placeables[i] = m.measure(androidx.compose.ui.unit.Constraints.fixedWidth(full).copy(maxHeight = constraints.maxHeight))

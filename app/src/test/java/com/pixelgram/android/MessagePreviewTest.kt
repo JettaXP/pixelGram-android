@@ -45,6 +45,35 @@ class MessagePreviewTest {
         }
     }
 
+    @Test fun wideChannelPostKeepsViewsAndTimeAtTheTrailingEdge() {
+        val graph = AppGraph(context, offline = true)
+        val post = UiMessage(1, 42, false, 3600, "Short post", emptyList(), TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0, views = 7)
+        val wide = mutableStateOf(true)
+        val channel = mutableStateOf(true)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, wideChannelPosts = wide.value, messageSeconds = true)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface {
+                        MessageBubble(message = post, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = post.copy(id = 2, text = "Photo"),
+                            replySender = "Channel", channelPost = channel.value)
+                    }
+                }
+            }
+        }
+        fun timeEdge() = rule.onNodeWithText(messageTime(post.date, true), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.right
+        val width = rule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertTrue(timeEdge() > width * 0.9f)
+        capture("wide-channel-reply")
+        rule.runOnIdle { wide.value = false }
+        assertTrue(timeEdge() < width * 0.85f)
+        rule.runOnIdle { wide.value = true; channel.value = false }
+        assertTrue(timeEdge() < width * 0.85f)
+    }
+
     @Test fun serverCaptionPositionIsIndependentOfLinkPreviewPreference() {
         val graph = AppGraph(context, offline = true)
         val photo = UiMessage(1, 42, true, 3600, "У озера", emptyList(), TdApi.MessagePhoto(), 0,
