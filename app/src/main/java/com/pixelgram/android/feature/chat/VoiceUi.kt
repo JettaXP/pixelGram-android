@@ -138,7 +138,7 @@ fun VoiceButton(
                 .graphicsLayer { alpha = if (recording) 0f else 1f }
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
-                .pointerInput(recorder.locked) {
+                .pointerInput(recorder, recorder.locked) {
                     if (recorder.locked) {
                         awaitEachGesture {
                             awaitFirstDown()
@@ -148,14 +148,13 @@ fun VoiceButton(
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        if (!hasPermission()) {
-                            onRequestPermission()
+                        val tap = withTimeoutOrNull(TapMs) { waitForUpOrCancellation() != null }
+                        if (tap != null) {
+                            if (tap) latestTap()
                             return@awaitEachGesture
                         }
-                        val pressedAt = System.currentTimeMillis()
-                        val released = withTimeoutOrNull(TapMs) { waitForUpOrCancellation() }
-                        if (released != null) {
-                            latestTap()
+                        if (!hasPermission()) {
+                            onRequestPermission()
                             return@awaitEachGesture
                         }
                         if (!recorder.start()) return@awaitEachGesture
@@ -176,7 +175,7 @@ fun VoiceButton(
                                     haptic.performHapticFeedback(HapticFeedbackType.Reject)
                                     cancelled = true
                                 }
-                                if (dy < -lockAt) {
+                                else if (dy < -lockAt) {
                                     recorder.locked = true
                                     recorder.drag = 0f
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -186,11 +185,6 @@ fun VoiceButton(
                         lift = 0f
                         if (cancelled || recorder.locked) return@awaitEachGesture
                         recorder.drag = 0f
-                        if (System.currentTimeMillis() - pressedAt < TapMs) {
-                            recorder.cancel()
-                            latestTap()
-                            return@awaitEachGesture
-                        }
                         recorder.finish()
                     }
                 },
@@ -225,7 +219,7 @@ private fun RecordIcon(video: Boolean, locked: Boolean) {
             custom != null -> Icons.Rounded.Mic
             else -> Icons.Rounded.GraphicEq
         }
-        Icon(icon, stringResource(R.string.voice_record), Modifier.size(26.dp), tint = tint)
+        Icon(icon, stringResource(if (video) R.string.preview_video_note else R.string.voice_record), Modifier.size(26.dp), tint = tint)
     }
 }
 

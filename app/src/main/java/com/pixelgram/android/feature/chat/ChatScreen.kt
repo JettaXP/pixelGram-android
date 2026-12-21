@@ -2658,14 +2658,14 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
     }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     val voiceRecorder = remember { VoiceRecorder(context) { controller.sendVoice(it) } }
-    val roundRecorder = remember { VideoNoteRecorder(context, lifecycleOwner) { controller.sendVideoNote(it) } }
+    val roundRecorder = remember(controller, lifecycleOwner) { VideoNoteRecorder(context, lifecycleOwner) { controller.sendVideoNote(it) } }
     var videoMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val voice: MediaRecorderUi = if (videoMode) roundRecorder else voiceRecorder
     ComposerActivity(controller, text, panelTab.takeIf { emoji }, voiceRecorder.active, roundRecorder.active, editing != null)
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voiceRecorder.cancel(); roundRecorder.release() } }
+    androidx.compose.runtime.DisposableEffect(roundRecorder) { onDispose { voiceRecorder.cancel(); roundRecorder.release() } }
     val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(videoMode) { if (videoMode && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) roundRecorder.prepare() }
-    if (roundRecorder.preview != null) androidx.compose.ui.window.Popup(properties = androidx.compose.ui.window.PopupProperties(focusable = false, clippingEnabled = false)) { VideoNoteOverlay(roundRecorder) }
+    if (roundRecorder.preview != null) VideoNoteOverlay(roundRecorder)
     if (attach) AttachSheet(
         controller,
         onGallery = {
