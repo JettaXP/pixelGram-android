@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="variables_title">快捷回复</string>
+    <string name="variables_sub">按名称插入已保存的回复</string>
+    <string name="variable_trigger">快捷符号</string>
+    <string name="variable_symbol">符号</string>
+    <string name="variable_trigger_hint">选择一个字符。@ 符号专用于提及用户和机器人。</string>
+    <string name="variables_icons">在建议中显示图标</string>
+    <string name="variables_hint">在聊天中输入 %1$s 并选择一条回复。草稿中会显示回复名称。发送后，收件人会看到已保存的文本。</string>
+    <string name="variables_list">我的快捷回复</string>
+    <string name="variable_add">添加快捷回复</string>
+    <string name="variable_edit">编辑快捷回复</string>
+    <string name="variable_delete">删除“%1$s”？</string>
+    <string name="variable_name">名称</string>
+    <string name="variable_duplicate">此名称已被使用</string>
+    <string name="variable_text">消息内容</string>
+    <string name="variable_mono">以等宽字体发送</string>
+    <string name="variable_icon">选择 Premium 表情</string>
+    <string name="variable_suggested">推荐</string>
+    <string name="variable_no_emoji">没有可用表情。请尝试其他表情包或检查网络连接。</string>
+    <string name="variable_too_long">请将消息缩短至 %1$d 个字符后再发送。</string>
+</resources>

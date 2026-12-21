@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="chat_members">
+        <item quantity="one">%d 位成员</item>
+        <item quantity="other">%d 位成员</item>
+    </plurals>
+    <plurals name="chat_subscribers">
+        <item quantity="one">%d 位订阅者</item>
+        <item quantity="other">%d 位订阅者</item>
+    </plurals>
+    <plurals name="chat_online_count">
+        <item quantity="one">%d 人在线</item>
+        <item quantity="other">%d 人在线</item>
+    </plurals>
+    <plurals name="stickers_count">
+        <item quantity="one">%d 个贴纸</item>
+        <item quantity="other">%d 个贴纸</item>
+    </plurals>
+</resources>

@@ -89,7 +89,6 @@ private val PlannedLanguages = listOf(
     "nl" to "Nederlands",
     "sv" to "Svenska",
     "cs" to "Čeština",
-    "zh" to "中文（简体）",
     "ja" to "日本語",
     "ko" to "한국어",
     "vi" to "Tiếng Việt",
@@ -99,7 +98,7 @@ private val PlannedLanguages = listOf(
 fun LanguageSection() {
     val context = LocalContext.current
     var current by remember { mutableStateOf(AppLanguage.saved(context)) }
-    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська", "be" to "Беларуская")
+    val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська", "be" to "Беларуская", "zh-CN" to "简体中文", "zh-TW" to "繁體中文")
     val pending = stringResource(R.string.language_unavailable)
     val soon = stringResource(R.string.language_soon)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current

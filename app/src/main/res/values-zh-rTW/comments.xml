@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_comments_title">評論</string>
+    <string name="channel_discussion_started">討論已開始</string>
+    <string name="channel_comments_unavailable">無法載入評論，請重試。</string>
+    <string name="channel_comments_retry">重試</string>
+</resources>

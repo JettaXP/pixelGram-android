@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="banner_zoom">缩放</string>
+    <string name="banner_zoom_hint">双指捏合可缩放照片，拖动可移动照片。</string>
+</resources>

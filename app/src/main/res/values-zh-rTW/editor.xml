@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_draw">繪圖</string>
+    <string name="editor_adjust">調整照片</string>
+    <string name="editor_flip">水平翻轉</string>
+    <string name="editor_rotate">向左旋轉</string>
+    <string name="editor_straighten">拉直</string>
+    <string name="editor_undo">撤銷</string>
+    <string name="editor_palette">調色盤</string>
+    <string name="editor_shapes">形狀</string>
+    <string name="editor_pen">畫筆</string>
+    <string name="editor_marker">熒光筆</string>
+    <string name="editor_neon">霓虹</string>
+    <string name="editor_blur">模糊</string>
+    <string name="editor_mosaic">馬賽克</string>
+    <string name="editor_eraser">橡皮擦</string>
+    <string name="editor_curves">曲線</string>
+    <string name="editor_align">更改文字對齊方式</string>
+    <string name="editor_style">更改文字樣式</string>
+    <string-array name="editor_colors">
+        <item>紅色</item>
+        <item>橙色</item>
+        <item>黃色</item>
+        <item>綠色</item>
+        <item>淺藍色</item>
+        <item>藍色</item>
+        <item>紫色</item>
+        <item>粉色</item>
+        <item>白色</item>
+        <item>黑色</item>
+    </string-array>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_rates">聊天中的汇率</string>
+    <string name="rate_highlight">标记外币金额</string>
+    <string name="rate_highlight_sub">点按价格或加密货币金额，查看其本地货币价值。</string>
+    <string name="inline_rates">货币换算建议</string>
+    <string name="inline_rates_sub">输入 8 UAH=，然后按空格键插入换算结果。</string>
+    <string name="rate_unavailable">汇率暂不可用</string>
+    <string name="rate_loading">正在加载汇率…</string>
+</resources>
