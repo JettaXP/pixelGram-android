@@ -13,6 +13,12 @@ class ChatConversionsTest {
     private fun answer(s: String, p: ConversionPrefs = prefs, date: Instant = winter) =
         ChatConversions.suggestion(s, p, date, ZoneOffset.ofHours(1))
 
+    @Test fun defaultsSurviveSettingsRoundTrip() {
+        assertEquals(prefs, ConversionPrefs.decode(prefs.encode()))
+        val custom = prefs.copy(preferred = mapOf(Quantity.Length to Measure.IN))
+        assertEquals(custom, ConversionPrefs.decode(custom.encode()))
+    }
+
     @Test fun zones() {
         for (s in listOf("8 мск", "08:00 МСК", "8 по Москве", "8 MSK")) assertEquals("06:00", answer("в $s="))
         for (s in listOf("8:00 utc -3", "8 gmt−3", "8:00 UTC-03:00")) {

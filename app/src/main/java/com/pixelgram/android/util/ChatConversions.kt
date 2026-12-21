@@ -104,8 +104,11 @@ data class ConversionPrefs(
                     q.units.firstOrNull { it.name == codes.getOrNull(q.ordinal) }?.let { q to it }
                 }.toMap()
             }
-            return ConversionPrefs(parts.first().takeIf { it in ChatConversions.zones }.orEmpty(), flag(1), flag(2),
-                flag(3), flag(4), flag(5, false), choices(6), choices(7))
+            val settings = ConversionPrefs(parts.first().takeIf { it in ChatConversions.zones }.orEmpty(), flag(1), flag(2),
+                flag(3), flag(4), flag(5, false), choices(6).filter { (quantity, unit) -> unit != quantity.home })
+            return settings.copy(alternatives = choices(7).filter { (quantity, unit) ->
+                unit != settings.home(quantity) && unit != settings.other(quantity)
+            })
         }
     }
 }

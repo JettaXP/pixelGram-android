@@ -261,7 +261,8 @@ fun ProfileHeader(
                     ),
                 )
                 Column(Modifier.align(Alignment.TopStart).offset(y = top + size - 76.dp).padding(start = 20.dp, end = 20.dp).graphicsLayer { alpha = ((e - 0.5f) * 2f).coerceIn(0f, 1f) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = if (e > 0.5f && onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier,
+                        verticalAlignment = Alignment.CenterVertically) {
                         com.pixelgram.android.ui.components.MarqueeText(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = Color.White, modifier = Modifier.weight(1f, fill = false))
                         NameBadges(userId, verified, 24.dp, snapshot.users[userId]?.scam == true, snapshot.users[userId]?.fake == true, name = title, label = true, official = official)
                     }
@@ -281,7 +282,7 @@ fun ProfileHeader(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .then(onTitleClick?.let { Modifier.clickable(onClick = it).padding(horizontal = 6.dp) } ?: Modifier)
+                        .then(onTitleClick?.takeIf { e <= 0.5f }?.let { Modifier.clickable(onClick = it).padding(horizontal = 6.dp) } ?: Modifier)
                         .padding(horizontal = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,

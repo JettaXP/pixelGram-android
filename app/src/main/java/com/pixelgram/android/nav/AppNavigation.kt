@@ -187,6 +187,8 @@ fun AppNavigation(
         ),
     ) {
     com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
     NavDisplay(
         backStack = stack,
         onBack = {
@@ -241,6 +243,9 @@ fun AppNavigation(
         },
     )
     }
+    com.pixelgram.android.feature.chat.MinimizedPanels()
+    }
+    }
     }
     val snowSettings by graph.appearance.state.collectAsState()
     com.pixelgram.android.ui.components.Snowfall(snowSettings.snow, androidx.compose.ui.Modifier.fillMaxSize())
@@ -260,6 +265,7 @@ fun AppNavigation(
     com.pixelgram.android.feature.chat.WebAppHost()
     com.pixelgram.android.feature.chat.EmojiPreviewHost()
     com.pixelgram.android.feature.chat.DocumentViewerHost()
+    com.pixelgram.android.feature.chat.PythonHost(graph)
     com.pixelgram.android.feature.premium.PaymentHost()
     com.pixelgram.android.feature.premium.EmojiStatusHost { navigator.open(PremiumKey) }
     androidx.compose.runtime.LaunchedEffect(PendingNav.playerSettings) {

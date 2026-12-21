@@ -1738,4 +1738,20 @@
     <string name="font_filter">Filter by category</string>
     <string name="font_all">All categories</string>
     <string name="font_no_results">No fonts found</string>
+    <string name="hide_conversation">Hide chat</string>
+    <string name="restore_conversation">Restore chat</string>
+    <string name="hidden_block_failed">Could not block this user</string>
+    <string name="clear_conversation">Clear history</string>
+    <string name="minimize_panel">Minimize</string>
+    <string name="posting_personal">Personal account</string>
+    <string name="posting_channel">Channel</string>
+    <string name="python_run">Run Python</string>
+    <string name="python_description">Download the isolated Python engine (13 MB). Only packages in the Pyodide catalog are supported.</string>
+    <string name="python_warning">Run this code locally? Only run files you trust.</string>
+    <string name="python_skip">Skip run confirmation</string>
+    <string name="python_command">Local .py commands</string>
+    <string name="python_package">Python packages</string>
+    <string name="python_refresh">Reinstall verified version</string>
+    <string name="python_updates">New engine versions ship with pixelGram updates.</string>
+    <string name="profile_no_alternative">Telegram did not return a different profile name.</string>
 </resources>

@@ -7,6 +7,7 @@ import com.pixelgram.android.account.Accounts
 import com.pixelgram.android.feature.chat.*
 import com.pixelgram.android.td.TdClient
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,6 +18,50 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class PostingTest {
+    @Test fun licenseAliasesMatchAvailableAssetsWithoutPartialWords() {
+        val matches = LicenseReader.matches("gpl3 GPL-3.0 MIT Apache 2.0 LGPL-2.1-only gpl3+ NotGPL3 gpl3.1")
+        assertEquals(listOf("GPL-3.0-only", "GPL-3.0-only", "MIT", "Apache-2.0", "LGPL-2.1-only", "GPL-3.0-or-later"), matches.map { it.second })
+        matches.forEach { (_, name) -> context.assets.open("licenses/$name.txt").use { assertTrue(it.read() >= 0) } }
+    }
+
+    @Test fun sourceViewerAndCommandAreExplicit() {
+        assertTrue(DocumentViewer.accepts("sample.RS"))
+        assertEquals("python", DocumentViewer.kind("foo.PY"))
+        assertFalse(DocumentViewer.accepts("data.bin"))
+        assertNull(PythonConsole.code("text .py 123"))
+        assertEquals("print(1)", PythonConsole.code(""".py "print(1)" """))
+    }
+
+    @Test fun profileNamePreferenceIsSharedByPrivateChatTitles() {
+        val graph = AppGraph(context, offline = true)
+        try {
+            val chat = TdApi.Chat().apply { title = "Contact"; type = TdApi.ChatTypePrivate(42) }
+            graph.store.setLocalName(42L, "Local")
+            graph.store.setOriginalName(42L, "Public")
+            assertEquals("Local", graph.store.displayTitle(chat))
+            graph.store.setShowServerName(42L, true)
+            assertEquals("Public", graph.store.displayTitle(chat))
+            graph.store.setShowServerName(42L, false)
+            assertEquals("Local", graph.store.displayTitle(chat))
+        } finally {
+            graph.scope.cancel()
+        }
+    }
+
+    @Test fun hiddenChatsSurviveReopeningAndStayLocalToAccount() {
+        val graph = AppGraph(context, offline = true)
+        val other = TdClient(context, graph.scope, true, accountId = 2)
+        try {
+            graph.store.setHidden(33L, true)
+            assertTrue(33L in com.pixelgram.android.td.TdStore(graph.td, graph.scope, context).hidden.value)
+            assertFalse(33L in com.pixelgram.android.td.TdStore(other, graph.scope, context).hidden.value)
+            graph.store.setHidden(33L, false)
+            assertTrue(graph.store.hidden.value.isEmpty())
+        } finally {
+            graph.scope.cancel()
+        }
+    }
+
     @Test fun eligibleAccountsKeepSwitcherOrderAheadOfChannels() {
         val accounts = listOf(42L, 7L, 15L, 3L)
         val rows = listOf(-2L, 3L, -4L, 15L, 42L)
@@ -49,10 +94,16 @@ class PostingTest {
         permissions = TdApi.ChatPermissions().apply { canSendBasicMessages = true }
     }
     private val switches = mutableListOf<TdApi.MessageSender>()
+    private var loadedTopic = 0
     private val sent = CompletableDeferred<TdApi.SendMessage>()
     private fun fake(client: TdClient) {
         client.offlineReply = { call ->
             when (call) {
+                is TdApi.OpenChat, is TdApi.CloseChat -> TdApi.Ok()
+                is TdApi.GetForumTopic -> {
+                    loadedTopic = call.forumTopicId
+                    TdApi.ForumTopic()
+                }
                 is TdApi.GetMe -> user
                 is TdApi.GetChat -> chat
                 is TdApi.GetSupergroup -> group
@@ -119,16 +170,26 @@ class PostingTest {
             controller.posting.value = requireNotNull(other.postingProfile(chat.id, user.id))
             controller.send("Hello")
             val request = withTimeout(5000) { sent.await() }
+            assertEquals(99, loadedTopic)
             assertFalse(wrongClient)
             assertEquals(chat.id, request.chatId)
             assertTrue(request.topicId is TdApi.MessageTopicForum)
             val text = request.inputMessageContent as TdApi.InputMessageText
             assertEquals("Hello", text.text.text)
             assertFalse(text.clearDraft)
-            val received = TdApi.Message().apply {
+            val incoming = TdApi.Message().apply {
+                id = 1024L
+                chatId = chat.id
+                topicId = TdApi.MessageTopicForum(99)
                 senderId = TdApi.MessageSenderUser(user.id)
                 content = TdApi.MessageText().apply { this.text = TdApi.FormattedText("Hello", emptyArray()) }
-            }.toUi(0)
+            }
+            graph.td.offlineReply = { if (it is TdApi.GetMessage && it.messageId == incoming.id) incoming else null }
+            withTimeout(5000) { graph.topicDeliveries.subscriptionCount.first { it > 0 } }
+            other.emit(TdApi.UpdateMessageSendSucceeded().apply { message = incoming })
+            val received = withTimeout(5000) {
+                controller.state.first { state -> state.messages.any { it.id == incoming.id } }.messages.first { it.id == incoming.id }
+            }
             assertFalse(received.outgoing)
             assertEquals(user.id, received.senderId)
         } finally {

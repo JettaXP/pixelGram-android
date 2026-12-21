@@ -1,7 +1,12 @@
 package com.pixelgram.android.feature.chat
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -28,9 +33,12 @@ private data class SenderRow(
     val photo: String?,
     val sender: TdApi.MessageSender? = null,
     val locked: Boolean = false,
+    val fileId: Int? = null,
+    val supergroupId: Long? = null,
     val owner: Long? = id.takeIf { it > 0 },
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: Boolean) {
     val context = LocalContext.current
@@ -52,7 +60,12 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
     val locked = PasscodeLock.locked
     LaunchedEffect(controller, snapshot.meId, picking, locked) {
         if (locked || snapshot.meId == 0L) return@LaunchedEffect
-        val source = runCatching { graph.td.send(TdApi.GetChat(chatId)) }.getOrNull() ?: return@LaunchedEffect
+        if (!picking && native.isNotEmpty()) return@LaunchedEffect
+        loading = picking
+        val source = runCatching { graph.td.send(TdApi.GetChat(chatId)) }.getOrNull() ?: run {
+            loading = false
+            return@LaunchedEffect
+        }
         val access = runCatching { graph.td.postingAccess(source) }.getOrNull()
         val options = if (source.type is TdApi.ChatTypeBasicGroup || (source.type as? TdApi.ChatTypeSupergroup)?.isChannel == true && access == null) emptyList() else runCatching {
             graph.td.send(TdApi.GetChatAvailableMessageSenders(chatId)).senders.toList()
@@ -69,20 +82,22 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
             .sortedBy { it.sender is TdApi.MessageSenderChat }.map { option ->
                 val sender = option.sender
                 val id = key(sender)
-                val group = if (sender is TdApi.MessageSenderChat && access?.signatureOnly != true) graph.store.chat(id)
-                    ?: runCatching { graph.td.send(TdApi.GetChat(id)) }.getOrNull() else null
-                SenderRow(id, group?.title ?: mine?.name ?: id.toString(),
-                    if (sender is TdApi.MessageSenderChat) group?.photo?.small?.local?.path else saved.firstOrNull { it.userId == id }?.photo,
-                    sender, option.needsPremium && mine?.premium != true,
-                    owner = when {
-                        sender is TdApi.MessageSenderUser -> sender.userId
-                        access?.signatureOnly == true && id == current -> snapshot.meId
-                        else -> null
-                    })
+                val personal = sender is TdApi.MessageSenderUser ||
+                    access?.signatureOnly == true && id == chatId && options.none { it.sender is TdApi.MessageSenderUser }
+                val group = if (personal) null else graph.store.chat(id)
+                    ?: runCatching { graph.td.send(TdApi.GetChat(id)) }.getOrNull()
+                val photo = if (personal) saved.firstOrNull { it.userId == snapshot.meId }?.photo else group?.photo?.small?.local?.path
+                SenderRow(id, if (personal) mine?.name ?: snapshot.meId.toString() else group?.title ?: id.toString(),
+                    photo?.takeIf { it.isNotBlank() }, sender, option.needsPremium && mine?.premium != true,
+                    fileId = if (personal) mine?.photoFileId else group?.photo?.small?.id,
+                    supergroupId = (group?.type as? TdApi.ChatTypeSupergroup)?.supergroupId,
+                    owner = if (personal) snapshot.meId else null)
             }
         available = access != null && others.isNotEmpty()
-        if (!picking || !available) return@LaunchedEffect
-        loading = true
+        if (!picking || !available) {
+            loading = false
+            return@LaunchedEffect
+        }
         profiles = others.map { account ->
             async {
                 runCatching {
@@ -99,44 +114,73 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
     if (locked || (!available && native.size < 2 && selected == null)) return
     fun row(profile: PostingProfile) = SenderRow(profile.userId, profile.name, saved.firstOrNull { it.userId == profile.userId }?.photo)
     val displayed = selected?.let(::row) ?: native.firstOrNull { it.id == current } ?: return
-    IconButton(enabled = enabled, onClick = {
-        profiles = emptyList()
-        if (available && PasscodeLock.enabled(context) && PasscodeLock.lockOnSwitch(context)) PasscodeLock.lockNow(context)
-        picking = true
-    }) {
-        Avatar(displayed.title, displayed.id, displayed.photo, null, 30.dp)
-    }
-    if (picking) AlertDialog(
-        onDismissRequest = { picking = false },
-        title = { Text(stringResource(R.string.posting_as)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (loading) LinearProgressIndicator()
-                val accountOrder = listOf(snapshot.meId) + others.map { it.userId }
-                orderedSenders(accountOrder, native + profiles.map(::row)) { it.owner }.forEach { item ->
-                    val checked = (selected?.userId ?: current) == item.id
-                    ListItem(
-                        leadingContent = { Avatar(item.title, item.id, item.photo, null, 36.dp) },
-                        trailingContent = {
-                            if (item.locked) Text("Premium")
-                            else RadioButton(selected = checked, onClick = null)
-                        },
-                        modifier = Modifier.clickable(enabled = !item.locked) {
-                            picking = false
-                            if (item.sender == null) {
-                                selected = profiles.first { it.userId == item.id }
-                            } else if (item.id == current) {
-                                selected = null
-                            } else scope.launch {
-                                runCatching { graph.td.send(TdApi.SetChatMessageSender(chatId, item.sender)) }
-                                    .onSuccess { current = item.id; selected = null }
-                                    .onFailure { graph.postingError() }
-                            }
-                        },
-                    ) { Text(item.title) }
+    Box {
+        IconButton(enabled = enabled, onClick = {
+            if (!picking) {
+                profiles = emptyList()
+                if (available && PasscodeLock.enabled(context) && PasscodeLock.lockOnSwitch(context)) PasscodeLock.lockNow(context)
+            }
+            picking = !picking
+        }) {
+            AnimatedContent(picking, label = "posting") { expanded ->
+                if (expanded) Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
+                else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 30.dp,
+                    onNeedFile = { displayed.fileId?.let(graph.store::requestFileAsync) })
+            }
+        }
+        DropdownMenuPopup(expanded = picking, onDismissRequest = { picking = false }) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.width(300.dp).heightIn(max = 440.dp).animateContentSize()
+                    .verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    Text(stringResource(R.string.posting_as), Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val accountOrder = listOf(snapshot.meId) + others.map { it.userId }
+                    val rows = orderedSenders(accountOrder, native + profiles.map(::row)) { it.owner }
+                    rows.forEachIndexed { index, item ->
+                        val checked = (selected?.userId ?: current) == item.id
+                        SegmentedListItem(
+                            shapes = ListItemDefaults.segmentedShapes(index, rows.size),
+                            colors = com.pixelgram.android.ui.components.segmentedColors(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            enabled = !item.locked,
+                            leadingContent = {
+                                Surface(
+                                    color = androidx.compose.ui.graphics.Color.Transparent,
+                                    border = if (checked) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                                    shape = MaterialTheme.shapes.medium,
+                                ) {
+                                    Box(Modifier.padding(4.dp)) {
+                                        Avatar(item.title, item.id, item.photo ?: snapshot.files[item.fileId], null, 32.dp,
+                                            onNeedFile = { item.fileId?.let(graph.store::requestFileAsync) })
+                                    }
+                                }
+                            },
+                            supportingContent = {
+                                val members by produceState(0, item.supergroupId) {
+                                    item.supergroupId?.let { value = runCatching { graph.td.send(TdApi.GetSupergroup(it)).memberCount }.getOrDefault(0) }
+                                }
+                                Text(when {
+                                    item.owner != null -> stringResource(R.string.posting_personal)
+                                    members > 0 -> androidx.compose.ui.res.pluralStringResource(R.plurals.chat_subscribers, members, members)
+                                    else -> stringResource(R.string.posting_channel)
+                                })
+                            },
+                            trailingContent = { if (item.locked) Icon(Icons.Rounded.Lock, "Premium", Modifier.size(16.dp)) },
+                            onClick = {
+                                picking = false
+                                if (item.sender == null) {
+                                    selected = profiles.first { it.userId == item.id }
+                                } else if (item.id == current) {
+                                    selected = null
+                                } else scope.launch {
+                                    runCatching { graph.td.send(TdApi.SetChatMessageSender(chatId, item.sender)) }
+                                        .onSuccess { current = item.id; selected = null }
+                                        .onFailure { graph.postingError() }
+                                }
+                            },
+                        ) { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.action_done)) } },
-    )
+        }
+    }
 }

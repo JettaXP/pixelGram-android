@@ -148,9 +148,19 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         graph.scope.launch {
             try {
                 check(graph.hasPostingAccount(author.client.accountId, author.userId))
-                author.post(chatId, reply?.id ?: 0L) { action(author) }
-            } catch (_: Exception) {
-                graph.postingError()
+                author.post(chatId, reply?.id ?: 0L) {
+                    if (topicId == 0) action(author) else {
+                        send(TdApi.OpenChat(chatId))
+                        try {
+                            send(TdApi.GetForumTopic(chatId, topicId))
+                            action(author)
+                        } finally {
+                            fire(TdApi.CloseChat(chatId))
+                        }
+                    }
+                }
+            } catch (failure: Exception) {
+                graph.postingError((failure as? TdException)?.error?.message)
             }
         }
     }
@@ -175,7 +185,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         readOutbox = chat?.lastReadOutboxMessageId ?: 0
         ui.value = ui.value.copy(title = chat?.title.orEmpty())
         graph.td.fire(TdApi.OpenChat(chatId))
-        if (topicId != 0) scope.launch {
+        if (topicId != 0) scope.launch(worker) {
             val forum = runCatching { graph.td.send(TdApi.GetForumTopic(chatId, topicId)) }.getOrNull()
             if (forum != null) {
                 readOutbox = forum.lastReadOutboxMessageId
@@ -186,7 +196,17 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else loadMore()
         }
         scope.launch(worker) { graph.td.updates.collect(::onUpdate) }
-        scope.launch {
+        if (topicId != 0) scope.launch(worker, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            graph.topicDeliveries.collect { (target, id) ->
+                if (target != chatId || id in messages) return@collect
+                val delivered = runCatching { graph.td.send(TdApi.GetMessage(chatId, id)) }.getOrNull()
+                if (delivered != null && inTopic(delivered) && id !in messages) {
+                    messages[id] = delivered
+                    publish()
+                }
+            }
+        }
+        scope.launch(worker) {
             val members = runCatching {
                 when (val type = chat?.type) {
                     is TdApi.ChatTypeSupergroup -> graph.td.send(TdApi.GetSupergroupFullInfo(type.supergroupId)).memberCount
@@ -308,7 +328,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
 
     private fun loadPinned() {
         if (topicId != 0 || threadId != 0L) return
-        scope.launch {
+        scope.launch(worker) {
             val message = runCatching { graph.td.send(TdApi.GetChatPinnedMessage(chatId)) }.getOrNull()
             val all = runCatching { graph.td.send(TdApi.SearchChatMessages(chatId, null, "", null, 0, 0, 100, TdApi.SearchMessagesFilterPinned())).messages.toList() }.getOrDefault(emptyList())
             val pins = (all.ifEmpty { listOfNotNull(message) }).sortedByDescending { it.id }.map { it.toUi(readOutbox) }
@@ -474,7 +494,6 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 if (from == 0L && list.isNotEmpty()) {
                     graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), readSource, true))
                 }
-                publish()
                 reachedEnd = page != null && !advanced
                 continueHistory = from == 0L && list.size in 1..9
             } finally {

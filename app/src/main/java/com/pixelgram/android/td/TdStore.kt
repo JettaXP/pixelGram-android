@@ -139,6 +139,23 @@ private fun TdApi.ChatList.key(): String = when (this) {
 class TdStore(private val td: TdClient, private val scope: CoroutineScope, context: android.content.Context? = null) {
     private val local = context?.getSharedPreferences("local_profiles", android.content.Context.MODE_PRIVATE)
 
+    private val hiddenKey = "hidden_chats_${td.accountId}"
+    private val hiddenIds = kotlinx.coroutines.flow.MutableStateFlow(local?.getStringSet(hiddenKey, null).orEmpty().mapNotNull { it.toLongOrNull() }.toSet())
+    val hidden: kotlinx.coroutines.flow.StateFlow<Set<Long>> = hiddenIds
+
+    fun setHidden(chatId: Long, hide: Boolean) {
+        if (chatId == 0L) return
+        val ids = if (hide) hiddenIds.value + chatId else hiddenIds.value - chatId
+        local?.edit()?.putStringSet(hiddenKey, ids.map { it.toString() }.toSet())?.apply()
+        hiddenIds.value = ids
+        touch()
+    }
+
+    fun displayTitle(chat: TdApi.Chat): String = (chat.type as? TdApi.ChatTypePrivate)?.let { displayOverride(it.userId) } ?: chat.title
+
+    private fun displayOverride(id: Long): String? =
+        if (showServerName(id)) originalName(id) ?: rawName(id) else localName(id)
+
     fun localName(userId: Long): String? = local?.getString("name_$userId", null)
 
     fun originalName(userId: Long): String? = local?.getString("orig_$userId", null)
@@ -147,6 +164,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
 
     fun setShowServerName(userId: Long, show: Boolean) {
         local?.edit()?.putBoolean("server_name_$userId", show)?.apply()
+        touch()
     }
 
     fun rememberOriginalName(userId: Long, name: String) {
@@ -355,7 +373,9 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         localPhotos.clear()
         users.keys.forEach { id -> localPhoto(id)?.let { localPhotos[id] = it } }
         val lists = HashMap<String, MutableList<ChatRow>>()
+        val hiddenChats = hiddenIds.value
         for (chat in chats.values) {
+            if (chat.id in hiddenChats) continue
             val privateUser = (chat.type as? TdApi.ChatTypePrivate)?.userId
             if (privateUser != null && users[privateUser]?.usernames?.activeUsernames?.any { it.equals(ServiceBot, ignoreCase = true) } == true) continue
             for (position in chat.positions) {
@@ -366,7 +386,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         val sorted = lists.mapValues { (_, rows) -> rows.sortedByDescending { it.order } }
         val userInfo = users.mapValues { (id, user) ->
             val info = user.info()
-            val name = localName(id)
+            val name = displayOverride(id)
             val named = if (name != null) info.copy(firstName = name, lastName = "") else info
             localPhoto(id)?.let { named.copy(localPhoto = it) } ?: named
         }
@@ -407,7 +427,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         val last = chat.lastMessage
         return ChatRow(
             id = chat.id,
-            title = localName(userId).takeIf { userId != 0L } ?: chat.title,
+            title = displayOverride(userId).takeIf { userId != 0L } ?: chat.title,
             kind = kind,
             userId = userId,
             photoFileId = photoId,

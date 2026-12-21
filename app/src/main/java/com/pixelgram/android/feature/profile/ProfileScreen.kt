@@ -159,9 +159,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     val localName = graph.store.localName(userId)
     val contactName = if (user?.contact == true && localName == null) {
         chat?.title?.takeIf(String::isNotBlank)
-            ?: snapshot.lists.values.asSequence().flatten().firstOrNull { it.userId == userId }?.title
+            ?: graph.store.rawName(userId)
     } else null
-    val title = localName ?: contactName ?: user?.name ?: chat?.title.orEmpty()
+    val title = localName ?: contactName ?: graph.store.rawName(userId) ?: user?.name ?: chat?.title.orEmpty()
     val storedOriginalName = graph.store.originalName(userId)?.trim()
     val originalNeedsRefresh = user?.contact == true && storedOriginalName == title.trim()
     val remoteOriginalName by produceState<String?>(storedOriginalName.takeUnless { originalNeedsRefresh }, userId, user?.contact, user?.usernames, title) {
@@ -169,7 +169,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
         val publicUsername = user.usernames.firstOrNull()
         val remote = publicUsername?.let { name -> runCatching { graph.td.send(TdApi.SearchPublicChat(name)).title.trim() }.getOrNull() }
         value = remote?.takeIf { it.isNotBlank() } ?: storedOriginalName ?: graph.store.rawName(userId)
-        remote?.takeIf { it.isNotBlank() }?.let { graph.store.setOriginalName(userId, it) }
+        remote?.takeIf { it.isNotBlank() && it != title }?.let { graph.store.setOriginalName(userId, it) }
     }
     val telegramName = when {
         user?.contact == true -> remoteOriginalName ?: storedOriginalName ?: graph.store.rawName(userId)
@@ -289,7 +289,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 localName != null -> graph.store.rawName(userId)
                 else -> null
             }
+            val unavailable = stringResource(R.string.profile_no_alternative)
             val alternate = serverName?.trim()?.takeIf { it.isNotBlank() && it != title }
+                ?: username?.takeIf { user?.contact == true && it.isNotBlank() }?.let { "@$it" }
             var showServerName by remember(userId, alternate) { mutableStateOf(userId != 0L && graph.store.showServerName(userId)) }
             val orbitGifts by androidx.compose.runtime.produceState(emptyList<TdApi.UpgradedGift>(), userId) {
                 if (userId == 0L) return@produceState
@@ -312,9 +314,12 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                     {
                         val next = !showServerName
                         showServerName = next
+                        if (next && alternate != graph.store.originalName(userId)) graph.store.setOriginalName(userId, alternate)
                         graph.store.setShowServerName(userId, next)
                     }
-                },
+                } ?: if (user?.contact == true) {
+                    { com.pixelgram.android.ui.components.Notice.show(unavailable) }
+                } else null,
                 subtitleLeading = full?.rating?.takeIf { !self || it.level > 0 }?.let { r -> { LevelBadge(r.level) { ratingOpen = true } } },
                 belowSubtitle = full?.tonWalletCard?.let { card -> { BalanceChip(card, title, self) } },
                 orbit = orbitGifts,
@@ -342,7 +347,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         Box {
                             var more by remember { mutableStateOf(false) }
                             IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) }
-                            ProfileMoreMenu(graph, navigator, userId, username, full, more, onDismiss = { more = false }, onQr = { showQr = true }, chatId = chatId)
+                            ProfileMoreMenu(graph, navigator, userId, username, full, more, onDismiss = { more = false }, onQr = { showQr = true }, chatId = chatId.takeIf { it != 0L } ?: userId)
                         }
                     } else if (userId == 0L && group != null && chat != null) {
                         Box {
@@ -806,6 +811,7 @@ private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: 
         androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
             var group1 = if (shareLink != null) 1 else 0
             if (groupFull?.linkedChatId?.takeIf { it != 0L } != null) group1++
+            com.pixelgram.android.feature.settings.HideChatAction(graph, chatId, onDismiss)
             if (group1 > 0) com.pixelgram.android.feature.player.PlayerMenuGroup(group1) { segment ->
                 var at = 0
                 if (shareLink != null) {
@@ -904,8 +910,42 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
     var editing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf(false) }
+    var clearHistory by remember(chatId) { mutableStateOf(false) }
+    if (clearHistory) {
+        var revoke by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { clearHistory = false },
+            title = { Text(stringResource(R.string.clear_conversation)) },
+            text = {
+                Column {
+                    Text(user?.name.orEmpty())
+                    if (user?.bot == false) Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = revoke, onCheckedChange = { revoke = it })
+                        Text(stringResource(R.string.delete_for_user, user.name))
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = {
+                    clearHistory = false
+                    scope.launch {
+                        runCatching { graph.td.send(TdApi.DeleteChatHistory(chatId, false, revoke)) }
+                            .onFailure { com.pixelgram.android.ui.components.Notice.show(it.message.orEmpty()) }
+                    }
+                }) { Text(stringResource(R.string.clear_conversation)) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { clearHistory = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
     androidx.compose.material3.DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         androidx.compose.foundation.layout.Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+            com.pixelgram.android.feature.settings.HideChatAction(graph, chatId, onDismiss)
+            if (chatId != 0L) com.pixelgram.android.feature.player.PlayerMenuGroup(1) { segment ->
+                com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Delete, stringResource(R.string.clear_conversation), segment(0)) {
+                    onDismiss()
+                    clearHistory = true
+                }
+            }
             com.pixelgram.android.feature.player.PlayerMenuGroup(3) { segment ->
                 com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Timer, stringResource(R.string.profile_auto_delete), segment(0), trailing = true) { onDismiss(); autoDelete = true }
                 com.pixelgram.android.feature.player.MenuRow(Icons.Rounded.Edit, stringResource(R.string.profile_edit), segment(1)) { onDismiss(); editing = true }

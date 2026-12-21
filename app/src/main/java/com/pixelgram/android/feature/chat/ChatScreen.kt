@@ -160,6 +160,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
@@ -1765,7 +1766,7 @@ internal fun MessageBubble(
                         Box(Modifier.layoutId(AlignEnd).padding(horizontal = 8.dp, vertical = 4.dp)) { meta(onContainer.copy(alpha = 0.7f)) }
                     }
                     if (!showMeta || reactionGhosts.isNotEmpty()) {
-                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, bottom = 5.dp)) {
+                        ReactionFlow(Modifier.layoutId(StretchWidth).padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 5.dp)) {
                             message.reactions.forEach { reaction ->
                                 if (reaction.emoji == PaidStar) {
                                     StarChip(reaction.count, onReact)
@@ -1801,9 +1802,9 @@ internal fun MessageBubble(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     ) {
                                         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { ReactionGlyph(reaction.emoji, 18.dp) }
-                                        if (reactor != null && reaction.count in 1..ReactorAvatars && reaction.recent.isNotEmpty()) {
+                                        if (reactor != null && reaction.count in 1..ReactorAvatars && reaction.recent.filter { it != 0L }.distinct().size >= reaction.count) {
                                             Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                                                reaction.recent.forEachIndexed { index, id ->
+                                                reaction.recent.filter { it != 0L }.distinct().take(reaction.count).forEachIndexed { index, id ->
                                                     Box(
                                                         Modifier
                                                             .zIndex(index.toFloat())
@@ -1991,10 +1992,11 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = tint, supportingColor = tint.copy(alpha = 0.7f)),
         leadingContent = {
-            val thumbFile = document.thumbnail?.file.takeUnless { iconPack }
+            val sourceFile = DocumentViewer.accepts(document.fileName)
+            val thumbFile = document.thumbnail?.file.takeUnless { iconPack || sourceFile }
             val thumbPath = thumbFile?.let { f -> snapshot.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted && it.isNotEmpty() } }
             if (thumbFile != null && thumbPath == null) LaunchedEffect(thumbFile.id) { graph.store.requestFileAsync(thumbFile.id) }
-            val hasThumb = !iconPack && (thumbFile != null || document.minithumbnail != null)
+            val hasThumb = !iconPack && !sourceFile && (thumbFile != null || document.minithumbnail != null)
             Box(Modifier.size(if (hasThumb) 56.dp else 46.dp).clip(if (hasThumb) RoundedCornerShape(12.dp) else CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                 if (hasThumb) {
                     AsyncImage(model = thumbPath?.let(::File) ?: document.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -2033,7 +2035,9 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
                             )
                             Icon(Icons.Rounded.Close, null, tint = onPrimary, modifier = Modifier.size(17.dp))
                         }
-                        0 -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        0 -> if (DocumentViewer.kind(document.fileName) == "python") {
+                            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.python_logo), null, tint = onPrimary)
+                        } else Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             CircularWavyProgressIndicator(
                                 progress = { 0f },
                                 modifier = Modifier.size(40.dp),
@@ -2044,7 +2048,9 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
                             Icon(Icons.Rounded.ArrowDownward, null, tint = onPrimary, modifier = Modifier.size(20.dp))
                         }
                         3 -> androidx.compose.material3.Icon(Icons.Rounded.Interests, null, tint = onPrimary)
-                        else -> Icon(
+                        else -> if (DocumentViewer.kind(document.fileName) == "python") {
+                            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.python_logo), null, tint = onPrimary)
+                        } else Icon(
                             when {
                                 themeFile -> Icons.Rounded.Palette
                                 backup -> Icons.Rounded.Settings
@@ -2923,6 +2929,13 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.variable_too_long, limit))
                     return@send
                 }
+                if (editing == null && forward == null && PythonEngine.prefs(context).getBoolean("command", false)) {
+                    val code = PythonConsole.code(formatted.text)
+                    if (code != null) {
+                        PythonConsole.request(context, code)
+                        return@send
+                    }
+                }
                 if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(formatted, markdown, options, skipPreview = !includePreview)
                 if (forward != null) {
                     ForwardDrafts.map.remove(controller.chatId)
@@ -3771,6 +3784,7 @@ internal fun MessageMenu(
                     val graphHere = com.pixelgram.android.LocalGraph.current
                     val document = message.content as? TdApi.MessageDocument
                     val photo = message.content as? TdApi.MessagePhoto
+                    var openingExternal by remember { mutableStateOf(false) }
                     var docSaving by remember { mutableStateOf(false) }
                     var docSaved by remember { mutableStateOf(false) }
                     var gallerySaved by remember { mutableStateOf(false) }
@@ -3779,6 +3793,12 @@ internal fun MessageMenu(
                     val docFile = document?.document?.document
                     val docProgress = docFile?.let { graphHere.store.snapshot.collectAsState().value.progress[it.id] }
                     val docPath = docFile?.let { f -> graphHere.store.snapshot.collectAsState().value.files[f.id] ?: f.local.path.takeIf { f.local.isDownloadingCompleted } }
+                    LaunchedEffect(openingExternal, docPath) {
+                        if (openingExternal && docPath != null) {
+                            openingExternal = false
+                            close { openWith(context, docPath) }
+                        }
+                    }
                     LaunchedEffect(docSaving, docProgress) {
                         val doc = document ?: return@LaunchedEffect
                         if (docSaving && docPath != null) {
@@ -3824,6 +3844,15 @@ internal fun MessageMenu(
                         if (!restrict) link?.let { url -> add(Triple(Icons.Rounded.Link, context.getString(R.string.action_copy_link)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)) } }) }
                     }
                     val secondary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
+                        if (!restrict && document != null && DocumentViewer.accepts(document.document.fileName) && props?.canBeSaved == true) {
+                            add(Triple(Icons.Rounded.OpenInNew, context.getString(R.string.viewer_open_in)) {
+                                if (docPath != null) close { openWith(context, docPath) }
+                                else {
+                                    openingExternal = true
+                                    graphHere.td.fire(TdApi.DownloadFile(document.document.document.id, 32, 0, 0, false))
+                                }
+                            })
+                        }
                         if (!restrict && sticker != null) {
                             add(Triple(Icons.Rounded.Star, context.getString(if (faved) R.string.sticker_unfave else R.string.sticker_fave)) { close { controller.faveSticker(sticker, !faved) } })
                             if (sticker.setId != 0L) add(Triple(Icons.Rounded.GridView, context.getString(R.string.sticker_view_set)) { close { EmojiPreview.pack = sticker.setId } })

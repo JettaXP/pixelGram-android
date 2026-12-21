@@ -36,6 +36,7 @@ import com.pixelgram.android.util.ChatAmount
 import com.pixelgram.android.util.ChatConversions
 import com.pixelgram.android.util.ConversionPrefs
 import com.pixelgram.android.util.LocalConversion
+import kotlinx.coroutines.launch
 import com.pixelgram.android.util.ChatToken
 import com.pixelgram.android.util.ChatRates
 import androidx.compose.material3.Text
@@ -126,7 +127,15 @@ internal fun PricedText(
                 excluded.none { it.first <= price.range.last && it.last >= price.range.first }
         }
     }
-    if (rates == null || amounts.isEmpty()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val licenses = remember(text, excluded) {
+        com.pixelgram.android.feature.chat.LicenseReader.matches(text.text).filter { (range, _) ->
+            text.getLinkAnnotations(range.first, range.last + 1).isEmpty() &&
+                excluded.none { it.first <= range.last && it.last >= range.first }
+        }
+    }
+    if (amounts.isEmpty() && licenses.isEmpty()) {
         OverlayEmojiText(text, slots, modifier, style, color, maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = onTextLayout)
         return
     }
@@ -134,6 +143,12 @@ internal fun PricedText(
     val linked = remember(text, amounts, rates, accent) {
         AnnotatedString.Builder(text).apply {
             val styles = TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.Medium))
+            for ((range, id) in licenses) {
+                val action = LinkAnnotation.Clickable("license-$id", styles) {
+                    scope.launch { com.pixelgram.android.feature.chat.LicenseReader.open(context, id) }
+                }
+                addLink(action, range.first, range.last + 1)
+            }
             for (price in amounts) {
                 val action = LinkAnnotation.Clickable("amount-${price.range.first}", styles) { selected = price }
                 addLink(action, price.range.first, price.range.last + 1)
@@ -151,7 +166,7 @@ internal fun PricedText(
         }
     }) {
         val highlights = Modifier.drawWithCache {
-            val boxes = layout?.let { result -> amounts.flatMap { result.amountBounds(it.range) } }.orEmpty()
+            val boxes = layout?.let { result -> (amounts.map { it.range } + licenses.map { it.first }).flatMap { result.amountBounds(it) } }.orEmpty()
             val radius = CornerRadius(4.dp.toPx())
             onDrawBehind {
                 for (rect in boxes) drawRoundRect(accent.copy(alpha = 0.12f), rect.topLeft, rect.size, radius)
@@ -161,7 +176,7 @@ internal fun PricedText(
             layout = it
             onTextLayout(it)
         }
-        selected?.let { price ->
+        if (rates != null) selected?.let { price ->
             val lines = layout?.amountBounds(price.range).orEmpty()
             val anchor = press[0]?.let { p -> lines.firstOrNull { it.contains(p) }?.copy(left = p.x, right = p.x) } ?: lines.firstOrNull()
             if (anchor == null || com.pixelgram.android.feature.security.PasscodeLock.locked) {

@@ -70,7 +70,14 @@ object ComposerRequests {
 }
 
 object WebApps {
-    var open by mutableStateOf<Pair<String, String>?>(null)
+    var minimized by mutableStateOf(false)
+    private var current by mutableStateOf<Pair<String, String>?>(null)
+    var open: Pair<String, String>?
+        get() = current
+        set(value) {
+            current = value
+            minimized = false
+        }
 }
 
 @Composable
@@ -249,25 +256,30 @@ fun rememberWebAppTheme() {
 fun WebAppHost() {
     rememberWebAppTheme()
     val (title, url) = WebApps.open ?: return
-    Dialog(onDismissRequest = { WebApps.open = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val host = androidx.compose.ui.platform.LocalContext.current
+    val browser = androidx.compose.runtime.remember(url, host) {
+        WebView(host).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            loadUrl(url)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(browser) { onDispose { browser.destroy() } }
+    PanelDialog(WebApps.minimized, { WebApps.open = null }, edgeToEdge = true) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
                     IconButton(onClick = { WebApps.open = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_close)) }
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    MinimizeButton { WebApps.minimized = true }
                 }
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            webViewClient = WebViewClient()
-                            loadUrl(url)
-                        }
-                    },
-                    onRelease = { it.destroy() },
-                )
+                androidx.compose.runtime.key(browser) {
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = {
+                        (browser.parent as? android.view.ViewGroup)?.removeView(browser)
+                        browser
+                    })
+                }
             }
         }
     }

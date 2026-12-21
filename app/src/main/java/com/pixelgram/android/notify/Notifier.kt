@@ -105,7 +105,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         val body = (content?.text ?: photo?.caption ?: video?.caption).orEmpty().ifBlank {
             if (preview == null) context.getString(R.string.notify_message) else ""
         }
-        val sender = push.senderName.orEmpty().ifBlank { chat.title }
+        val sender = if (chat.type is TdApi.ChatTypePrivate) store.displayTitle(chat) else push.senderName.orEmpty().ifBlank { chat.title }
         val senderId = (push.senderId as? TdApi.MessageSenderUser)?.userId ?: chatId
         deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId, preview), silent)
     }
@@ -125,7 +125,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         if (message.content is TdApi.MessageChatJoinByLink || message.content is TdApi.MessagePinMessage && chat.type is TdApi.ChatTypeSupergroup) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && Build.VERSION.SDK_INT >= 33) return
         val senderId = (message.senderId as? TdApi.MessageSenderUser)?.userId ?: (message.senderId as? TdApi.MessageSenderChat)?.chatId ?: 0L
-        val sender = store.snapshot.value.users[senderId]?.name ?: chat.title
+        val sender = store.snapshot.value.users[senderId]?.name ?: store.displayTitle(chat)
         val (kind, text) = contentPreview(message.content)
         val preview = if (chat.type is TdApi.ChatTypeSecret || message.selfDestructType != null) null else when (val media = message.content) {
             is TdApi.MessagePhoto -> if (media.hasSpoiler || media.isSecret) null else thumbnail(media.photo, null)
@@ -151,6 +151,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
     }.getOrNull()
 
     private fun deliver(chat: TdApi.Chat, messageId: Long, line: Line, silent: Boolean) {
+        if (chat.id in store.hidden.value) return
         if (!delivered.firstDelivery(chat.id, messageId)) return
         val lines = history.getOrPut(chat.id) { mutableListOf() }
         val snapshot = synchronized(lines) {
@@ -164,15 +165,15 @@ class Notifier(private val context: Context, private val td: TdClient, private v
     private fun show(chat: TdApi.Chat, lines: List<Line>, silent: Boolean = false) {
         val group = chat.type !is TdApi.ChatTypePrivate && chat.type !is TdApi.ChatTypeSecret
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
-        val avatar = chatAvatar(chat) ?: letterAvatar(chat.title)
+        val avatar = chatAvatar(chat) ?: letterAvatar(store.displayTitle(chat))
         val avatarIcon = IconCompat.createWithBitmap(avatar)
-        val chatPerson = Person.Builder().setName(chat.title).setKey(chat.id.toString()).setIcon(avatarIcon).setImportant(true).build()
+        val chatPerson = Person.Builder().setName(store.displayTitle(chat)).setKey(chat.id.toString()).setIcon(avatarIcon).setImportant(true).build()
         val shortcutIntent = Intent(context, MainActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id)
         runCatching {
             androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(
                 context,
                 androidx.core.content.pm.ShortcutInfoCompat.Builder(context, chat.id.toString())
-                    .setShortLabel(chat.title.ifBlank { "Chat" })
+                    .setShortLabel(store.displayTitle(chat).ifBlank { "Chat" })
                     .setLongLived(true)
                     .setIcon(avatarIcon)
                     .setIntent(shortcutIntent)
@@ -182,7 +183,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             )
         }
         val style = NotificationCompat.MessagingStyle(me).setGroupConversation(group)
-        if (group) style.conversationTitle = chat.title
+        if (group) style.conversationTitle = store.displayTitle(chat)
         lines.forEach { line ->
             val person = Person.Builder().setName(line.sender).setKey(line.senderId.toString())
                 .apply { if (!group) setIcon(avatarIcon) }

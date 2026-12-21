@@ -1800,4 +1800,20 @@
     <string name="font_filter">Фильтр по категории</string>
     <string name="font_all">Все категории</string>
     <string name="font_no_results">Шрифты не найдены</string>
+    <string name="hide_conversation">Скрыть чат</string>
+    <string name="restore_conversation">Вернуть чат</string>
+    <string name="hidden_block_failed">Не удалось заблокировать пользователя</string>
+    <string name="clear_conversation">Очистить историю</string>
+    <string name="minimize_panel">Свернуть</string>
+    <string name="posting_personal">Личный аккаунт</string>
+    <string name="posting_channel">Канал</string>
+    <string name="python_run">Запустить Python</string>
+    <string name="python_description">Загрузить изолированную среду Python (13 МБ). Доступны пакеты из каталога Pyodide.</string>
+    <string name="python_warning">Запустить код на этом устройстве? Запускайте только файлы, которым доверяете.</string>
+    <string name="python_skip">Больше не спрашивать перед запуском</string>
+    <string name="python_command">Локальные команды .py</string>
+    <string name="python_package">Пакеты Python</string>
+    <string name="python_refresh">Переустановить проверенную версию</string>
+    <string name="python_updates">Новые версии движка выходят вместе с обновлениями pixelGram.</string>
+    <string name="profile_no_alternative">Telegram не вернул другое имя профиля.</string>
 </resources>

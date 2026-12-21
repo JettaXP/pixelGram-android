@@ -160,6 +160,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
         "icons" -> stringResource(R.string.pixel_app_icon)
+        "python" -> "Python"
         "experimental" -> stringResource(R.string.pixel_experimental)
         "conversions" -> stringResource(R.string.conversions)
         "chats" -> stringResource(R.string.pixel_chats)
@@ -187,8 +188,10 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "appearance" -> AppearancePage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "icons" -> IconsPage(appearance, navigator) { change -> graph.appearance.update(change) }
                     "general" -> GeneralPage(appearance) { change -> graph.appearance.update(change) }
+                    "python" -> com.pixelgram.android.feature.chat.PythonSettings(graph)
                     "experimental" -> SettingsGroup {
-                        SettingsSwitch(stringResource(R.string.settings_shapes), appearance.settingsShapes, { value -> graph.appearance.update { it.copy(settingsShapes = value) } }, SegmentPosition.Single, stringResource(R.string.settings_shapes_sub))
+                        SettingsItem("Python", SegmentPosition.Top, onClick = { navigator.open(PixelSettingsKey("python")) })
+                        SettingsSwitch(stringResource(R.string.settings_shapes), appearance.settingsShapes, { value -> graph.appearance.update { it.copy(settingsShapes = value) } }, SegmentPosition.Bottom, stringResource(R.string.settings_shapes_sub))
                     }
                     "conversions" -> ConversionSettings(appearance, graph.appearance::update)
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -344,7 +347,13 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         items(ChatSection.entries, key = { it.name }) { section ->
             when (section) {
-                ChatSection.Tools -> ChatTools(open)
+                ChatSection.Tools -> {
+                    val graph = com.pixelgram.android.LocalGraph.current
+                    com.pixelgram.android.feature.settings.HiddenChats(graph) { show ->
+                        SettingsGroup { SettingsItem(stringResource(R.string.community_hidden_chats), SegmentPosition.Single, onClick = show) }
+                    }
+                    ChatTools(open)
+                }
                 ChatSection.Channels -> ChannelSettings(settings, update)
                 ChatSection.Bubbles -> BubbleSettings(settings, update)
                 ChatSection.Stickers -> SettingsGroup {

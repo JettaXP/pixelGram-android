@@ -327,6 +327,7 @@ fun ChatsTab(
                         if (lockOn && !archive) {
                             IconButton(onClick = { com.pixelgram.android.feature.security.PasscodeLock.lockNow(lockContext) }) { Icon(Icons.Rounded.LockOpen, stringResource(R.string.passcode_lock_now)) }
                         }
+                        com.pixelgram.android.update.UpdateButton(graph)
                         IconButton(onClick = { navigator.open(com.pixelgram.android.nav.SearchKey) }) { Icon(Icons.Rounded.Search, stringResource(R.string.search_chats)) }
                     },
                     navigationIcon = {
@@ -714,7 +715,8 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
     if (confirmDelete) {
         ChatRemovalDialog(rows.map { it.kind }, rows.joinToString { it.title }, onDismiss = { confirmDelete = false }) {
             confirmDelete = false
-            run(rows.map { it.removalRequest() })
+            val revoke = it
+            run(rows.map { it.removalRequest(revoke) })
         }
     }
 }
@@ -998,7 +1000,7 @@ internal fun CommunityArrow(id: Long, name: String?, modifier: Modifier = Modifi
     }
 }
 
-private fun ChatRow.removalRequest() = if (kind.canLeave) TdApi.LeaveChat(id) else TdApi.DeleteChatHistory(id, true, false)
+private fun ChatRow.removalRequest(revoke: Boolean) = if (kind.canLeave) TdApi.LeaveChat(id) else TdApi.DeleteChatHistory(id, true, revoke && kind == ChatKind.Private)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -1015,7 +1017,7 @@ private fun ChatActions(graph: AppGraph, row: ChatRow, anchor: androidx.compose.
         else -> TdApi.ChatListMain()
     }
     if (confirmDelete) {
-        ChatRemovalDialog(listOf(row.kind), row.title, onDismiss) { run(row.removalRequest()) }
+        ChatRemovalDialog(listOf(row.kind), row.title, onDismiss) { run(row.removalRequest(it)) }
         return
     }
     val entries = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {

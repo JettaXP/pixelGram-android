@@ -110,7 +110,7 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
         if (text.isEmpty()) {
             loading = false
             val apps = runCatching { graph.td.send(TdApi.GetTopChats(TdApi.TopChatCategoryWebAppBots(), 30)).chatIds.toList() }.getOrDefault(emptyList())
-            results = Results(apps = apps.mapNotNull { runCatching { graph.td.send(TdApi.GetChat(it)) }.getOrNull() })
+            results = Results(apps = apps.filterNot { it in graph.store.hidden.value }.mapNotNull { runCatching { graph.td.send(TdApi.GetChat(it)) }.getOrNull() })
             return@LaunchedEffect
         }
         loading = true
@@ -161,9 +161,10 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         }).messages.toList()
                     }.getOrDefault(emptyList())
                 }
-                val l = local.await()
-                val g = global.await().filter { c -> l.none { it.id == c.id } }
-                Results(l, g, messages.await(), media.await(), files = files.await())
+                val hidden = graph.store.hidden.value
+                val l = local.await().filterNot { it.id in hidden }
+                val g = global.await().filter { c -> c.id !in hidden && l.none { it.id == c.id } }
+                Results(l, g, messages.await().filterNot { it.chatId in hidden }, media.await().filterNot { it.chatId in hidden }, files = files.await().filterNot { it.chatId in hidden })
             }
         } finally {
             loading = false
@@ -315,7 +316,7 @@ private fun Header(title: String, action: String? = null, onAction: () -> Unit =
 private fun ChatAvatar(graph: AppGraph, chat: TdApi.Chat, size: androidx.compose.ui.unit.Dp) {
     val snapshot by graph.store.snapshot.collectAsState()
     val photoId = chat.photo?.small?.id ?: 0
-    Avatar(chat.title, chat.id, snapshot.files[photoId], chat.photo?.minithumbnail?.data, size, onNeedFile = { if (photoId != 0) graph.store.requestFileAsync(photoId) })
+    Avatar(graph.store.displayTitle(chat), chat.id, snapshot.files[photoId], chat.photo?.minithumbnail?.data, size, onNeedFile = { if (photoId != 0) graph.store.requestFileAsync(photoId) })
 }
 
 @Composable
@@ -323,7 +324,7 @@ private fun ChatRowItem(graph: AppGraph, chat: TdApi.Chat, subtitle: String?, on
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp)) {
         ChatAvatar(graph, chat, 48.dp)
         Column(Modifier.weight(1f)) {
-            Text(chat.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(graph.store.displayTitle(chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
         }
     }
@@ -367,7 +368,7 @@ private fun AppRow(graph: AppGraph, chat: TdApi.Chat, navigator: Navigator) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().clickable { navigator.open(ChatKey(chat.id)) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
         ChatAvatar(graph, chat, 48.dp)
         Column(Modifier.weight(1f)) {
-            Text(chat.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(graph.store.displayTitle(chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             user?.username?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         Button(onClick = { navigator.open(ChatKey(chat.id)) }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(stringResource(R.string.search_open)) }

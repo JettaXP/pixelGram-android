@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -74,10 +74,18 @@ import org.intellij.markdown.parser.MarkdownParser
 import java.io.File
 
 object DocumentViewer {
-    var path by mutableStateOf<String?>(null)
+    var minimized by mutableStateOf(false)
+    private var current by mutableStateOf<String?>(null)
+    var path: String?
+        get() = current
+        set(value) {
+            current = value
+            minimized = false
+        }
 
     private val Markdown = setOf("md", "markdown")
-    private val Code = mapOf("py" to "python", "pyw" to "python")
+    private val Code = "kt kts java scala js jsx mjs cjs ts tsx css scss html xml json jsonl yaml yml sql sh bash zsh ps1 bat cmd c h cpp cxx cc hpp cs rs go php rb lua swift dart r toml ini gradle vue svelte pl ex exs erl hs zig asm proto diff patch".split(" ").associateWith { it } +
+        mapOf("py" to "python", "pyw" to "python", "kt" to "kotlin", "js" to "javascript", "ts" to "typescript")
     private val Plain = setOf("txt", "log", "text")
 
     fun accepts(name: String): Boolean = name.substringAfterLast('.', "").lowercase().let { it in Markdown || it in Code || it in Plain }
@@ -99,7 +107,7 @@ private sealed interface Loaded {
 
 @Composable
 fun DocumentViewerHost() {
-    DocumentViewer.path?.let { path -> DocumentViewerDialog(path) { DocumentViewer.path = null } }
+    DocumentViewer.path?.let { path -> androidx.compose.runtime.key(path) { DocumentViewerDialog(path) { DocumentViewer.path = null } } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,6 +119,7 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
     val loaded by produceState<Loaded?>(null, path) {
         value = withContext(Dispatchers.Default) {
             runCatching {
+                require(File(path).length() <= 2_097_152L)
                 val text = File(path).readText()
                 when (kind) {
                     "md" -> {
@@ -145,25 +154,25 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
             context.startActivity(android.content.Intent.createChooser(intent, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
-    val external = {
-        runCatching {
-            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
-            val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(path).extension.lowercase()) ?: "text/plain"
-            context.startActivity(
-                android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
-                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val position = androidx.compose.foundation.lazy.rememberLazyListState()
+    val horizontal = rememberScrollState()
+    PanelDialog(DocumentViewer.minimized, onDismiss, edgeToEdge = true) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(File(path).name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                     actions = {
-                        IconButton(onClick = { share() }) { Icon(Icons.Rounded.Share, stringResource(R.string.action_share)) }
-                        IconButton(onClick = { external() }) { Icon(Icons.Rounded.OpenInNew, stringResource(R.string.viewer_open_in)) }
+                        if (kind == "python" && loaded is Loaded.Lines) RunPythonButton(path)
+                        MinimizeButton { DocumentViewer.minimized = true }
+                        Box {
+                            var menu by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.profile_more)) }
+                            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.viewer_open_in)) }, onClick = { menu = false; openWith(context, path) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.action_share)) }, onClick = { menu = false; share() })
+                            }
+                        }
                     },
                 )
             },
@@ -176,6 +185,7 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
                     }
                     is Loaded.Markdown -> SelectionContainer {
                         LazyColumn(
+                            state = position,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                             modifier = Modifier.fillMaxSize(),
@@ -183,7 +193,7 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
                             items(doc.blocks) { node -> MdBlock(node, doc.source) }
                         }
                     }
-                    is Loaded.Lines -> LinesView(doc)
+                    is Loaded.Lines -> LinesView(doc, position, horizontal)
                 }
             }
         }
@@ -191,12 +201,12 @@ private fun DocumentViewerDialog(path: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun LinesView(doc: Loaded.Lines) {
+private fun LinesView(doc: Loaded.Lines, position: androidx.compose.foundation.lazy.LazyListState, horizontal: androidx.compose.foundation.ScrollState) {
     val style = if (doc.code) MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyLarge
     val gutter = doc.lines.size.toString().length
-    val horizontal = rememberScrollState()
     SelectionContainer {
         LazyColumn(
+            state = position,
             contentPadding = PaddingValues(vertical = 12.dp),
             modifier = Modifier.fillMaxSize().then(if (doc.code) Modifier.horizontalScroll(horizontal) else Modifier),
         ) {
@@ -352,3 +362,13 @@ private fun AnnotatedString.trimmed(): AnnotatedString {
 }
 
 private val CellWidth = 200.dp
+
+internal fun openWith(context: android.content.Context, path: String) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
+        val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(path).extension.lowercase()) ?: "text/plain"
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.viewer_open_in)))
+    }.onFailure { com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.file_no_app)) }
+}

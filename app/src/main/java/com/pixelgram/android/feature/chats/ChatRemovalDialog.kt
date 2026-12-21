@@ -33,8 +33,9 @@ internal val ChatKind.canLeave: Boolean
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ChatRemovalDialog(kinds: List<ChatKind>, names: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ChatRemovalDialog(kinds: List<ChatKind>, names: String, onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
     if (kinds.isEmpty()) return
+    val revoke = androidx.compose.runtime.remember(names) { androidx.compose.runtime.mutableStateOf(false) }
     val leaving = kinds.all { it.canLeave }
     val mixed = !leaving && kinds.any { it.canLeave }
     val title = when {
@@ -66,8 +67,14 @@ internal fun ChatRemovalDialog(kinds: List<ChatKind>, names: String, onDismiss: 
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         },
         text = {
+            androidx.compose.foundation.layout.Column {
             Text(names, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()))
+            if (kinds.all { it == ChatKind.Private }) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(checked = revoke.value, onCheckedChange = { revoke.value = it })
+                Text(if (kinds.size == 1) stringResource(R.string.delete_for_user, names) else stringResource(R.string.delete_for_everyone))
+            }
+            }
         },
         dismissButton = {
             FilledTonalButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
@@ -75,7 +82,7 @@ internal fun ChatRemovalDialog(kinds: List<ChatKind>, names: String, onDismiss: 
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp),
+            Button(onClick = { onConfirm(revoke.value && kinds.all { it == ChatKind.Private }) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) {
                 Text(stringResource(action))
             }
