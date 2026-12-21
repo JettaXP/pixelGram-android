@@ -17,6 +17,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class PostingTest {
+    @Test fun eligibleAccountsKeepSwitcherOrderAheadOfChannels() {
+        val accounts = listOf(42L, 7L, 15L, 3L)
+        val rows = listOf(-2L, 3L, -4L, 15L, 42L)
+        assertEquals(listOf(42L, 15L, 3L, -2L, -4L), orderedSenders(accounts, rows) { id -> id.takeIf { it > 0 } })
+        assertEquals(listOf(-9L, 15L, 3L), orderedSenders(accounts, listOf(3L, -9L, 15L)) {
+            if (it == -9L) 42L else it
+        })
+    }
+
+    @Test fun nonMembersCannotPostEvenWhenBasicMessagesAreAllowed() {
+        val restricted = TdApi.ChatMemberStatusRestricted().apply {
+            permissions = TdApi.ChatPermissions().apply { canSendBasicMessages = true }
+        }
+        assertFalse(mayPost(restricted, false, true))
+        restricted.isMember = true
+        assertTrue(mayPost(restricted, false, true))
+        for (status in listOf(TdApi.ChatMemberStatusLeft(), TdApi.ChatMemberStatusBanned(), TdApi.ChatMemberStatusCreator())) {
+            assertFalse(mayPost(status, false, true))
+            assertFalse(mayPost(status, true, true))
+        }
+    }
+
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
     private val user = TdApi.User().apply { id = 42; firstName = "Other"; lastName = "Account" }
     private val group = TdApi.Supergroup().apply { id = 23; status = TdApi.ChatMemberStatusMember() }

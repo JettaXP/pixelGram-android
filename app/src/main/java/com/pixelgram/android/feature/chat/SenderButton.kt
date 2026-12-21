@@ -28,6 +28,7 @@ private data class SenderRow(
     val photo: String?,
     val sender: TdApi.MessageSender? = null,
     val locked: Boolean = false,
+    val owner: Long? = id.takeIf { it > 0 },
 )
 
 @Composable
@@ -72,7 +73,12 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
                     ?: runCatching { graph.td.send(TdApi.GetChat(id)) }.getOrNull() else null
                 SenderRow(id, group?.title ?: mine?.name ?: id.toString(),
                     if (sender is TdApi.MessageSenderChat) group?.photo?.small?.local?.path else saved.firstOrNull { it.userId == id }?.photo,
-                    sender, option.needsPremium && mine?.premium != true)
+                    sender, option.needsPremium && mine?.premium != true,
+                    owner = when {
+                        sender is TdApi.MessageSenderUser -> sender.userId
+                        access?.signatureOnly == true && id == current -> snapshot.meId
+                        else -> null
+                    })
             }
         available = access != null && others.isNotEmpty()
         if (!picking || !available) return@LaunchedEffect
@@ -106,7 +112,8 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (loading) LinearProgressIndicator()
-                (profiles.map(::row) + native).forEach { item ->
+                val accountOrder = listOf(snapshot.meId) + others.map { it.userId }
+                orderedSenders(accountOrder, native + profiles.map(::row)) { it.owner }.forEach { item ->
                     val checked = (selected?.userId ?: current) == item.id
                     ListItem(
                         leadingContent = { Avatar(item.title, item.id, item.photo, null, 36.dp) },
