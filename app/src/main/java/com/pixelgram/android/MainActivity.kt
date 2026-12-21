@@ -47,17 +47,6 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-                launch {
-                    var previous: com.pixelgram.android.settings.Holiday? = null
-                    while (true) {
-                        val today = com.pixelgram.android.settings.Holiday.Automatic.resolve()
-                        if (today != previous) {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.appearance.refreshLauncher() }
-                            previous = today
-                        }
-                        kotlinx.coroutines.delay(60_000)
-                    }
-                }
                 com.pixelgram.android.td.updateLiveShares(this@MainActivity, graph)
             }
         }

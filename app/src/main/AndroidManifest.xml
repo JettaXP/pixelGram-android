@@ -155,42 +155,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias
-            android:name=".LauncherNewYear"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_newyear"
-            android:roundIcon="@mipmap/ic_launcher_newyear"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".LauncherValentine"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_valentine"
-            android:roundIcon="@mipmap/ic_launcher_valentine"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".LauncherHalloween"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_halloween"
-            android:roundIcon="@mipmap/ic_launcher_halloween"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -211,5 +175,10 @@
         <receiver
             android:name="androidx.mediarouter.media.MediaTransferReceiver"
             android:exported="true" />
+        <receiver android:name=".settings.RestoreLauncherReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

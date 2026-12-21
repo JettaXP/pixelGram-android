@@ -49,16 +49,33 @@ object AppFonts {
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+    private fun systemTextFamily(): android.graphics.fonts.FontFamily {
+        val paint = Paint()
+        val faces = listOf(400, 500, 600, 700).flatMap { weight ->
+            listOf(false, true).map { italic ->
+                paint.typeface = Typeface.create(Typeface.DEFAULT, weight, italic)
+                android.graphics.text.TextRunShaper.shapeTextRun("0", 0, 1, 0, 1, 0f, 0f, false, paint).getFont(0)
+            }
+        }.distinctBy { it.style }
+        return android.graphics.fonts.FontFamily.Builder(faces.first()).apply {
+            faces.drop(1).forEach { addFont(it) }
+        }.build()
+    }
+
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun build(context: Context, font: String, emoji: File?): Typeface? {
+    internal fun build(context: Context, font: String, emoji: File?): Typeface? {
         val res = context.resources
         fun resFamily(list: List<Pair<Int, Int>>): android.graphics.fonts.FontFamily {
             val fonts = list.map { (id, w) -> android.graphics.fonts.Font.Builder(res, id).setWeight(w).build() }
             return android.graphics.fonts.FontFamily.Builder(fonts.first()).apply { fonts.drop(1).forEach { addFont(it) } }.build()
         }
-        val sans = resFamily(GoogleSansFonts)
+        val sans by lazy { resFamily(GoogleSansFonts) }
         val main = when (font) {
-            SystemKey -> null
+            SystemKey -> {
+                if (emoji == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+                systemTextFamily()
+            }
             FlexKey -> resFamily(FlexFonts)
             else -> {
                 val faces = FontLibrary.files(context, font).mapNotNull { file ->
@@ -70,10 +87,9 @@ object AppFonts {
             }
         }
         val emojiFamily = emoji?.let { file -> runCatching { android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(file).build()).build() }.getOrNull() }
-        if (main == null && emojiFamily == null) return null
-        val builder = if (main != null) Typeface.CustomFallbackBuilder(main) else Typeface.CustomFallbackBuilder(emojiFamily!!)
-        if (main != null && main !== sans) builder.addCustomFallback(sans)
-        if (main != null && emojiFamily != null) builder.addCustomFallback(emojiFamily)
+        val builder = Typeface.CustomFallbackBuilder(main)
+        if (font != SystemKey && main !== sans) builder.addCustomFallback(sans)
+        if (emojiFamily != null) builder.addCustomFallback(emojiFamily)
         builder.setSystemFallback("sans-serif")
         return builder.build()
     }

@@ -1273,7 +1273,7 @@ internal fun TypingDots(color: androidx.compose.ui.graphics.Color, modifier: Mod
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NewChatDialog(graph: AppGraph, navigator: Navigator, channel: Boolean, onDismiss: () -> Unit) {
+internal fun NewChatDialog(graph: AppGraph, navigator: Navigator, channel: Boolean, onDismiss: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var about by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }

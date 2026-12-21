@@ -111,18 +111,23 @@ class PackPreviewTest {
         list.performScrollToNode(hasText(imported.name))
         val row = rule.onNodeWithText(imported.name)
         row.performScrollTo().assertIsSelected()
-        rule.onNodeWithContentDescription(context.getString(R.string.pixel_import_icons)).assertIsDisplayed()
+        val addButton = rule.onNodeWithContentDescription(context.getString(R.string.pixel_import_icons)).assertIsDisplayed()
+        check(row.fetchSemanticsNode().boundsInRoot.bottom <= addButton.fetchSemanticsNode().boundsInRoot.top)
         val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
         File(dir, "icon-packs.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
         list.performScrollToNode(hasText("Solar"))
-        rule.onNodeWithText("Solar").performScrollTo().performClick()
-        rule.waitUntil(5000) { graph.appearance.state.value.let { it.iconPack == IconPack.Solar && it.customIconPack == imported.id } }
+        rule.onNodeWithText("Solar").performScrollTo().assertIsNotSelected().performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.let { it.iconPack == IconPack.Solar && it.customIconPack == null } }
+        rule.onNodeWithText("Solar").assertIsSelected()
         list.performScrollToNode(hasText(imported.name))
-        row.performScrollTo().assertIsSelected().performClick()
-        rule.waitUntil(5000) { graph.appearance.state.value.customIconPack == null }
-        row.assertIsNotSelected().performClick()
+        row.performScrollTo().assertIsNotSelected().performClick()
         rule.waitUntil(5000) { graph.appearance.state.value.customIconPack == imported.id }
-        row.assertIsSelected()
+        row.assertIsSelected().performClick()
+        rule.waitForIdle()
+        list.performScrollToNode(hasText("Solar"))
+        rule.onNodeWithText("Solar").assertIsNotSelected()
+        list.performScrollToNode(hasText(imported.name))
+        row.performScrollTo().assertIsSelected()
         row.performTouchInput { longClick() }
         rule.onNodeWithText(context.getString(R.string.action_delete)).performClick()
         rule.onNodeWithText(context.getString(R.string.action_remove)).performClick()

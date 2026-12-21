@@ -31,17 +31,20 @@ internal typealias AppearanceChange = ((AppearanceSettings) -> AppearanceSetting
 @Composable
 internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
     val settings = LocalAppearance.current
-    val holiday = settings.holiday.resolve()
+    val customPack = currentCustomIcons()
+    val packName = customPack?.let {
+        LocalContext.current.getSharedPreferences("pack_names", android.content.Context.MODE_PRIVATE).getString(it.id, it.name)
+    } ?: settings.iconPack.name
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.pixel_app_icon), SegmentPosition.Top,
-            stringResource(if (holiday.alias != null) holiday.label else if (settings.dynamicIcon) R.string.pixel_dynamic_icon else settings.customIcon?.label ?: R.string.holiday_default),
+            stringResource(if (settings.dynamicIcon) R.string.pixel_dynamic_icon else settings.customIcon?.label ?: R.string.app_name),
             Icons.Rounded.Palette, link = "pg://pixel/icons", onClick = { open(PixelSettingsKey("icons")) },
         ) {
             LauncherPreview(settings, Modifier.size(36.dp))
         }
         SettingsItem(stringResource(R.string.pixel_icon_pack), SegmentPosition.Middle, icon = Icons.Rounded.Category,
-            subtitle = settings.iconPack.name, link = "pg://pixel/packs", onClick = { open(PixelSettingsKey("packs")) })
+            subtitle = packName, link = "pg://pixel/packs", onClick = { open(PixelSettingsKey("packs")) })
         SettingsItem(stringResource(R.string.font_title), SegmentPosition.Bottom, fontLabel(settings.appFont),
             Icons.Rounded.TextFields, link = "pg://pixel/fonts", onClick = { open(PixelSettingsKey("fonts")) })
     }
@@ -50,17 +53,12 @@ internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit
 @Composable
 internal fun LauncherPreview(settings: AppearanceSettings, modifier: Modifier) {
     val context = LocalContext.current
-    val resource = when (settings.holiday.resolve()) {
-        Holiday.NewYear -> R.mipmap.ic_launcher_newyear
-        Holiday.Halloween -> R.mipmap.ic_launcher_halloween
-        Holiday.Valentine -> R.mipmap.ic_launcher_valentine
-        else -> when {
-            settings.dynamicIcon -> R.mipmap.ic_launcher_dynamic
-            settings.customIcon == LauncherIcon.Google -> R.mipmap.ic_launcher_google
-            settings.customIcon == LauncherIcon.Glitch -> R.mipmap.ic_launcher_glitch
-            settings.customIcon == LauncherIcon.Beatblock -> R.mipmap.ic_launcher_beatblock
-            else -> R.mipmap.ic_launcher
-        }
+    val resource = when {
+        settings.dynamicIcon -> R.mipmap.ic_launcher_dynamic
+        settings.customIcon == LauncherIcon.Google -> R.mipmap.ic_launcher_google
+        settings.customIcon == LauncherIcon.Glitch -> R.mipmap.ic_launcher_glitch
+        settings.customIcon == LauncherIcon.Beatblock -> R.mipmap.ic_launcher_beatblock
+        else -> R.mipmap.ic_launcher
     }
     val bitmap = remember(context, resource) {
         requireNotNull(context.getDrawable(resource)).toBitmap(256, 256).asImageBitmap()
@@ -81,8 +79,8 @@ internal fun HolidayPicker(settings: AppearanceSettings, update: AppearanceChang
     var expanded by remember { mutableStateOf(false) }
     SettingsGroup {
         Box {
-            SettingsItem(stringResource(R.string.holiday_title), SegmentPosition.Single, stringResource(settings.holiday.label),
-                settings.holiday.symbol, onClick = { expanded = true }) {
+            SettingsItem(stringResource(R.string.holiday_title), SegmentPosition.Single, stringResource(settings.drawerHoliday.label),
+                settings.drawerHoliday.symbol, onClick = { expanded = true }) {
                 Icon(Icons.Rounded.ArrowDropDown, null)
             }
             DropdownMenu(expanded, { expanded = false }) {
@@ -90,13 +88,14 @@ internal fun HolidayPicker(settings: AppearanceSettings, update: AppearanceChang
                     DropdownMenuItem(
                         text = { Text(stringResource(mode.label)) },
                         leadingIcon = {
-                            if (mode.image != null) Icon(painterResource(mode.image), null, Modifier.size(24.dp), tint = Color.Unspecified)
+                            val sample = mode.icon(DrawerEntry.Settings)
+                            if (sample != null) Icon(painterResource(sample), null, Modifier.size(24.dp))
                             else Icon(mode.symbol, null)
                         },
-                        trailingIcon = { if (settings.holiday == mode) Icon(Icons.Rounded.Check, null) },
+                        trailingIcon = { if (settings.drawerHoliday == mode) Icon(Icons.Rounded.Check, null) },
                         onClick = {
                             expanded = false
-                            update { it.copy(holiday = mode) }
+                            update { it.copy(drawerHoliday = mode) }
                         },
                     )
                 }
@@ -120,6 +119,7 @@ internal fun PackGrid(content: @Composable (Int) -> Unit) {
 @Composable
 internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: AppearanceChange) {
     val packs = LocalGraph.current.iconPacks
+    val custom = packs.installed[settings.customIconPack]
     val context = LocalContext.current
     var importing by remember { mutableStateOf<android.net.Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
@@ -129,21 +129,25 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
             CenterAlignedTopAppBar(title = { Text(stringResource(R.string.pixel_icon_pack)) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } })
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }) {
-                Icon(Icons.Rounded.Add, stringResource(R.string.pixel_import_icons))
+        bottomBar = {
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
+                FloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.pixel_import_icons))
+                }
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 110.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 12.dp)) {
+            item { HolidayPicker(settings, update) }
             item {
                 SettingsGroup(stringResource(R.string.pack_base)) {
                     val examples = listOf(Icons.Rounded.Chat, Icons.Rounded.Link, Icons.Rounded.PushPin, Icons.Rounded.Image)
                     IconPack.entries.forEachIndexed { index, pack ->
+                        val selected = custom == null && settings.iconPack == pack
                         SegmentedListItem(
                             colors = com.pixelgram.android.ui.components.segmentedColors(),
-                            selected = settings.iconPack == pack,
-                            onClick = { update { it.copy(iconPack = pack) } },
+                            selected = selected,
+                            onClick = { update { it.copy(iconPack = pack, customIconPack = null) } },
                             shapes = ListItemDefaults.segmentedShapes(index, IconPack.entries.size),
                             leadingContent = {
                                 PackGrid { i ->
@@ -159,17 +163,17 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                                 IconPack.Solar -> "@Design480"
                                 IconPack.Remix -> "Remix-Design"
                             }) },
-                            trailingContent = { RadioButton(settings.iconPack == pack, null) },
+                            trailingContent = { RadioButton(selected, null) },
                         ) { Text(pack.name) }
                     }
                     Text(stringResource(R.string.pack_fallback), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (settings.iconPack == IconPack.Material) SettingsGroup {
+                if (custom == null && settings.iconPack == IconPack.Material) SettingsGroup {
                     SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
                 }
             }
             item {
-                CustomIconPackSection(packs, packs.installed[settings.customIconPack]) { id -> update { it.copy(customIconPack = id) } }
+                CustomIconPackSection(packs, custom) { id -> update { it.copy(customIconPack = id) } }
             }
         }
     }

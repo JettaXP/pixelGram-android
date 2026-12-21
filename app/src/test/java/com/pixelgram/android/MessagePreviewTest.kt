@@ -18,6 +18,7 @@ import com.pixelgram.android.nav.AppNavigation
 import com.pixelgram.android.nav.MainKey
 import com.pixelgram.android.nav.PixelSettingsKey
 import com.pixelgram.android.settings.AppearanceStore
+import com.pixelgram.android.ui.theme.AppFonts
 import com.pixelgram.android.ui.theme.PixelTheme
 import com.pixelgram.android.util.messageTime
 import org.drinkless.tdlib.TdApi
@@ -264,26 +265,98 @@ class MessagePreviewTest {
         item(R.string.font_google).assertIsDisplayed()
     }
 
-    @Test fun holidayPickerChangesTheActiveAliasAndRestoresBase() {
+    @Test fun holidayPickerOnlyChangesDrawerIcons() {
         val graph = AppGraph(context, offline = true)
         rule.setContent {
             PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
                 CompositionLocalProvider(LocalGraph provides graph) {
-                    AppNavigation(graph, listOf(MainKey, PixelSettingsKey("icons")))
+                    AppNavigation(graph, listOf(MainKey, PixelSettingsKey("packs")))
                 }
             }
         }
         fun item(id: Int) = rule.onNodeWithText(context.getString(id))
-        fun selected(alias: String) = context.packageManager.getComponentEnabledSetting(
-            android.content.ComponentName(context, "com.pixelgram.android.Launcher$alias")
-        ) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        item(R.string.holiday_title).performClick()
-        item(R.string.holiday_halloween).performClick()
-        rule.waitUntil(5000) { selected("Halloween") }
-        capture("holiday-page")
-        item(R.string.holiday_title).performClick()
-        item(R.string.holiday_default).performClick()
-        rule.waitUntil(5000) { selected("Default") && !selected("Halloween") }
+        val pm = context.packageManager
+        val aliases = listOf("LauncherDefault", "LauncherDynamic") + com.pixelgram.android.settings.LauncherIcon.entries.map { it.alias }
+        fun launcherStates() = aliases.map { pm.getComponentEnabledSetting(android.content.ComponentName(context, "com.pixelgram.android.$it")) }
+        val original = launcherStates()
+        for (mode in com.pixelgram.android.settings.Holiday.entries.reversed()) {
+            item(R.string.holiday_title).performClick()
+            item(mode.label).performClick()
+            rule.waitUntil(5000) { graph.appearance.state.value.drawerHoliday == mode }
+            rule.waitForIdle()
+            assertEquals(original, launcherStates())
+            if (mode == com.pixelgram.android.settings.Holiday.NewYear) capture("seasonal-packs")
+        }
+    }
+
+    @Test fun launcherRecoveryOnlyRunsWhenAllAliasesAreDisabled() {
+        val pm = context.packageManager
+        val aliases = listOf("LauncherDefault", "LauncherDynamic") + com.pixelgram.android.settings.LauncherIcon.entries.map { it.alias }
+        fun component(alias: String) = android.content.ComponentName(context, "com.pixelgram.android.$alias")
+        fun set(alias: String, state: Int) = pm.setComponentEnabledSetting(component(alias), state, android.content.pm.PackageManager.DONT_KILL_APP)
+        val receiver = com.pixelgram.android.settings.RestoreLauncherReceiver()
+        val graph = AppGraph(context, offline = true)
+        graph.appearance.update { it.copy(customIcon = com.pixelgram.android.settings.LauncherIcon.Google) }
+        rule.waitUntil(5000) { pm.getComponentEnabledSetting(component("LauncherGoogle")) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
+        fun restore() = kotlinx.coroutines.runBlocking { receiver.restoreIfMissing(context, graph.appearance) }
+        aliases.forEach { set(it, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+        restore()
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(component("LauncherGoogle")))
+        set("LauncherGoogle", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+        set("LauncherDynamic", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+        set("LauncherDefault", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+        restore()
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(component("LauncherGoogle")))
+    }
+
+    @Test fun emojiFallbackDoesNotReplaceSystemNumbersAndSpaces() {
+        val fixture = File(context.cacheDir, "fallback.ttf")
+        context.resources.openRawResource(R.font.google_sans_bold).use { input ->
+            fixture.outputStream().use { input.copyTo(it) }
+        }
+        val paint = android.graphics.Paint().apply { textSize = 48f }
+        val text = "15 3 0123456789 12:34"
+        val expected = paint.measureText(text)
+        paint.typeface = android.graphics.Typeface.createFromFile(fixture)
+        assertTrue(kotlin.math.abs(expected - paint.measureText(text)) > 0.1f)
+        paint.typeface = requireNotNull(AppFonts.build(context, AppFonts.SystemKey, fixture))
+        assertEquals(expected, paint.measureText(text), 0.1f)
+    }
+
+    @Test fun seasonalDrawerKeepsActions() {
+        val graph = AppGraph(context, offline = true)
+        var picked: com.pixelgram.android.settings.DrawerEntry? = null
+        graph.appearance.update { it.copy(drawerHoliday = com.pixelgram.android.settings.Holiday.NewYear) }
+        rule.waitUntil(5000) { graph.appearance.state.value.drawerHoliday == com.pixelgram.android.settings.Holiday.NewYear }
+        rule.setContent {
+            PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    com.pixelgram.android.feature.main.DrawerContent(graph, true) { picked = it }
+                }
+            }
+        }
+        capture("new-year-drawer")
+        rule.onNodeWithText(context.getString(R.string.new_group)).performClick()
+        rule.runOnIdle { assertEquals(com.pixelgram.android.settings.DrawerEntry.NewGroup, picked) }
+    }
+
+    @Test fun appearanceToolsFollowChatFolders() {
+        val graph = AppGraph(context, offline = true)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    AppNavigation(graph, listOf(MainKey, PixelSettingsKey("appearance")))
+                }
+            }
+        }
+        fun item(id: Int) = rule.onNodeWithText(context.getString(id))
+        val labels = listOf(R.string.pixel_folder_title, R.string.pixel_hide_all, R.string.pixel_app_icon, R.string.pixel_icon_pack, R.string.font_title)
+        val positions = labels.map { item(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top }
+        assertTrue(positions.zipWithNext().all { (first, second) -> first < second })
+        capture("appearance-order")
+        item(R.string.pixel_hide_all).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.hideAllChats }
+        item(R.string.folder_all).assertDoesNotExist()
     }
 
     @Test fun fontFamilyImportIsAtomic() {

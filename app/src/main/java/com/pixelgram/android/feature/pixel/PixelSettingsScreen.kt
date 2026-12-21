@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -332,8 +331,6 @@ private enum class ChatSection(vararg val titles: Int) {
     Messages(R.string.pixel_messages, R.string.pixel_typing_bubble, R.string.pixel_previews_above, R.string.pixel_inline_math),
     Rates(R.string.chat_rates, R.string.rate_highlight, R.string.inline_rates),
     Notifications(R.string.notify_settings, R.string.notify_keep_alive),
-    Folders(R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
-        R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
 }
 
 @Composable
@@ -357,7 +354,6 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
                 ChatSection.Notifications -> SettingsGroup(stringResource(R.string.notify_settings)) {
                     SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
                 }
-                ChatSection.Folders -> FolderTitleSettings(settings, update)
             }
         }
     }
@@ -470,37 +466,46 @@ private fun RateSettings(settings: AppearanceSettings, update: ((AppearanceSetti
 
 @Composable
 private fun FolderTitleSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    var preview by rememberSaveable { mutableStateOf(0) }
+    var preview by rememberSaveable(settings.hideAllChats) { mutableStateOf(if (settings.hideAllChats) 1 else 0) }
     val sample = listOf(
         FolderTab(0, stringResource(R.string.folder_all), "All", 15, 3),
         FolderTab(1, stringResource(R.string.pixel_folder_sample_private), "Private", 2, 0),
         FolderTab(2, stringResource(R.string.pixel_folder_sample_work), "Work"),
         FolderTab(3, stringResource(R.string.pixel_folder_sample_channels), "Channels", 1, 1),
-    )
-    SettingsGroup(stringResource(R.string.pixel_folder_title)) {
+    ).drop(if (settings.hideAllChats) 1 else 0)
+    SettingsGroup(stringResource(R.string.section_folders)) {
         androidx.compose.material3.Card(
             shape = androidx.compose.material3.ListItemDefaults.segmentedShapes(0, 3).shape,
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         ) {
             FolderChips(sample, preview, settings.folderTitle, onSelect = { preview = it }, modifier = Modifier.padding(vertical = 10.dp))
         }
-        val modes = FolderTitle.entries
-        modes.forEachIndexed { index, mode ->
-            SettingsItem(
-                title = stringResource(
-                    when (mode) {
-                        FolderTitle.NamesAndIcons -> R.string.folder_title_names_icons
-                        FolderTitle.Names -> R.string.folder_title_names
-                        FolderTitle.Icons -> R.string.folder_title_icons
-                        FolderTitle.ActiveName -> R.string.folder_title_active
-                    },
-                ),
-                position = if (index == modes.lastIndex) SegmentPosition.Bottom else SegmentPosition.Middle,
-                onClick = { update { it.copy(folderTitle = mode) } },
-            ) {
-                androidx.compose.material3.RadioButton(selected = settings.folderTitle == mode, onClick = { update { it.copy(folderTitle = mode) } })
+        var expanded by remember { mutableStateOf(false) }
+        fun label(mode: FolderTitle) = when (mode) {
+            FolderTitle.NamesAndIcons -> R.string.folder_title_names_icons
+            FolderTitle.Names -> R.string.folder_title_names
+            FolderTitle.Icons -> R.string.folder_title_icons
+            FolderTitle.ActiveName -> R.string.folder_title_active
+        }
+        Box {
+            SettingsItem(stringResource(R.string.pixel_folder_title), SegmentPosition.Middle, onClick = { expanded = true }) {
+                Text(stringResource(label(settings.folderTitle)), color = MaterialTheme.colorScheme.primary)
+            }
+            androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
+                FolderTitle.entries.forEach { mode ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(label(mode))) },
+                        trailingIcon = { if (settings.folderTitle == mode) Icon(Icons.Rounded.Check, null) },
+                        onClick = {
+                            expanded = false
+                            update { it.copy(folderTitle = mode) }
+                        },
+                    )
+                }
             }
         }
+        SettingsSwitch(stringResource(R.string.pixel_hide_all), settings.hideAllChats,
+            { hide -> update { it.copy(hideAllChats = hide) } }, SegmentPosition.Bottom)
     }
     androidx.compose.animation.AnimatedVisibility(settings.folderTitle == FolderTitle.Icons) {
         Text(
@@ -513,6 +518,8 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
+    Folders(R.string.section_folders, R.string.pixel_hide_all, R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
+        R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
     Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
     Emoji(R.string.emoji_style_title),
     Navigation(R.string.pixel_nav_bar, R.string.pixel_panels, R.string.pixel_show_drawer, R.string.pixel_show_bottom_bar),
@@ -532,6 +539,7 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         items(AppearanceSection.entries, key = { it.name }) { section ->
             when (section) {
+                AppearanceSection.Folders -> FolderTitleSettings(settings, update)
                 AppearanceSection.Tools -> AppIconSettings(open)
                 AppearanceSection.Emoji -> EmojiStyleSettings(settings, scope, update)
                 AppearanceSection.Navigation -> NavigationSettings(settings, update)
@@ -642,19 +650,10 @@ private fun AvatarSettings(settings: AppearanceSettings, update: ((AppearanceSet
 @Composable
 internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     val applied = settings.customIcon
-    if (settings.holiday.resolve().image != null) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            HolidayPicker(settings, update)
-            LauncherPreview(settings, Modifier.padding(top = 24.dp).size(112.dp))
-            Text(stringResource(settings.holiday.resolve().label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
-        }
-        return
-    }
     var picked by remember(applied) { mutableStateOf(applied ?: LauncherIcon.Google) }
     val kept = applied != null && picked == applied
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            HolidayPicker(settings, update)
             SettingsGroup {
                 SettingsSwitch(
                     stringResource(R.string.pixel_dynamic_icon),
@@ -1114,6 +1113,7 @@ private val DrawerEntry.label: Int
     get() = when (this) {
         DrawerEntry.Saved -> R.string.drawer_saved
         DrawerEntry.Archive -> R.string.drawer_archive
+        DrawerEntry.NewGroup -> R.string.new_group
         DrawerEntry.Contacts -> R.string.tab_contacts
         DrawerEntry.Pixel -> R.string.pixel_settings
         DrawerEntry.Settings -> R.string.tab_settings

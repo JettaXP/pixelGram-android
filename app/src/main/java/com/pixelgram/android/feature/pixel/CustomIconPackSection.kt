@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconPack?, onSelect: (String?) -> Unit) {
+internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconPack?, onSelect: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var removing by remember { mutableStateOf<CustomIconPack?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -85,7 +85,8 @@ internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconP
                 SegmentedListItem(
                     colors = com.pixelgram.android.ui.components.segmentedColors(),
                     selected = selected == pack,
-                    onClick = { onSelect(if (selected == pack) null else pack.id) },
+                    onClick = { onSelect(pack.id) },
+                    trailingContent = { androidx.compose.material3.RadioButton(selected == pack, null) },
                     enabled = !busy,
                     shapes = ListItemDefaults.segmentedShapes(index, items.size),
                     onLongClick = { editing = pack },

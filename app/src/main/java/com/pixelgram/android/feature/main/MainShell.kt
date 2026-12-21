@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -130,6 +132,10 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
     val darkNow = com.pixelgram.android.ui.theme.LocalDarkTheme.current
     val lockMenuContext = androidx.compose.ui.platform.LocalContext.current
     val shellPrefs by graph.appearance.state.collectAsState()
+    var creatingGroup by rememberSaveable { mutableStateOf(false) }
+    if (creatingGroup) {
+        com.pixelgram.android.feature.chats.NewChatDialog(graph, navigator, false) { creatingGroup = false }
+    }
     Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         gesturesEnabled = (shellPrefs.showDrawer || drawer.isOpen) && !com.pixelgram.android.feature.chats.ChatSelection.active,
@@ -137,6 +143,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
         drawerContent = {
             DrawerContent(
                 graph = graph,
+                open = drawer.isOpen,
                 onItem = { item ->
                     scope.launch { drawer.close() }
                     when (item) {
@@ -145,6 +152,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                             tab = MainTab.Chats
                             list = LIST_ARCHIVE
                         }
+                        DrawerItem.NewGroup -> creatingGroup = true
                         DrawerItem.Contacts -> navigator.open(com.pixelgram.android.nav.ContactsKey)
                         DrawerItem.Pixel -> navigator.open(PixelSettingsKey())
                         DrawerItem.Settings -> navigator.open(com.pixelgram.android.nav.SettingsKey)
@@ -379,7 +387,7 @@ internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: M
 private typealias DrawerItem = com.pixelgram.android.settings.DrawerEntry
 
 @Composable
-private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
+internal fun DrawerContent(graph: AppGraph, open: Boolean, onItem: (DrawerItem) -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
     val appearance by graph.appearance.state.collectAsState()
     val me = snapshot.users[snapshot.meId]
@@ -480,6 +488,13 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
         val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         val lockContext = androidx.compose.ui.platform.LocalContext.current
         val lockOn = remember(com.pixelgram.android.feature.security.PasscodeLock.revision) { com.pixelgram.android.feature.security.PasscodeLock.enabled(lockContext) }
+        val holiday by androidx.compose.runtime.produceState(appearance.drawerHoliday.resolve(), appearance.drawerHoliday, open) {
+            value = appearance.drawerHoliday.resolve()
+            while (open && appearance.drawerHoliday == com.pixelgram.android.settings.Holiday.Automatic) {
+                kotlinx.coroutines.delay(60_000)
+                value = appearance.drawerHoliday.resolve()
+            }
+        }
         val entries = appearance.drawerOrder.filter { it in appearance.drawerItems && (it != DrawerItem.Lock || lockOn) }
         val total = entries.size
         Column(
@@ -490,6 +505,7 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
                 val (icon, label) = when (item) {
                     DrawerItem.Saved -> Icons.Outlined.BookmarkBorder to stringResource(R.string.drawer_saved)
                     DrawerItem.Archive -> Icons.Outlined.Archive to stringResource(R.string.drawer_archive)
+                    DrawerItem.NewGroup -> Icons.Outlined.Groups to stringResource(R.string.new_group)
                     DrawerItem.Contacts -> Icons.Outlined.People to stringResource(R.string.tab_contacts)
                     DrawerItem.Pixel -> null to stringResource(R.string.pixel_settings)
                     DrawerItem.Settings -> Icons.Outlined.Settings to stringResource(R.string.tab_settings)
@@ -502,7 +518,10 @@ private fun DrawerContent(graph: AppGraph, onItem: (DrawerItem) -> Unit) {
                         shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, total),
                         colors = com.pixelgram.android.ui.components.segmentedColors(MaterialTheme.colorScheme.surfaceContainerHigh),
                         leadingContent = {
-                            if (icon != null) Icon(icon, null) else Icon(painterResource(R.drawable.ic_pixelgram), null)
+                            val seasonal = holiday.icon(item)
+                            if (seasonal != null) Icon(painterResource(seasonal), null, Modifier.size(24.dp))
+                            else if (icon != null) Icon(icon, null)
+                            else Icon(painterResource(R.drawable.ic_pixelgram), null)
                         },
                     ) { Text(label) }
                 }

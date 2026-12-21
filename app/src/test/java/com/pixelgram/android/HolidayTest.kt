@@ -1,11 +1,21 @@
 package com.pixelgram.android
 
 import com.pixelgram.android.settings.Holiday
+import com.pixelgram.android.settings.DrawerEntry
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HolidayTest {
+    @Test fun onlySeasonalDrawerEntriesChange() {
+        val actions = listOf(DrawerEntry.NewGroup, DrawerEntry.Settings, DrawerEntry.Contacts, DrawerEntry.Saved)
+        assertEquals(listOf(R.drawable.msg_groups_ny, R.drawable.msg_settings_ny, R.drawable.msg_contacts_ny, R.drawable.msg_saved_ny), actions.map { Holiday.NewYear.icon(it) })
+        for (holiday in Holiday.entries) {
+            val changed = DrawerEntry.entries.filter { holiday.icon(it) != null }.toSet()
+            assertEquals(if (holiday == Holiday.Default || holiday == Holiday.Automatic) emptySet() else actions.toSet(), changed)
+        }
+    }
+
     @Test fun followsCalendarBoundaries() {
         fun check(date: String, expected: Holiday) {
             val now = LocalDateTime.parse(date)
