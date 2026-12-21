@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,9 +64,12 @@ internal fun RunPythonButton(path: String) {
     }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.python_run)) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InstallStatus() {
-    PythonEngine.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+    PythonEngine.progress?.let {
+        LinearWavyProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+    }
     PythonEngine.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
@@ -112,13 +116,20 @@ internal fun PythonHost(graph: AppGraph) {
         val ready = remember(PythonEngine.revision) { PythonEngine.ready(context) }
         AlertDialog(
             onDismissRequest = { PythonConsole.pending = null },
+            icon = { Icon(androidx.compose.ui.res.painterResource(R.drawable.python_logo), null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(stringResource(R.string.python_run)) },
             text = {
-                Column {
-                    Text(stringResource(if (ready) R.string.python_warning else R.string.python_description))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(if (ready) R.string.python_warning else R.string.python_description), style = MaterialTheme.typography.bodyMedium)
                     InstallStatus()
-                    if (ready) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = skip, onCheckedChange = { skip = it })
+                    if (ready) Row(
+                        Modifier.fillMaxWidth()
+                            .toggleable(skip, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { skip = it })
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(checked = skip, onCheckedChange = null)
                         Text(stringResource(R.string.python_skip))
                     }
                 }
