@@ -21,8 +21,14 @@ import org.drinkless.tdlib.TdApi
 
 class TdException(val error: TdApi.Error) : Exception("${error.code}: ${error.message}")
 
-class TdClient(private val context: Context, private val scope: CoroutineScope, private val offline: Boolean = false) {
-    val accountId = com.pixelgram.android.account.Accounts.active(context)
+class TdClient(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val offline: Boolean = false,
+    val accountId: Int = com.pixelgram.android.account.Accounts.active(context),
+) {
+    private val secondary = accountId != com.pixelgram.android.account.Accounts.active(context)
+    internal val postMutex = kotlinx.coroutines.sync.Mutex()
     internal val logs = DebugLogs(com.pixelgram.android.feature.settings.DebugFlags.get(context, "logs"))
     private val updateFlow = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 4096)
     val updates: SharedFlow<TdApi.Object> = updateFlow.asSharedFlow()
@@ -101,7 +107,7 @@ class TdClient(private val context: Context, private val scope: CoroutineScope, 
 
     @Suppress("UNCHECKED_CAST")
     suspend fun <T : TdApi.Object> send(function: TdApi.Function<T>): T {
-        if (!PaidMessages.prepare(context, function) { runCatching { raw(it) }.getOrNull() }) {
+        if (!PaidMessages.prepare(context, function, secondary) { runCatching { raw(it) }.getOrNull() }) {
             throw TdException(TdApi.Error(400, "DECLINED_BY_USER"))
         }
         if (SensitiveRequests.isSensitive(function) && SensitiveRequests.enabled(context) && !SensitiveRequests.confirm(function)) {

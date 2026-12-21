@@ -1,0 +1,4 @@
+<resources>
+    <string name="posting_as">Отправить от имени…</string>
+    <string name="posting_failed">Не удалось отправить с этого аккаунта</string>
+</resources>

@@ -137,11 +137,29 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private val replies = HashMap<Long, TdApi.Message>()
     private val loadingReplies = HashSet<Long>()
     private var loadingHistoryPage = false
+    internal val posting = androidx.compose.runtime.mutableStateOf<PostingProfile?>(null)
+
+    private fun postMessage(reply: UiMessage?, action: suspend com.pixelgram.android.td.TdClient.(PostingProfile?) -> Unit) {
+        val author = posting.value
+        if (author == null) {
+            scope.launch { runCatching { graph.td.action(null) } }
+            return
+        }
+        graph.scope.launch {
+            try {
+                check(graph.hasPostingAccount(author.client.accountId, author.userId))
+                author.post(chatId, reply?.id ?: 0L) { action(author) }
+            } catch (_: Exception) {
+                graph.postingError()
+            }
+        }
+    }
+
     internal val composerActivity = MutableStateFlow(0)
 
     internal fun sendAction(action: TdApi.ChatAction) {
         if (chatId == graph.store.snapshot.value.meId || ui.value.channel || !ui.value.canSend) return
-        graph.td.fire(TdApi.SendChatAction(chatId, topic, null, action))
+        (posting.value?.client ?: graph.td).fire(TdApi.SendChatAction(chatId, topic, null, action))
     }
     private var readOutbox = 0L
     private val ui = MutableStateFlow(ChatUi())
@@ -538,6 +556,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun sendInline(queryId: Long, resultId: String) {
+        if (posting.value != null) return graph.postingError()
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
         scope.launch {
@@ -700,7 +719,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         val above = captionAbove && caption.text.isNotBlank() && graph.store.chat(chatId)?.type !is TdApi.ChatTypeSecret
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
-        val premium = graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true
+        val premium = posting.value?.premium ?: (graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true)
         val contents = paths.mapIndexed { index, path ->
             val body = if (index == 0) TdApi.FormattedText(caption.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(caption.entities, premium))
                 else TdApi.FormattedText("", emptyArray())
@@ -719,25 +738,23 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 showCaptionAboveMedia = aboveMedia
             }
         }
-        scope.launch {
-            runCatching {
-                val replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
-                if (contents.size == 1) {
-                    graph.td.send(TdApi.SendMessage().apply {
+        postMessage(reply) { _ ->
+            val replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+            if (contents.size == 1) {
+                this.send(TdApi.SendMessage().apply {
+                    chatId = this@ChatController.chatId
+                    topicId = topic
+                    this.replyTo = replyTo
+                    inputMessageContent = contents.first()
+                })
+            } else {
+                for (chunk in contents.chunked(AlbumLimit)) {
+                    this.send(TdApi.SendMessageAlbum().apply {
                         chatId = this@ChatController.chatId
                         topicId = topic
                         this.replyTo = replyTo
-                        inputMessageContent = contents.first()
+                        inputMessageContents = chunk.toTypedArray()
                     })
-                } else {
-                    for (chunk in contents.chunked(AlbumLimit)) {
-                        graph.td.send(TdApi.SendMessageAlbum().apply {
-                            chatId = this@ChatController.chatId
-                            topicId = topic
-                            this.replyTo = replyTo
-                            inputMessageContents = chunk.toTypedArray()
-                        })
-                    }
                 }
             }
         }
@@ -750,22 +767,20 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         if (formatted.text.isEmpty()) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
-        scope.launch {
-            val formatted = if (markdown) runCatching { graph.td.send(TdApi.ParseMarkdown(formatted)) }.getOrDefault(formatted) else formatted
-            runCatching {
-                graph.td.send(TdApi.SendMessage().apply {
-                    chatId = this@ChatController.chatId
-                    topicId = topic
-                    replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
-                    this.options = options
-                    inputMessageContent = TdApi.InputMessageText().apply {
-                        val premium = graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true
-                        this.text = TdApi.FormattedText(formatted.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(formatted.entities, premium))
-                        if (skipPreview) linkPreviewOptions = TdApi.LinkPreviewOptions().apply { isDisabled = true }
-                        clearDraft = true
-                    }
-                })
-            }
+        postMessage(reply) { profile ->
+            val formatted = if (markdown) runCatching { this.send(TdApi.ParseMarkdown(formatted)) }.getOrDefault(formatted) else formatted
+            this.send(TdApi.SendMessage().apply {
+                chatId = this@ChatController.chatId
+                topicId = topic
+                replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+                this.options = options
+                inputMessageContent = TdApi.InputMessageText().apply {
+                    val premium = profile?.premium ?: (graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true)
+                    this.text = TdApi.FormattedText(formatted.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(formatted.entities, premium))
+                    if (skipPreview) linkPreviewOptions = TdApi.LinkPreviewOptions().apply { isDisabled = true }
+                    clearDraft = profile == null
+                }
+            })
         }
     }
 
@@ -773,16 +788,14 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         if (ui.value.topicClosed) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
-        scope.launch {
-            runCatching {
-                graph.td.send(TdApi.SendMessage().apply {
-                    chatId = this@ChatController.chatId
-                    topicId = topic
-                    replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
-                    this.options = options
-                    inputMessageContent = content
-                })
-            }
+        postMessage(reply) { _ ->
+            this.send(TdApi.SendMessage().apply {
+                chatId = this@ChatController.chatId
+                topicId = topic
+                replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+                this.options = options
+                inputMessageContent = content
+            })
         }
     }
 

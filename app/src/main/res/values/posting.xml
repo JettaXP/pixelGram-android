@@ -1,0 +1,4 @@
+<resources>
+    <string name="posting_as">Send message as…</string>
+    <string name="posting_failed">Could not send from this account</string>
+</resources>

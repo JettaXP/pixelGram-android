@@ -1,0 +1,4 @@
+<resources>
+    <string name="posting_as">選擇發言身分</string>
+    <string name="posting_failed">無法使用此帳號傳送</string>
+</resources>

@@ -1,0 +1,117 @@
+package com.pixelgram.android
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.pixelgram.android.account.Accounts
+import com.pixelgram.android.feature.chat.*
+import com.pixelgram.android.td.TdClient
+import kotlinx.coroutines.*
+import org.drinkless.tdlib.TdApi
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class PostingTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private val user = TdApi.User().apply { id = 42; firstName = "Other"; lastName = "Account" }
+    private val group = TdApi.Supergroup().apply { id = 23; status = TdApi.ChatMemberStatusMember() }
+    private val type = TdApi.ChatTypeSupergroup(23, false)
+    private val chat = TdApi.Chat().apply {
+        id = -1000000000023
+        type = this@PostingTest.type
+        permissions = TdApi.ChatPermissions().apply { canSendBasicMessages = true }
+    }
+    private val switches = mutableListOf<TdApi.MessageSender>()
+    private val sent = CompletableDeferred<TdApi.SendMessage>()
+    private fun fake(client: TdClient) {
+        client.offlineReply = { call ->
+            when (call) {
+                is TdApi.GetMe -> user
+                is TdApi.GetChat -> chat
+                is TdApi.GetSupergroup -> group
+                is TdApi.GetSupergroupFullInfo -> TdApi.SupergroupFullInfo()
+                is TdApi.GetChatAvailableMessageSenders -> TdApi.ChatMessageSenders().apply {
+                    senders = arrayOf(TdApi.ChatMessageSender(TdApi.MessageSenderUser(user.id), false))
+                }
+                is TdApi.SetChatMessageSender -> {
+                    switches.add(call.messageSenderId)
+                    TdApi.Ok()
+                }
+                is TdApi.SendMessage -> {
+                    sent.complete(call)
+                    TdApi.Message()
+                }
+                else -> null
+            }
+        }
+    }
+
+    @Test fun channelRequiresSignaturesAndPostingRights() = runBlocking {
+        val client = TdClient(context, this, true)
+        fake(client)
+        type.isChannel = true
+        group.status = TdApi.ChatMemberStatusAdministrator().apply {
+            rights = TdApi.ChatAdministratorRights().apply { canPostMessages = true }
+        }
+        assertNull(client.postingProfile(chat.id, user.id))
+        group.signMessages = true
+        assertNotNull(client.postingProfile(chat.id, user.id))
+        group.signMessages = false
+        group.showMessageSender = true
+        assertNotNull(client.postingProfile(chat.id, user.id))
+        (group.status as TdApi.ChatMemberStatusAdministrator).rights.canPostMessages = false
+        assertNull(client.postingProfile(chat.id, user.id))
+    }
+
+    @Test fun rechecksMembershipAndRestoresOriginalChannel() = runBlocking {
+        val client = TdClient(context, this, true)
+        fake(client)
+        assertNull(client.postingProfile(chat.id, 123))
+        chat.messageSenderId = TdApi.MessageSenderChat(-123)
+        val profile = requireNotNull(client.postingProfile(chat.id, user.id))
+        profile.post(chat.id, 0) { assertSame(client, this) }
+        assertEquals(42L, (switches.first() as TdApi.MessageSenderUser).userId)
+        assertEquals(-123L, (switches.last() as TdApi.MessageSenderChat).chatId)
+        group.status = TdApi.ChatMemberStatusLeft()
+        var called = false
+        assertTrue(runCatching { profile.post(chat.id, 0) { called = true } }.isFailure)
+        assertFalse(called)
+        assertNull(client.postingProfile(chat.id, user.id))
+    }
+
+    @Test fun onlySelectedClientSendsAndActiveChatReceivesIncomingMessage() = runBlocking {
+        context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().putString("ids", "0,1").commit()
+        Accounts.remember(context, 1, "Other Account", "", user.id)
+        val graph = AppGraph(context, offline = true)
+        val other = graph.postingClient(1)
+        fake(other)
+        var wrongClient = false
+        graph.td.offlineReply = { if (it is TdApi.SendMessage) wrongClient = true; null }
+        val controller = ChatController(graph, chat.id, topicId = 99)
+        try {
+            controller.posting.value = requireNotNull(other.postingProfile(chat.id, user.id))
+            controller.send("Hello")
+            val request = withTimeout(5000) { sent.await() }
+            assertFalse(wrongClient)
+            assertEquals(chat.id, request.chatId)
+            assertTrue(request.topicId is TdApi.MessageTopicForum)
+            val text = request.inputMessageContent as TdApi.InputMessageText
+            assertEquals("Hello", text.text.text)
+            assertFalse(text.clearDraft)
+            val received = TdApi.Message().apply {
+                senderId = TdApi.MessageSenderUser(user.id)
+                content = TdApi.MessageText().apply { this.text = TdApi.FormattedText("Hello", emptyArray()) }
+            }.toUi(0)
+            assertFalse(received.outgoing)
+            assertEquals(user.id, received.senderId)
+        } finally {
+            controller.close()
+            graph.scope.cancel()
+        }
+    }
+}

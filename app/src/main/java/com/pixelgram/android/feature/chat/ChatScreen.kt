@@ -2913,6 +2913,10 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                 }
             }
             val sendDraft: (TdApi.MessageSendOptions?) -> Unit = send@{ options ->
+                if (controller.posting.value != null && forward != null) {
+                    graphForSend.postingError()
+                    return@send
+                }
                 val limit = if (editing != null && editing.content !is TdApi.MessageText) captionLimit else 4096
                 val formatted = draft.expanded(limit)?.formatted()
                 if (formatted == null) {
@@ -2948,6 +2952,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     Box {
                     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.graphicsLayer { alpha = if (voice.active) 0f else 1f }) {
                         val graphHere = com.pixelgram.android.LocalGraph.current
+                        if (editing == null) SenderButton(graphHere, controller, !voice.active)
                         val menuButton by androidx.compose.runtime.produceState<TdApi.BotMenuButton?>(null, controller.chatId) {
                             val bot = (graphHere.store.chat(controller.chatId)?.type as? TdApi.ChatTypePrivate)?.userId ?: return@produceState
                             if (graphHere.store.snapshot.value.users[bot]?.bot != true) return@produceState

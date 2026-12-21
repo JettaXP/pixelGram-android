@@ -1,0 +1,4 @@
+<resources>
+    <string name="posting_as">Надіслати від імені…</string>
+    <string name="posting_failed">Не вдалося надіслати з цього облікового запису</string>
+</resources>
