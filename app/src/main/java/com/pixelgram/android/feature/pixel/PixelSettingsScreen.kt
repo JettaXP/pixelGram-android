@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.AcUnit
@@ -160,6 +161,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
         "appearance" -> stringResource(R.string.pixel_appearance)
         "icons" -> stringResource(R.string.pixel_app_icon)
         "experimental" -> stringResource(R.string.pixel_experimental)
+        "conversions" -> stringResource(R.string.conversions)
         "chats" -> stringResource(R.string.pixel_chats)
         "variables" -> stringResource(R.string.variables_title)
         "translation" -> stringResource(R.string.ai_translation)
@@ -188,6 +190,7 @@ fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
                     "experimental" -> SettingsGroup {
                         SettingsSwitch(stringResource(R.string.settings_shapes), appearance.settingsShapes, { value -> graph.appearance.update { it.copy(settingsShapes = value) } }, SegmentPosition.Single, stringResource(R.string.settings_shapes_sub))
                     }
+                    "conversions" -> ConversionSettings(appearance, graph.appearance::update)
                     "chats" -> ChatsPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
                     "variables" -> VariablesPage(graph.variables(graph.store.snapshot.collectAsState().value.meId))
                     "translation" -> TranslationPage(appearance, { navigator.open(it) }) { change -> graph.appearance.update(change) }
@@ -329,7 +332,7 @@ private enum class ChatSection(vararg val titles: Int) {
         R.string.cursor_trail_front, R.string.cursor_trail_end, R.string.cursor_trail_start, R.string.cursor_blink,
         R.string.cursor_width, R.string.cursor_blink_cycle, R.string.cursor_blink_smooth),
     Messages(R.string.pixel_messages, R.string.pixel_typing_bubble, R.string.pixel_previews_above, R.string.pixel_inline_math),
-    Rates(R.string.chat_rates, R.string.rate_highlight, R.string.inline_rates),
+    Rates(R.string.conversions, R.string.conversions_sub),
     Notifications(R.string.notify_settings, R.string.notify_keep_alive),
 }
 
@@ -350,7 +353,11 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
                 ChatSection.Composer -> ComposerSettings(settings, update)
                 ChatSection.Cursor -> CursorSettings(settings, update)
                 ChatSection.Messages -> MessageSettings(settings, open, update)
-                ChatSection.Rates -> RateSettings(settings, update)
+                ChatSection.Rates -> SettingsGroup {
+                    SettingsItem(stringResource(R.string.conversions), SegmentPosition.Single,
+                        stringResource(R.string.conversions_sub), Icons.Rounded.Calculate,
+                        onClick = { open(PixelSettingsKey("conversions")) })
+                }
                 ChatSection.Notifications -> SettingsGroup(stringResource(R.string.notify_settings)) {
                     SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
                 }
@@ -457,7 +464,7 @@ private fun MessageSettings(settings: AppearanceSettings, open: (androidx.naviga
 }
 
 @Composable
-private fun RateSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+internal fun RateSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsGroup(stringResource(R.string.chat_rates)) {
         SettingsSwitch(stringResource(R.string.rate_highlight), settings.chatRates, { v -> update { it.copy(chatRates = v) } }, SegmentPosition.Top, stringResource(R.string.rate_highlight_sub))
         SettingsSwitch(stringResource(R.string.inline_rates), settings.inlineRates, { v -> update { it.copy(inlineRates = v) } }, SegmentPosition.Bottom, stringResource(R.string.inline_rates_sub))

@@ -69,6 +69,23 @@ class ChatRatesUiTest {
         }
     }
 
+    @Test fun ownUnitPickerWorksOffline() {
+        val prefs = com.pixelgram.android.util.ConversionPrefs(showOwn = true)
+        val rates = RateContext("UAH", false, false, prefs) { _, _ -> error("Unexpected currency request") }
+        show(AppGraph(context, offline = true)) {
+            ChatRatesHost(rates) {
+                PricedText(AnnotatedString("10 см"), androidx.compose.ui.graphics.Color.Blue, Modifier)
+            }
+        }
+        rule.onNodeWithText("10 см", useUnmergedTree = true).performTouchInput { click() }
+        advancePopup()
+        rule.onNodeWithText("≈ 3.94 in", substring = true).performTouchInput { click() }
+        advancePopup(400)
+        rule.onNodeWithText("100 mm").performClick()
+        advancePopup(400)
+        rule.onNodeWithText("≈ 100 mm", substring = true).assertIsDisplayed()
+    }
+
     @Test fun wrappedAmountOpensFromTheSecondLine() {
         val text = "12345 USD"
         val rates = RateContext("UAH", true, false) { _, _ -> BigDecimal("555") }
@@ -128,6 +145,23 @@ class ChatRatesUiTest {
             }
             assertEquals(listOf("EUR-UAH", "UAH-USD", "UAH-USD", "USD-UAH", "USD-UAH"), requests)
             rule.runOnIdle { rates.value = RateContext("UAH", true, false) { _, _ -> error("Disabled") } }
+            rule.runOnIdle {
+                rates.value = RateContext("UAH", false, false, com.pixelgram.android.util.ConversionPrefs(zone = "+01:00")) { _, _ -> error("Disabled") }
+            }
+            for ((query, expected) in listOf(
+                "8:00 utc-3=" to "8:00 utc-3=12:00",
+                "8 мск =" to "8 мск = 06:00",
+                "10cm=" to "10cm=3.94 in",
+                "1 cm to m=" to "1 cm to m=0.01 m",
+                "1 cm m =" to "1 cm m = 0.01 m",
+                "10 см =" to "10 см = 3.94 in",
+            )) {
+                replace(query)
+                assertEquals(expected, input.layout().layoutInput.text.text)
+                input.performTextInput(" ")
+                rule.mainClock.advanceTimeBy(500)
+                input.assertTextContains("$expected ")
+            }
             replace("8uah=")
             assertEquals("8uah=", input.layout().layoutInput.text.text)
         } finally {

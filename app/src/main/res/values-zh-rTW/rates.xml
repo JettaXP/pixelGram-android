@@ -7,4 +7,23 @@
     <string name="inline_rates_sub">輸入 8 UAH=，然後按空格鍵插入換算結果。</string>
     <string name="rate_unavailable">匯率暫不可用</string>
     <string name="rate_loading">正在載入匯率…</string>
+    <string name="conversions">換算</string>
+    <string name="conversions_sub">貨幣、時區與單位</string>
+    <string name="conv_zone">時區</string>
+    <string name="conv_device">裝置時區</string>
+    <string name="conv_time">醒目顯示含時區的時間</string>
+    <string name="conv_inline_time">時間換算建議</string>
+    <string name="conv_units">計量單位</string>
+    <string name="conv_highlight">醒目顯示含單位的數值</string>
+    <string name="conv_inline_units">單位換算建議</string>
+    <string name="conv_own">也醒目顯示我的單位</string>
+    <string name="conv_own_hint">點選結果即可選擇其他單位。</string>
+    <string name="conv_preferred">我的常用單位</string>
+    <string name="conv_alternate">常用單位換算為</string>
+    <string name="conv_length">長度</string>
+    <string name="conv_distance">距離</string>
+    <string name="conv_mass">質量</string>
+    <string name="conv_volume">液體體積</string>
+    <string name="conv_temperature">溫度</string>
+    <string name="conv_speed">速度</string>
 </resources>

@@ -6,4 +6,23 @@
     <string name="inline_rates_sub">Введите 8 UAH= и нажмите пробел, чтобы вставить результат.</string>
     <string name="rate_unavailable">Курс недоступен</string>
     <string name="rate_loading">Загрузка курса…</string>
+    <string name="conversions">Конвертация</string>
+    <string name="conversions_sub">Валюты, часовые пояса и единицы измерения</string>
+    <string name="conv_zone">Часовой пояс</string>
+    <string name="conv_device">Как на устройстве</string>
+    <string name="conv_time">Подсвечивать время с часовым поясом</string>
+    <string name="conv_inline_time">Подсказки времени</string>
+    <string name="conv_units">Единицы измерения</string>
+    <string name="conv_highlight">Подсвечивать величины</string>
+    <string name="conv_inline_units">Подсказки для величин</string>
+    <string name="conv_own">Подсвечивать и мои единицы</string>
+    <string name="conv_own_hint">Нажмите на результат, чтобы выбрать другую единицу.</string>
+    <string name="conv_preferred">Мои единицы</string>
+    <string name="conv_alternate">Мои единицы переводить в</string>
+    <string name="conv_length">Длина</string>
+    <string name="conv_distance">Расстояние</string>
+    <string name="conv_mass">Масса</string>
+    <string name="conv_volume">Объём жидкости</string>
+    <string name="conv_temperature">Температура</string>
+    <string name="conv_speed">Скорость</string>
 </resources>

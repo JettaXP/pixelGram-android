@@ -7,4 +7,23 @@
     <string name="inline_rates_sub">输入 8 UAH=，然后按空格键插入换算结果。</string>
     <string name="rate_unavailable">汇率暂不可用</string>
     <string name="rate_loading">正在加载汇率…</string>
+    <string name="conversions">换算</string>
+    <string name="conversions_sub">货币、时区和单位</string>
+    <string name="conv_zone">时区</string>
+    <string name="conv_device">设备时区</string>
+    <string name="conv_time">高亮带时区的时间</string>
+    <string name="conv_inline_time">时间换算建议</string>
+    <string name="conv_units">计量单位</string>
+    <string name="conv_highlight">高亮带单位的数值</string>
+    <string name="conv_inline_units">单位换算建议</string>
+    <string name="conv_own">也高亮我的单位</string>
+    <string name="conv_own_hint">点击结果可选择其他单位。</string>
+    <string name="conv_preferred">我的常用单位</string>
+    <string name="conv_alternate">常用单位换算为</string>
+    <string name="conv_length">长度</string>
+    <string name="conv_distance">距离</string>
+    <string name="conv_mass">质量</string>
+    <string name="conv_volume">液体体积</string>
+    <string name="conv_temperature">温度</string>
+    <string name="conv_speed">速度</string>
 </resources>

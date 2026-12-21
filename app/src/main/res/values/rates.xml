@@ -6,4 +6,23 @@
     <string name="inline_rates_sub">Type 8 UAH= and press Space to insert the conversion.</string>
     <string name="rate_unavailable">Rate unavailable</string>
     <string name="rate_loading">Loading rate…</string>
+    <string name="conversions">Conversions</string>
+    <string name="conversions_sub">Currencies, time zones and units</string>
+    <string name="conv_zone">Time zone</string>
+    <string name="conv_device">Device time zone</string>
+    <string name="conv_time">Highlight times with a time zone</string>
+    <string name="conv_inline_time">Time suggestions</string>
+    <string name="conv_units">Units of measurement</string>
+    <string name="conv_highlight">Highlight measurements</string>
+    <string name="conv_inline_units">Unit suggestions</string>
+    <string name="conv_own">Also highlight my units</string>
+    <string name="conv_own_hint">Tap the result to choose another unit.</string>
+    <string name="conv_preferred">My units</string>
+    <string name="conv_alternate">Convert my units to</string>
+    <string name="conv_length">Length</string>
+    <string name="conv_distance">Distance</string>
+    <string name="conv_mass">Mass</string>
+    <string name="conv_volume">Liquid volume</string>
+    <string name="conv_temperature">Temperature</string>
+    <string name="conv_speed">Speed</string>
 </resources>
