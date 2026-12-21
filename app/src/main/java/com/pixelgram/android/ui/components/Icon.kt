@@ -42,7 +42,7 @@ fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifi
         return
     }
     val shown = remember(custom, pack, imageVector) {
-        if (custom != null || pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
+        if (pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
     }
     androidx.compose.material3.Icon(shown, contentDescription, modifier, tint)
 }

@@ -38,6 +38,8 @@ CI does all of this automatically and caches the TDLib build.
 - [TDLib](https://github.com/tdlib/td) — Telegram Database Library
 - [Mategram](https://github.com/MG-Devs-Team/Mategram) — design ideas for the numeric keypad and swipe-to-reply
 - Material 3 Expressive by Google
+- [Telegram for Android](https://github.com/DrKLO/Telegram/blob/4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java#L4255-L4272) — holiday dates and the [tree](https://github.com/DrKLO/Telegram/blob/eee720ef5e48e1c434f4c5a83698dc4ada34aaa9/TMessagesProj/src/main/assets/emoji/1_130.png), [heart](https://github.com/DrKLO/Telegram/blob/eee720ef5e48e1c434f4c5a83698dc4ada34aaa9/TMessagesProj/src/main/assets/emoji/6_1.png) and [pumpkin](https://github.com/DrKLO/Telegram/blob/eee720ef5e48e1c434f4c5a83698dc4ada34aaa9/TMessagesProj/src/main/assets/emoji/0_117.png) artwork
+- [Google Fonts](https://fonts.google.com/metadata/fonts) — family names and categories for the font catalog
 
 ## License
 

@@ -151,6 +151,11 @@ import kotlin.math.roundToInt
 @Composable
 fun PixelSettingsScreen(graph: AppGraph, page: String, navigator: Navigator) {
     val appearance by graph.appearance.state.collectAsState()
+    when (page) {
+        "fonts" -> return FontsPage(appearance, navigator, graph.appearance::update)
+        "catalog" -> return GoogleFontsPage(navigator, graph.appearance::update)
+        "packs" -> return PacksPage(appearance, navigator::back, graph.appearance::update)
+    }
     val title = when (page) {
         "general" -> stringResource(R.string.pixel_general)
         "appearance" -> stringResource(R.string.pixel_appearance)
@@ -508,11 +513,9 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
-    Fonts(R.string.font_title),
+    Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
     Emoji(R.string.emoji_style_title),
-    AppIcon(R.string.pixel_app_icon, R.string.pixel_app_icon_sub),
     Navigation(R.string.pixel_nav_bar, R.string.pixel_panels, R.string.pixel_show_drawer, R.string.pixel_show_bottom_bar),
-    Icons(R.string.pixel_icon_pack, R.string.pixel_icons_rounded, R.string.pixel_custom_packs, R.string.pixel_import_icons),
     Tabs(R.string.pixel_nav_tabs),
     Drawer(R.string.pixel_drawer_items),
     Capsule(R.string.pixel_capsule, R.string.pixel_capsule_inset, R.string.pixel_capsule_spacing, R.string.pixel_capsule_height),
@@ -529,11 +532,9 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         items(AppearanceSection.entries, key = { it.name }) { section ->
             when (section) {
-                AppearanceSection.Fonts -> FontSettings(settings, update)
+                AppearanceSection.Tools -> AppIconSettings(open)
                 AppearanceSection.Emoji -> EmojiStyleSettings(settings, scope, update)
-                AppearanceSection.AppIcon -> AppIconSettings(open)
                 AppearanceSection.Navigation -> NavigationSettings(settings, update)
-                AppearanceSection.Icons -> IconPackSettings(settings, update)
                 AppearanceSection.Tabs -> SettingsGroup(stringResource(R.string.pixel_nav_tabs)) {
                     NavTabsEditor(settings.navTabs, settings.navOrder) { tabs, order -> update { it.copy(navTabs = tabs, navOrder = order) } }
                 }
@@ -556,21 +557,6 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
-    SettingsGroup {
-        SettingsItem(
-            stringResource(R.string.pixel_app_icon),
-            SegmentPosition.Single,
-            stringResource(R.string.pixel_app_icon_sub),
-            Icons.Rounded.Palette,
-            link = "pg://pixel/icons",
-            onClick = { open(com.pixelgram.android.nav.PixelSettingsKey("icons")) },
-            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
     }
 }
 
@@ -600,54 +586,6 @@ private fun NavigationSettings(settings: AppearanceSettings, update: ((Appearanc
         SettingsSwitch(stringResource(R.string.pixel_show_drawer), settings.showDrawer, { v -> update { it.copy(showDrawer = v) } }, SegmentPosition.Top, stringResource(R.string.pixel_show_drawer_sub), enabled = settings.showBottomBar || !settings.showDrawer)
         SettingsSwitch(stringResource(R.string.pixel_show_bottom_bar), settings.showBottomBar, { v -> update { it.copy(showBottomBar = v) } }, SegmentPosition.Bottom, stringResource(R.string.pixel_show_bottom_bar_sub), enabled = settings.showDrawer || !settings.showBottomBar)
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun IconPackSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    val customPacks = com.pixelgram.android.LocalGraph.current.iconPacks
-    val selectedPack = settings.customIconPack?.let { customPacks.installed[it] }
-    SettingsGroup(stringResource(R.string.pixel_icon_pack)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val minWidth = 70.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale + 14.dp
-            val columns = when {
-                maxWidth >= minWidth * 4 -> 4
-                maxWidth >= minWidth * 2 -> 2
-                else -> 1
-            }
-            Column {
-                com.pixelgram.android.settings.IconPack.entries.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                        row.forEachIndexed { index, pack ->
-                            ToggleButton(
-                                checked = selectedPack == null && settings.iconPack == pack,
-                                onCheckedChange = { update { it.copy(iconPack = pack, customIconPack = null) } },
-                                colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                                shapes = when {
-                                    row.size == 1 -> androidx.compose.material3.ToggleButtonDefaults.shapesFor(androidx.compose.material3.ToggleButtonDefaults.size)
-                                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    index == row.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                modifier = Modifier.weight(1f),
-                            ) { Text(pack.name) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    androidx.compose.animation.AnimatedVisibility(
-        selectedPack == null && settings.iconPack == com.pixelgram.android.settings.IconPack.Material,
-        enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-        exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-    ) {
-        SettingsGroup {
-            SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
-        }
-    }
-    CustomIconPackSection(customPacks, selectedPack) { id -> update { it.copy(customIconPack = id) } }
 }
 
 @Composable
@@ -704,10 +642,19 @@ private fun AvatarSettings(settings: AppearanceSettings, update: ((AppearanceSet
 @Composable
 internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     val applied = settings.customIcon
+    if (settings.holiday.resolve().image != null) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            HolidayPicker(settings, update)
+            LauncherPreview(settings, Modifier.padding(top = 24.dp).size(112.dp))
+            Text(stringResource(settings.holiday.resolve().label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+        }
+        return
+    }
     var picked by remember(applied) { mutableStateOf(applied ?: LauncherIcon.Google) }
     val kept = applied != null && picked == applied
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            HolidayPicker(settings, update)
             SettingsGroup {
                 SettingsSwitch(
                     stringResource(R.string.pixel_dynamic_icon),
@@ -1540,45 +1487,6 @@ private fun SlotRow(title: String, subtitle: String, value: String, tint: androi
                         },
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FontSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val failed = stringResource(R.string.font_import_failed)
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        if (com.pixelgram.android.ui.theme.AppFonts.importFont(context, uri)) update { it.copy(appFont = com.pixelgram.android.ui.theme.AppFonts.CustomKey, fontStamp = it.fontStamp + 1) }
-        else android.widget.Toast.makeText(context, failed, android.widget.Toast.LENGTH_SHORT).show()
-    }
-    val options = listOf(
-        com.pixelgram.android.ui.theme.AppFonts.GoogleSansKey to R.string.font_google_sans,
-        com.pixelgram.android.ui.theme.AppFonts.FlexKey to R.string.font_google_sans_flex,
-        com.pixelgram.android.ui.theme.AppFonts.SystemKey to R.string.font_system,
-        com.pixelgram.android.ui.theme.AppFonts.CustomKey to R.string.font_custom,
-    )
-    SettingsGroup(stringResource(R.string.font_title)) {
-        options.forEachIndexed { index, (key, label) ->
-            val family by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(null, key, settings.fontStamp) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    value = com.pixelgram.android.ui.theme.AppFonts.family(context, key, com.pixelgram.android.ui.theme.AppFonts.EmojiSystem)
-                }
-            }
-            val selected = settings.appFont == key
-            SettingsItem(
-                stringResource(label),
-                segmentPosition(index, options.size),
-                if (key == com.pixelgram.android.ui.theme.AppFonts.CustomKey) stringResource(R.string.font_custom_sub) else null,
-                onClick = {
-                    if (key == com.pixelgram.android.ui.theme.AppFonts.CustomKey) picker.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream"))
-                    else update { it.copy(appFont = key) }
-                },
-                headlineContent = { Text(stringResource(label), fontFamily = family, style = MaterialTheme.typography.bodyLarge) },
-            ) {
-                androidx.compose.material3.RadioButton(selected = selected, onClick = null)
             }
         }
     }

@@ -240,6 +240,71 @@ class MessagePreviewTest {
         }
     }
 
+    @Test fun fontScreenSelectsSystemAndUndoesChange() {
+        val graph = AppGraph(context, offline = true)
+        val original = graph.appearance.state.value.appFont
+        rule.setContent {
+            PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    AppNavigation(graph, listOf(MainKey, PixelSettingsKey("appearance")))
+                }
+            }
+        }
+        fun item(id: Int) = rule.onNodeWithText(context.getString(id))
+        item(R.string.font_title).performClick()
+        item(R.string.font_builtin).assertIsDisplayed()
+        rule.onNodeWithText("pixelgram.jettax.xyz", substring = true).assertIsDisplayed()
+        capture("font-page")
+        item(R.string.font_system).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.appFont == "system" }
+        item(R.string.font_undo).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.appFont == original }
+        item(R.string.font_add).performScrollTo().performClick()
+        item(R.string.font_custom).assertIsDisplayed()
+        item(R.string.font_google).assertIsDisplayed()
+    }
+
+    @Test fun holidayPickerChangesTheActiveAliasAndRestoresBase() {
+        val graph = AppGraph(context, offline = true)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.collectAsState().value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    AppNavigation(graph, listOf(MainKey, PixelSettingsKey("icons")))
+                }
+            }
+        }
+        fun item(id: Int) = rule.onNodeWithText(context.getString(id))
+        fun selected(alias: String) = context.packageManager.getComponentEnabledSetting(
+            android.content.ComponentName(context, "com.pixelgram.android.Launcher$alias")
+        ) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        item(R.string.holiday_title).performClick()
+        item(R.string.holiday_halloween).performClick()
+        rule.waitUntil(5000) { selected("Halloween") }
+        capture("holiday-page")
+        item(R.string.holiday_title).performClick()
+        item(R.string.holiday_default).performClick()
+        rule.waitUntil(5000) { selected("Default") && !selected("Halloween") }
+    }
+
+    @Test fun fontFamilyImportIsAtomic() {
+        val library = com.pixelgram.android.ui.theme.FontLibrary
+        fun font(name: String, resource: Int): android.net.Uri {
+            val file = File(context.cacheDir, name)
+            context.resources.openRawResource(resource).use { input -> file.outputStream().use { input.copyTo(it) } }
+            return android.net.Uri.fromFile(file)
+        }
+        val regular = font("Sample-Regular.ttf", R.font.google_sans_regular)
+        val bold = font("Sample-Bold.ttf", R.font.google_sans_bold)
+        val id = library.importFiles(context, listOf(regular, bold))
+        assertEquals("Sample", library.label(context, id))
+        assertEquals(2, library.files(context, id).size)
+        val invalid = File(context.cacheDir, "Sample-invalid.ttf").apply { writeText("invalid") }
+        assertTrue(runCatching { library.importFiles(context, listOf(regular, android.net.Uri.fromFile(invalid))) }.isFailure)
+        assertEquals(listOf(id), library.installed(context))
+        library.remove(context, id)
+        assertTrue(library.installed(context).isEmpty())
+    }
+
     @Test fun swipeShowsPreviousSettingsAndCanCancelOrFinish() {
         val graph = AppGraph(context, offline = true)
         rule.setContent {

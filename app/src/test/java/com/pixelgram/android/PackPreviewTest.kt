@@ -12,7 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.DocumentRow
-import com.pixelgram.android.feature.pixel.AppearancePage
+import com.pixelgram.android.feature.pixel.PacksPage
 import com.pixelgram.android.settings.IconPack
 import com.pixelgram.android.settings.ThemeMode
 import com.pixelgram.android.ui.components.Notice
@@ -102,7 +102,7 @@ class PackPreviewTest {
             val prefs = graph.appearance.state.collectAsState().value
             PixelTheme(prefs.copy(dynamicColor = false)) {
                 CompositionLocalProvider(LocalGraph provides graph) {
-                    Surface { AppearancePage(prefs, update = graph.appearance::update) }
+                    Surface { PacksPage(prefs, {}, update = graph.appearance::update) }
                 }
             }
         }
@@ -111,15 +111,20 @@ class PackPreviewTest {
         list.performScrollToNode(hasText(imported.name))
         val row = rule.onNodeWithText(imported.name)
         row.performScrollTo().assertIsSelected()
-        rule.onNodeWithText(context.getString(R.string.pixel_import_icons)).performScrollTo()
+        rule.onNodeWithContentDescription(context.getString(R.string.pixel_import_icons)).assertIsDisplayed()
         val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
         File(dir, "icon-packs.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        list.performScrollToNode(hasText("Solar"))
         rule.onNodeWithText("Solar").performScrollTo().performClick()
-        rule.waitUntil(5000) { graph.appearance.state.value.let { it.iconPack == IconPack.Solar && it.customIconPack == null } }
-        row.performScrollTo().assertIsNotSelected().performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.let { it.iconPack == IconPack.Solar && it.customIconPack == imported.id } }
+        list.performScrollToNode(hasText(imported.name))
+        row.performScrollTo().assertIsSelected().performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.customIconPack == null }
+        row.assertIsNotSelected().performClick()
         rule.waitUntil(5000) { graph.appearance.state.value.customIconPack == imported.id }
         row.assertIsSelected()
-        rule.onNodeWithContentDescription(context.getString(R.string.pixel_remove_icons, imported.name)).performClick()
+        row.performTouchInput { longClick() }
+        rule.onNodeWithText(context.getString(R.string.action_delete)).performClick()
         rule.onNodeWithText(context.getString(R.string.action_remove)).performClick()
         rule.waitUntil(5000) { graph.iconPacks.installed.isEmpty() && graph.appearance.state.value.customIconPack == null }
         row.assertDoesNotExist()

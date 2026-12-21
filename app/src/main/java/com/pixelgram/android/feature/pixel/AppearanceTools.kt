@@ -1,0 +1,176 @@
+package com.pixelgram.android.feature.pixel
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.pixelgram.android.LocalGraph
+import com.pixelgram.android.R
+import com.pixelgram.android.nav.PixelSettingsKey
+import com.pixelgram.android.settings.*
+import com.pixelgram.android.ui.components.*
+import com.pixelgram.android.ui.components.Icon
+import com.pixelgram.android.ui.theme.LocalAppearance
+
+internal typealias AppearanceChange = ((AppearanceSettings) -> AppearanceSettings) -> Unit
+
+@Composable
+internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit) {
+    val settings = LocalAppearance.current
+    val holiday = settings.holiday.resolve()
+    SettingsGroup {
+        SettingsItem(
+            stringResource(R.string.pixel_app_icon), SegmentPosition.Top,
+            stringResource(if (holiday.alias != null) holiday.label else if (settings.dynamicIcon) R.string.pixel_dynamic_icon else settings.customIcon?.label ?: R.string.holiday_default),
+            Icons.Rounded.Palette, link = "pg://pixel/icons", onClick = { open(PixelSettingsKey("icons")) },
+        ) {
+            LauncherPreview(settings, Modifier.size(36.dp))
+        }
+        SettingsItem(stringResource(R.string.pixel_icon_pack), SegmentPosition.Middle, icon = Icons.Rounded.Category,
+            subtitle = settings.iconPack.name, link = "pg://pixel/packs", onClick = { open(PixelSettingsKey("packs")) })
+        SettingsItem(stringResource(R.string.font_title), SegmentPosition.Bottom, fontLabel(settings.appFont),
+            Icons.Rounded.TextFields, link = "pg://pixel/fonts", onClick = { open(PixelSettingsKey("fonts")) })
+    }
+}
+
+@Composable
+internal fun LauncherPreview(settings: AppearanceSettings, modifier: Modifier) {
+    val context = LocalContext.current
+    val resource = when (settings.holiday.resolve()) {
+        Holiday.NewYear -> R.mipmap.ic_launcher_newyear
+        Holiday.Halloween -> R.mipmap.ic_launcher_halloween
+        Holiday.Valentine -> R.mipmap.ic_launcher_valentine
+        else -> when {
+            settings.dynamicIcon -> R.mipmap.ic_launcher_dynamic
+            settings.customIcon == LauncherIcon.Google -> R.mipmap.ic_launcher_google
+            settings.customIcon == LauncherIcon.Glitch -> R.mipmap.ic_launcher_glitch
+            settings.customIcon == LauncherIcon.Beatblock -> R.mipmap.ic_launcher_beatblock
+            else -> R.mipmap.ic_launcher
+        }
+    }
+    val bitmap = remember(context, resource) {
+        requireNotNull(context.getDrawable(resource)).toBitmap(256, 256).asImageBitmap()
+    }
+    Icon(bitmap, null, modifier, tint = Color.Unspecified)
+}
+
+private val Holiday.symbol get() = when (this) {
+    Holiday.Automatic -> Icons.Rounded.CalendarMonth
+    Holiday.Default -> Icons.Rounded.Block
+    Holiday.NewYear -> Icons.Rounded.AcUnit
+    Holiday.Valentine -> Icons.Rounded.FavoriteBorder
+    Holiday.Halloween -> Icons.Rounded.Nightlight
+}
+
+@Composable
+internal fun HolidayPicker(settings: AppearanceSettings, update: AppearanceChange) {
+    var expanded by remember { mutableStateOf(false) }
+    SettingsGroup {
+        Box {
+            SettingsItem(stringResource(R.string.holiday_title), SegmentPosition.Single, stringResource(settings.holiday.label),
+                settings.holiday.symbol, onClick = { expanded = true }) {
+                Icon(Icons.Rounded.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, { expanded = false }) {
+                Holiday.entries.forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(mode.label)) },
+                        leadingIcon = {
+                            if (mode.image != null) Icon(painterResource(mode.image), null, Modifier.size(24.dp), tint = Color.Unspecified)
+                            else Icon(mode.symbol, null)
+                        },
+                        trailingIcon = { if (settings.holiday == mode) Icon(Icons.Rounded.Check, null) },
+                        onClick = {
+                            expanded = false
+                            update { it.copy(holiday = mode) }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PackGrid(content: @Composable (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(2) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(2) { column -> Box(Modifier.size(18.dp)) { content(row * 2 + column) } }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: AppearanceChange) {
+    val packs = LocalGraph.current.iconPacks
+    val context = LocalContext.current
+    var importing by remember { mutableStateOf<android.net.Uri?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importing = it }
+    importing?.let { uri -> IconPackInstaller(uri) { importing = null } }
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(title = { Text(stringResource(R.string.pixel_icon_pack)) },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } })
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Rounded.Add, stringResource(R.string.pixel_import_icons))
+            }
+        },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 110.dp)) {
+            item {
+                SettingsGroup(stringResource(R.string.pack_base)) {
+                    val examples = listOf(Icons.Rounded.Chat, Icons.Rounded.Link, Icons.Rounded.PushPin, Icons.Rounded.Image)
+                    IconPack.entries.forEachIndexed { index, pack ->
+                        SegmentedListItem(
+                            colors = com.pixelgram.android.ui.components.segmentedColors(),
+                            selected = settings.iconPack == pack,
+                            onClick = { update { it.copy(iconPack = pack) } },
+                            shapes = ListItemDefaults.segmentedShapes(index, IconPack.entries.size),
+                            leadingContent = {
+                                PackGrid { i ->
+                                    val glyph = remember(pack, i) {
+                                        if (pack == IconPack.Material) examples[i] else IconPacks.icon(context, pack, examples[i])
+                                    }
+                                    androidx.compose.material3.Icon(glyph, null, Modifier.size(18.dp))
+                                }
+                            },
+                            supportingContent = { Text(when (pack) {
+                                IconPack.Material -> "Google"
+                                IconPack.Telegram -> "Telegram"
+                                IconPack.Solar -> "@Design480"
+                                IconPack.Remix -> "Remix-Design"
+                            }) },
+                            trailingContent = { RadioButton(settings.iconPack == pack, null) },
+                        ) { Text(pack.name) }
+                    }
+                    Text(stringResource(R.string.pack_fallback), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (settings.iconPack == IconPack.Material) SettingsGroup {
+                    SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
+                }
+            }
+            item {
+                CustomIconPackSection(packs, packs.installed[settings.customIconPack]) { id -> update { it.copy(customIconPack = id) } }
+            }
+        }
+    }
+}

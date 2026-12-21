@@ -45,8 +45,7 @@ object AppFonts {
         return when (font) {
             SystemKey -> FontFamily.Default
             FlexKey -> FontFamily(FlexFonts.map { (res, w) -> androidx.compose.ui.text.font.Font(res, androidx.compose.ui.text.font.FontWeight(w)) })
-            CustomKey -> customFile(context).takeIf { it.isFile }?.let { runCatching { FontFamily(androidx.compose.ui.text.font.Typeface(Typeface.createFromFile(it))) }.getOrNull() } ?: GoogleSans
-            else -> GoogleSans
+            else -> FontLibrary.files(context, font).firstOrNull()?.let { runCatching { FontFamily(androidx.compose.ui.text.font.Typeface(Typeface.createFromFile(it))) }.getOrNull() } ?: GoogleSans
         }
     }
 
@@ -61,10 +60,14 @@ object AppFonts {
         val main = when (font) {
             SystemKey -> null
             FlexKey -> resFamily(FlexFonts)
-            CustomKey -> customFile(context).takeIf { it.isFile }?.let { file ->
-                runCatching { android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(file).build()).build() }.getOrNull()
-            } ?: sans
-            else -> sans
+            else -> {
+                val faces = FontLibrary.files(context, font).mapNotNull { file ->
+                    runCatching { android.graphics.fonts.Font.Builder(file).build() }.getOrNull()
+                }.distinctBy { it.style }
+                if (faces.isEmpty()) sans else android.graphics.fonts.FontFamily.Builder(faces.first()).apply {
+                    faces.drop(1).forEach { addFont(it) }
+                }.build()
+            }
         }
         val emojiFamily = emoji?.let { file -> runCatching { android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(file).build()).build() }.getOrNull() }
         if (main == null && emojiFamily == null) return null
@@ -172,11 +175,4 @@ object AppFonts {
         }
         walk(root)
     }
-
-    fun importFont(context: Context, uri: android.net.Uri): Boolean = runCatching {
-        val target = customFile(context).apply { parentFile?.mkdirs() }
-        context.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
-        Typeface.createFromFile(target)
-        true
-    }.getOrDefault(false)
 }
