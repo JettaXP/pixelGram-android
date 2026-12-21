@@ -2281,7 +2281,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             state = state,
             preferredItemWidth = 186.dp,
             modifier = width.fillMaxWidth().height(205.dp),
-            itemSpacing = 8.dp,
+            itemSpacing = 4.dp,
             contentPadding = PaddingValues(0.dp),
         ) { index ->
             val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
@@ -2289,7 +2289,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
             Box(
                 Modifier.height(205.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .maskClip(RoundedCornerShape(16.dp))
                     .clickable {
                         if (state.currentItem == index) open(index)
                         else scope.launch { state.animateScrollToItem(index) }

@@ -91,6 +91,41 @@ class PackPreviewTest {
         check(graph.iconPacks.installed.size == 1)
     }
 
+    @Config(qualifiers = "ru-w412dp-h1000dp-xhdpi")
+    @Test fun roundedSettingAnimatesInBothDirections() {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext<Application>(), offline = true)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = androidx.compose.runtime.mutableStateOf(graph.appearance.state.value.copy(iconPack = IconPack.Solar))
+        rule.setContent {
+            PixelTheme(prefs.value) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface { PacksPage(prefs.value, {}, update = { change -> prefs.value = change(prefs.value) }) }
+                }
+            }
+        }
+        val rounded = rule.onNodeWithText(context.getString(R.string.pixel_icons_rounded))
+        val below = rule.onNodeWithText(context.getString(R.string.pixel_custom_packs))
+        fun top() = below.fetchSemanticsNode().boundsInRoot.top
+        rounded.assertDoesNotExist()
+        val collapsed = top()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Material").performClick()
+        fun frames() = List(12) {
+            rule.mainClock.advanceTimeByFrame()
+            top()
+        }
+        val opening = frames()
+        rule.mainClock.advanceTimeBy(1000)
+        rounded.assertIsDisplayed()
+        val expanded = top()
+        check(opening.any { it > collapsed && it < expanded }) { "opening $opening, range $collapsed..$expanded" }
+        rule.onNodeWithText("Solar").performClick()
+        val closing = frames()
+        check(closing.any { it > collapsed && it < expanded }) { "closing $closing, range $collapsed..$expanded" }
+        rule.mainClock.autoAdvance = true
+        rounded.assertDoesNotExist()
+    }
+
     @Test fun switchBetweenInstalledAndBuiltInPacks() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val graph = AppGraph(context, offline = true)

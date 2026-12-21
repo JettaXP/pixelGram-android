@@ -2,7 +2,17 @@ package com.pixelgram.android.feature.pixel
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.lazy.LazyColumn
@@ -142,6 +152,7 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
             item {
                 SettingsGroup(stringResource(R.string.pack_base)) {
                     val examples = listOf(Icons.Rounded.Chat, Icons.Rounded.Link, Icons.Rounded.PushPin, Icons.Rounded.Image)
+                    val filled = listOf(Icons.Filled.Chat, Icons.Filled.Link, Icons.Filled.PushPin, Icons.Filled.Image)
                     IconPack.entries.forEachIndexed { index, pack ->
                         val selected = custom == null && settings.iconPack == pack
                         SegmentedListItem(
@@ -151,10 +162,14 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                             shapes = ListItemDefaults.segmentedShapes(index, IconPack.entries.size),
                             leadingContent = {
                                 PackGrid { i ->
-                                    val glyph = remember(pack, i) {
-                                        if (pack == IconPack.Material) examples[i] else IconPacks.icon(context, pack, examples[i])
+                                    if (pack == IconPack.Material) {
+                                        Crossfade(settings.materialRounded, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "materialIcon") { rounded ->
+                                            androidx.compose.material3.Icon(if (rounded) examples[i] else filled[i], null, Modifier.size(18.dp))
+                                        }
+                                    } else {
+                                        val glyph = remember(pack, i) { IconPacks.icon(context, pack, examples[i]) }
+                                        androidx.compose.material3.Icon(glyph, null, Modifier.size(18.dp))
                                     }
-                                    androidx.compose.material3.Icon(glyph, null, Modifier.size(18.dp))
                                 }
                             },
                             supportingContent = { Text(when (pack) {
@@ -168,8 +183,15 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                     }
                     Text(stringResource(R.string.pack_fallback), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (custom == null && settings.iconPack == IconPack.Material) SettingsGroup {
-                    SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
+                val motion = MaterialTheme.motionScheme
+                AnimatedVisibility(
+                    visible = custom == null && settings.iconPack == IconPack.Material,
+                    enter = expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
+                    exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
+                ) {
+                    SettingsGroup {
+                        SettingsSwitch(stringResource(R.string.pixel_icons_rounded), settings.materialRounded, { v -> update { it.copy(materialRounded = v) } }, SegmentPosition.Single, stringResource(R.string.pixel_icons_rounded_sub))
+                    }
                 }
             }
             item {

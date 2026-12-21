@@ -131,6 +131,8 @@ class ChatLayoutTest {
         var selected = -1
         graph.appearance.update { it.copy(photoCarousel = true) }
         show { Box(Modifier.fillMaxSize()) { PhotoGrid(photos, emptyMap(), {}, { _, index -> selected = index }) } }
+        rule.onNodeWithContentDescription("Photo 1").assertIsDisplayed()
+        capture("carousel-start")
         rule.onNodeWithContentDescription("Photo 1").performClick()
         assertEquals(0, selected)
         rule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeLeft() }
