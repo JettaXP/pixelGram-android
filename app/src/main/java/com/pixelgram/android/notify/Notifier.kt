@@ -53,7 +53,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
     private val scopes = ConcurrentHashMap<Class<*>, TdApi.ScopeNotificationSettings>()
     private val delivered = DeliveredMessages()
 
-    private class Line(val text: String, val time: Long, val sender: String, val senderId: Long, val preview: android.net.Uri? = null)
+    private class Line(val text: String, val time: Long, val sender: String, val senderId: Long, val preview: android.net.Uri? = null, val topic: Int = 0, val source: Long = 0L)
 
     init {
         createChannels(context)
@@ -107,7 +107,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         }
         val sender = if (chat.type is TdApi.ChatTypePrivate) store.displayTitle(chat) else push.senderName.orEmpty().ifBlank { chat.title }
         val senderId = (push.senderId as? TdApi.MessageSenderUser)?.userId ?: chatId
-        deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId, preview), silent)
+        deliver(chat, push.messageId, Line(body, date * 1000L, sender, senderId, preview, source = push.messageId), silent)
     }
 
     private suspend fun onMessage(message: TdApi.Message, silent: Boolean = false) {
@@ -133,7 +133,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
             else -> null
         }
         val body = if (preview == null) text.ifBlank { context.getString(kindLabel(kind)) } else text
-        deliver(chat, message.id, Line(body, message.date * 1000L, sender, senderId, preview), silent)
+        deliver(chat, message.id, Line(body, message.date * 1000L, sender, senderId, preview, (message.topicId as? TdApi.MessageTopicForum)?.forumTopicId ?: 0), silent)
     }
 
     private fun thumbnail(photo: TdApi.Photo?, video: TdApi.Video?): android.net.Uri? = runCatching {
@@ -168,7 +168,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         val avatar = chatAvatar(chat) ?: letterAvatar(store.displayTitle(chat))
         val avatarIcon = IconCompat.createWithBitmap(avatar)
         val chatPerson = Person.Builder().setName(store.displayTitle(chat)).setKey(chat.id.toString()).setIcon(avatarIcon).setImportant(true).build()
-        val shortcutIntent = Intent(context, MainActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id)
+        val shortcutIntent = Intent(context, MainActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id).putExtra("forum_topic", lines.lastOrNull()?.topic ?: 0).putExtra("source_message", lines.lastOrNull()?.source ?: 0L)
         runCatching {
             androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(
                 context,
@@ -195,7 +195,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
         val id = chat.id.hashCode()
         val open = PendingIntent.getActivity(
             context, id,
-            Intent(context, MainActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(context, MainActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id).putExtra("forum_topic", lines.lastOrNull()?.topic ?: 0).putExtra("source_message", lines.lastOrNull()?.source ?: 0L).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val replyInput = RemoteInput.Builder(KeyReply).setLabel(context.getString(R.string.notify_reply)).build()
@@ -226,7 +226,7 @@ class Notifier(private val context: Context, private val td: TdClient, private v
                     NotificationCompat.BubbleMetadata.Builder(
                         PendingIntent.getActivity(
                             context, id + 2,
-                            Intent(context, com.pixelgram.android.BubbleActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id).setData(android.net.Uri.parse("pixelgram://bubble/" + chat.id)),
+                            Intent(context, com.pixelgram.android.BubbleActivity::class.java).setAction(OpenChatAction).putExtra(ExtraChat, chat.id).putExtra("forum_topic", lines.lastOrNull()?.topic ?: 0).putExtra("source_message", lines.lastOrNull()?.source ?: 0L).setData(android.net.Uri.parse("pixelgram://bubble/" + chat.id)),
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                         ),
                         avatarIcon,

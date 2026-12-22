@@ -63,7 +63,7 @@ object Updater {
     }
 
     fun check(scope: CoroutineScope) {
-        if (state is UpdateState.Checking || state is UpdateState.Downloading) return
+        if (state is UpdateState.Ready || state is UpdateState.Checking || state is UpdateState.Downloading) return
         state = UpdateState.Checking
         job = scope.launch {
             val started = System.currentTimeMillis()
@@ -113,7 +113,7 @@ object Updater {
         if (context.getExternalFilesDir(null) != null) request.setDestinationInExternalFilesDir(context, null, "updates/pixelGram-${available.build}.apk")
         else request.setDestinationUri(Uri.fromFile(target))
         val id = dm.enqueue(request)
-        prefs(context).edit().putLong("id", id).putInt("build", available.build).putString("version", available.version).apply()
+        prefs(context).edit().remove("completed").putLong("id", id).putInt("build", available.build).putString("version", available.version).apply()
         state = UpdateState.Downloading(available.build, 0f, available.version)
         poll(context, scope)
     }
@@ -121,8 +121,15 @@ object Updater {
     fun resume(context: Context, scope: CoroutineScope) {
         if (state is UpdateState.Downloading || state is UpdateState.Ready) return
         val p = prefs(context)
-        if (p.getLong("id", 0L) == 0L) return
         val build = p.getInt("build", 0)
+        if (build <= BuildConfig.VERSION_CODE) return
+        if (p.getLong("id", 0L) == 0L) {
+            val file = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates/pixelGram-$build.apk")
+            if (p.getInt("completed", 0) == build && file.length() > 0) {
+                state = UpdateState.Ready(build, file, p.getString("version", null) ?: build.toString())
+            }
+            return
+        }
         val version = p.getString("version", build.toString()) ?: build.toString()
         state = UpdateState.Downloading(build, 0f, version)
         poll(context, scope)
@@ -136,11 +143,6 @@ object Updater {
         val version = p.getString("version", build.toString()) ?: build.toString()
         val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates")
         val target = File(dir, "pixelGram-$build.apk")
-        if (target.exists() && target.length() > 0) {
-            state = UpdateState.Ready(build, target, version)
-            p.edit().remove("id").apply()
-            return
-        }
         job = scope.launch {
             val dm = context.getSystemService(DownloadManager::class.java) ?: return@launch
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -162,12 +164,12 @@ object Updater {
                     break
                 }
                 val (status, done, total) = query
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                if (status == DownloadManager.STATUS_SUCCESSFUL && target.length() > 0) {
                     state = UpdateState.Ready(build, target, version)
-                    p.edit().remove("id").apply()
+                    p.edit().remove("id").putInt("completed", build).apply()
                     break
                 }
-                if (status == DownloadManager.STATUS_FAILED) {
+                if (status == DownloadManager.STATUS_FAILED || status == DownloadManager.STATUS_SUCCESSFUL) {
                     state = UpdateState.Failed("download failed")
                     p.edit().remove("id").apply()
                     dm.remove(id)

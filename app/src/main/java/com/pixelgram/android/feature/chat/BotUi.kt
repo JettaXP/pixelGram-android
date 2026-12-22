@@ -70,12 +70,38 @@ object ComposerRequests {
 }
 
 object WebApps {
+    var preview by mutableStateOf<android.graphics.Bitmap?>(null)
+        private set
+
+    fun minimize(window: android.view.Window?, browser: WebView) {
+        val page = open ?: return
+        preview = null
+        if (window != null && browser.width > 0 && browser.height > 0 &&
+            window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE == 0) {
+            runCatching {
+                val pos = IntArray(2)
+                browser.getLocationInWindow(pos)
+                val rect = android.graphics.Rect(pos[0], pos[1], pos[0] + browser.width, pos[1] + browser.height)
+                val scale = minOf(1f, 900f / maxOf(browser.width, browser.height))
+                val bitmap = android.graphics.Bitmap.createBitmap(
+                    (browser.width * scale).toInt().coerceAtLeast(1),
+                    (browser.height * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+                android.view.PixelCopy.request(window, rect, bitmap, { result ->
+                    if (result == android.view.PixelCopy.SUCCESS && open === page && minimized &&
+                        !com.pixelgram.android.feature.security.PasscodeLock.locked) preview = bitmap
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+            }
+        }
+        minimized = true
+    }
+
     var minimized by mutableStateOf(false)
     private var current by mutableStateOf<Pair<String, String>?>(null)
     var open: Pair<String, String>?
         get() = current
         set(value) {
             current = value
+            preview = null
             minimized = false
         }
 }
@@ -272,7 +298,8 @@ fun WebAppHost() {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
                     IconButton(onClick = { WebApps.open = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_close)) }
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    MinimizeButton { WebApps.minimized = true }
+                    val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                    MinimizeButton { WebApps.minimize(window, browser) }
                 }
                 androidx.compose.runtime.key(browser) {
                     AndroidView(modifier = Modifier.fillMaxSize(), factory = {

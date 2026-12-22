@@ -1,6 +1,7 @@
 package com.pixelgram.android.feature.settings
 
 import android.content.Context
+import androidx.compose.foundation.clickable
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -214,7 +215,30 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
         }
     }
     SettingsGroup {
-        SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Top, stringResource(R.string.pixel_double_tap_sub), onClick = { navigator.open(QuickReactionKey) }) {
+        var choosing by remember { mutableStateOf(false) }
+        val choices = mapOf("reaction" to R.string.pixel_double_tap, "reply" to R.string.action_reply,
+            "save" to R.string.drawer_saved, "none" to R.string.tap_none)
+        SettingsItem(stringResource(R.string.tap_behavior), SegmentPosition.Top,
+            stringResource(choices[settings.doubleTapAction] ?: R.string.pixel_double_tap), onClick = { choosing = true })
+        if (choosing) AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.tap_behavior)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    choices.forEach { (action, label) ->
+                        val pick = {
+                            store.update { it.copy(doubleTapAction = action) }
+                            choosing = false
+                        }
+                        ListItem(Modifier.clickable(onClick = pick),
+                            leadingContent = { RadioButton(settings.doubleTapAction == action, null) }) { Text(stringResource(label)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+        SettingsSwitch(stringResource(R.string.topic_tabs), settings.forumTabs, { enabled -> store.update { it.copy(forumTabs = enabled) } }, SegmentPosition.Middle)
+        if (settings.doubleTapAction == "reaction") SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Middle, stringResource(R.string.pixel_double_tap_sub), onClick = { navigator.open(QuickReactionKey) }) {
             com.pixelgram.android.feature.chat.ReactionGlyph(settings.doubleTapEmoji, 26.dp)
         }
         SettingsSwitch(stringResource(R.string.theme_replies), settings.themeReplies, { enabled -> store.update { it.copy(themeReplies = enabled) } }, SegmentPosition.Middle)

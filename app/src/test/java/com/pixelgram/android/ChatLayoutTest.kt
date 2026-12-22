@@ -117,6 +117,48 @@ class ChatLayoutTest {
         }
     }
 
+    @Test fun senderMenuTouchesAnchorAndStaysInsideWindow() {
+        val size = androidx.compose.ui.unit.IntSize(400, 800)
+        val menu = androidx.compose.ui.unit.IntSize(300, 440)
+        val anchor = androidx.compose.ui.unit.IntRect(14, 650, 62, 698)
+        val pos = SenderPosition.calculatePosition(anchor, size, androidx.compose.ui.unit.LayoutDirection.Ltr, menu)
+        assertEquals(anchor.top, pos.y + menu.height)
+        assertEquals(anchor.left, pos.x)
+        val rtl = SenderPosition.calculatePosition(androidx.compose.ui.unit.IntRect(330, 300, 378, 348), size,
+            androidx.compose.ui.unit.LayoutDirection.Rtl, menu)
+        assertEquals(378, rtl.x + menu.width)
+        assertEquals(0, rtl.y)
+    }
+
+    @Test fun pythonSettingsFitInsideSettingsScaffold() {
+        val navigator = Navigator(mutableStateListOf<NavKey>(PixelSettingsKey("python")))
+        show { com.pixelgram.android.feature.pixel.PixelSettingsScreen(graph, "python", navigator) }
+        rule.onNodeWithText("Local .py commands").assertExists()
+        capture("python-settings")
+    }
+
+    @Test fun minimizedPanelsShareOneBarAndCloseTogether() {
+        try {
+            DocumentViewer.path = "sample.py"
+            DocumentViewer.minimized = true
+            WebApps.open = "Bot" to "https://example.org"
+            WebApps.minimized = true
+            show { PanelStack { androidx.compose.material3.Text("Chat") } }
+            rule.onNodeWithText("+1").assertExists()
+            rule.onNodeWithText("Bot").performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText("Close all tabs").assertIsDisplayed()
+            capture("recent-panels")
+            rule.onNodeWithText("Close all tabs").performClick()
+            rule.waitForIdle()
+            assertNull(WebApps.open)
+            assertNull(DocumentViewer.path)
+        } finally {
+            WebApps.open = null
+            DocumentViewer.path = null
+        }
+    }
+
     @Test fun officialCarouselOpensTheSelectedPhoto() {
         val image = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "carousel.png")
         image.outputStream().use {

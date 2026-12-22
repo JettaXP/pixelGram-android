@@ -63,6 +63,10 @@ internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit
 @Composable
 internal fun LauncherPreview(settings: AppearanceSettings, modifier: Modifier) {
     val context = LocalContext.current
+    if (!settings.dynamicIcon && settings.customIcon == LauncherIcon.Terminal) {
+        Icon(androidx.compose.ui.res.painterResource(R.drawable.pixelgram_terminal12), null, modifier, tint = Color.Unspecified)
+        return
+    }
     val resource = when {
         settings.dynamicIcon -> R.mipmap.ic_launcher_dynamic
         settings.customIcon == LauncherIcon.Google -> R.mipmap.ic_launcher_google

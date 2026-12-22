@@ -80,6 +80,42 @@ internal object PythonEngine {
         }
     }
 
+    data class Library(val name: String, val version: String, val filename: String, val dependencies: List<String>, val installed: Boolean)
+
+    fun libraries(context: Context): List<Library> {
+        val dir = directory(context)
+        val catalog = JSONObject(File(dir, "pyodide-lock.json").readText()).getJSONObject("packages")
+        val files = dir.list().orEmpty().toSet()
+        return catalog.keys().asSequence().mapNotNull { key ->
+            val item = catalog.getJSONObject(key)
+            val filename = item.getString("file_name")
+            if (!filename.endsWith(".whl")) return@mapNotNull null
+            val deps = item.getJSONArray("depends")
+            Library(key, item.optString("version"), filename, List(deps.length()) { deps.getString(it) }, filename in files)
+        }.sortedWith(compareByDescending<Library> { it.installed }.thenBy { it.name }).toList()
+    }
+
+    fun remove(context: Context, library: Library?) {
+        if (PythonConsole.session != null) return
+        start { removeFiles(context, library) }
+    }
+
+    internal fun removeFiles(context: Context, library: Library?) {
+        val dir = directory(context)
+        if (library == null) {
+            for (file in dir.listFiles().orEmpty()) {
+                if (file.isFile && (file.name in core || file.name.endsWith(".whl") || file.name.endsWith(".part"))) check(file.delete())
+            }
+            prefs(context).edit().remove("skip").remove("command").apply()
+        } else {
+            val list = libraries(context)
+            require(library in list && list.none { it.installed && library.name in it.dependencies })
+            val file = File(dir, library.filename)
+            require(file.canonicalFile.parentFile == dir.canonicalFile && file.extension == "whl")
+            check(file.delete())
+        }
+    }
+
     fun packages(context: Context, names: List<String>) = start {
         val dir = directory(context)
         val catalog = JSONObject(File(dir, "pyodide-lock.json").readText()).getJSONObject("packages")

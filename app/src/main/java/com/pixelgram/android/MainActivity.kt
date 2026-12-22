@@ -87,7 +87,11 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == com.pixelgram.android.notify.Notifier.OpenChatAction) {
             val chatId = intent.getLongExtra(com.pixelgram.android.notify.Notifier.ExtraChat, 0L)
-            if (chatId != 0L) com.pixelgram.android.nav.PendingNav.chat = chatId
+            if (chatId != 0L) {
+                com.pixelgram.android.nav.PendingNav.topic = intent.getIntExtra("forum_topic", 0)
+                com.pixelgram.android.nav.PendingNav.source = intent.getLongExtra("source_message", 0L)
+                com.pixelgram.android.nav.PendingNav.chat = chatId
+            }
         }
         if (intent?.action == com.pixelgram.android.music.OpenPlayerAction) {
             com.pixelgram.android.feature.player.FullPlayer.view = com.pixelgram.android.feature.player.PlayerView.Queue

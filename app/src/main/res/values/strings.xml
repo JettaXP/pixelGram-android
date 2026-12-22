@@ -1754,4 +1754,12 @@
     <string name="python_refresh">Reinstall verified version</string>
     <string name="python_updates">New engine versions ship with pixelGram updates.</string>
     <string name="profile_no_alternative">Telegram did not return a different profile name.</string>
+    <string name="pixel_icon_terminal" translatable="false">Terminal</string>
+    <string name="tap_behavior">Double tap a message</string>
+    <string name="tap_none">Do nothing</string>
+    <string name="topic_tabs">Show forum topics as tabs</string>
+    <string name="panel_clear">Close all tabs</string>
+    <string name="python_remove">Remove Python and all installed packages?</string>
+    <string name="python_libraries">Installed packages</string>
+    <string name="posting_restricted">This sender cannot post here. Choose another account or channel.</string>
 </resources>

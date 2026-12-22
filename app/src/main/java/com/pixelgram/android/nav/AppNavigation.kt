@@ -71,6 +71,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object PlayerSettingsKey : NavKey
 
 object PendingNav {
+    var topic = 0
+    var source = 0L
     var chat by androidx.compose.runtime.mutableStateOf<Long?>(null)
     var link by androidx.compose.runtime.mutableStateOf<String?>(null)
     var jump by androidx.compose.runtime.mutableStateOf<Pair<Long, Long>?>(null)
@@ -187,8 +189,7 @@ fun AppNavigation(
         ),
     ) {
     com.pixelgram.android.ui.components.ChatRatesHost(graph, appearance) {
-    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
-    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+    com.pixelgram.android.feature.chat.PanelStack {
     NavDisplay(
         backStack = stack,
         onBack = {
@@ -215,7 +216,11 @@ fun AppNavigation(
         ),
         entryProvider = entryProvider {
             entry<MainKey> { MainShell(graph, navigator) }
-            entry<ChatKey> { key -> ChatScreen(graph, key.chatId, navigator, key.topicId, key.threadId) }
+            entry<ChatKey> { key ->
+                if (key.topicId != 0 && appearance.forumTabs) {
+                    com.pixelgram.android.feature.chat.ForumScreen(graph, key.chatId, navigator, key.topicId)
+                } else ChatScreen(graph, key.chatId, navigator, key.topicId, key.threadId)
+            }
             entry<ForumKey> { key -> com.pixelgram.android.feature.chat.ForumScreen(graph, key.chatId, navigator) }
             entry<TopicProfileKey> { key -> com.pixelgram.android.feature.chat.TopicProfile(graph, navigator, key.chatId, key.topicId) }
             entry<ManageChatKey> { key -> com.pixelgram.android.feature.admin.ManageChatScreen(graph, key.chatId, key.page, navigator) }
@@ -242,8 +247,6 @@ fun AppNavigation(
             entry<StarsKey> { com.pixelgram.android.feature.premium.StarsScreen(graph, navigator) }
         },
     )
-    }
-    com.pixelgram.android.feature.chat.MinimizedPanels()
     }
     }
     }
@@ -302,8 +305,16 @@ fun AppNavigation(
     }
     androidx.compose.runtime.LaunchedEffect(PendingNav.chat) {
         PendingNav.chat?.let { id ->
+            val source = PendingNav.source
+            var topic = PendingNav.topic
+            PendingNav.source = 0
+            PendingNav.topic = 0
+            if (topic == 0 && source != 0L) {
+                val message = runCatching { graph.td.send(org.drinkless.tdlib.TdApi.GetMessage(id, source)) }.getOrNull()
+                topic = (message?.topicId as? org.drinkless.tdlib.TdApi.MessageTopicForum)?.forumTopicId ?: 0
+            }
             PendingNav.chat = null
-            navigator.open(ChatKey(id))
+            navigator.open(ChatKey(id, topic))
         }
     }
     com.pixelgram.android.feature.pixel.CreditsOverlay()

@@ -301,6 +301,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     }
     var menuAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var firstTapTime by remember { mutableStateOf(0L) }
+    val appearance by graph.appearance.state.collectAsState()
+    fun doubleTap(message: UiMessage) {
+        when (appearance.doubleTapAction) {
+            "reaction" -> controller.react(message, appearance.doubleTapEmoji)
+            "reply" -> if (ui.canSend) controller.reply(message)
+            "save" -> if (chat?.hasProtectedContent != true && snapshot.meId != 0L) controller.forward(message, snapshot.meId)
+        }
+    }
     var selected by remember(chatId) { mutableStateOf<List<UiMessage>>(emptyList()) }
     val toggleSelected: (UiMessage) -> Unit = { m -> selected = if (selected.any { it.id == m.id }) selected.filterNot { it.id == m.id } else selected + m }
     var dragAnchor by remember { mutableStateOf<Long?>(null) }
@@ -316,7 +324,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var pinning by remember { mutableStateOf<UiMessage?>(null) }
     var forwardingAll by remember { mutableStateOf<List<UiMessage>?>(null) }
     var shooting by remember { mutableStateOf<List<UiMessage>?>(null) }
-    val appearance by graph.appearance.state.collectAsState()
     val listState = rememberLazyListState()
     val anchor = androidx.compose.runtime.saveable.rememberSaveable(chatId, topicId, threadId) { longArrayOf(0L, 0L) }
     LaunchedEffect(listState) {
@@ -415,8 +422,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         if (newest == null) return@LaunchedEffect
         val first = seenNewest == null
         seenNewest = newest
-        val own = ui.messages.firstOrNull()?.outgoing == true
-        if (!first && (own || listState.firstVisibleItemIndex <= 2)) {
+        val own = ui.messages.firstOrNull()?.let { it.outgoing && it.pending } == true
+        val atBottom = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (!first && !listState.isScrollInProgress && (own || atBottom && ui.unreadAnchor == 0L)) {
             if (own && listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
@@ -677,7 +685,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     if (speed != 0f) listState.scrollBy(speed.coerceIn(-1f, 1f) * 28f)
                     val local = (y - listTop).coerceIn(1f, (listBottom - listTop - 1f).coerceAtLeast(1f))
                     val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                        val top = listState.layoutInfo.viewportEndOffset - item.offset - item.size
+                        val top = listState.layoutInfo.viewportSize.height - listState.layoutInfo.beforeContentPadding - item.offset - item.size
                         local >= top && local <= top + item.size
                     }
                     val messages = controller.state.value.messages
@@ -727,7 +735,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     val newer = ui.messages.getOrNull(index - 1)
                     val joinsAbove = !ui.channel && older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
                     val joinsBelow = !ui.channel && newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
-                    Column(Modifier.animateItem()) {
+                    Column {
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
                             val addedToCommunity = message.content as? TdApi.MessageChatAddedToCommunity
@@ -874,7 +882,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     onDoubleTap = {
                                         menuFor = null
                                         menuAnchor = androidx.compose.ui.geometry.Rect.Zero
-                                        controller.react(message, appearance.doubleTapEmoji)
+                                        doubleTap(message)
                                     },
                                     onReact = { emoji -> react(message, emoji) },
                                     onPlayAudio = { audio ->
@@ -963,8 +971,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             }
             AnimatedVisibility(
                 visible = dateVisible && topDate != null,
-                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { -it },
-                exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) + androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { -it },
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp + with(LocalDensity.current) { topBarsHeight.toDp() }),
             ) {
                 var shown by remember { mutableStateOf(0) }
@@ -974,9 +982,16 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 }
             }
             var scrolledToRead by remember { mutableStateOf(false) }
-            LaunchedEffect(ui.unreadAnchor) {
+            LaunchedEffect(controller, ui.unreadAnchor) {
                 androidx.compose.runtime.snapshotFlow {
-                    if (!scrolledToRead || ui.unreadAnchor == 0L) emptyList() else listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.filter { id -> id > ui.unreadAnchor && ui.messages.any { it.id == id && !it.outgoing && !it.service } }
+                    if (!scrolledToRead && ui.unreadAnchor != 0L) emptyList() else {
+                        val messages = ui.messages
+                        val shift = if (appearance.typingBubble) 1 else 0
+                        listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                            val message = messages.getOrNull(item.index - shift) ?: return@mapNotNull null
+                            message.id.takeIf { item.key == it && it > ui.lastReadInbox && !message.outgoing && !message.service }
+                        }
+                    }
                 }.collect { controller.view(it) }
             }
             LaunchedEffect(ui.messages, ui.unreadAnchor, scrolledToRead, jumping) {
@@ -985,6 +1000,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     return@LaunchedEffect
                 }
                 if (scrolledToRead || ui.unreadAnchor == 0L) return@LaunchedEffect
+                if (restoreTo != null || listState.isScrollInProgress) {
+                    scrolledToRead = true
+                    return@LaunchedEffect
+                }
                 val anchorIndex = ui.messages.indexOfFirst { it.id <= ui.unreadAnchor && !it.service }
                 if (anchorIndex <= 0 || listState.layoutInfo.totalItemsCount <= anchorIndex) return@LaunchedEffect
                 val shift = if (appearance.typingBubble) 1 else 0
@@ -992,15 +1011,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 scrolledToRead = true
             }
             val unreadBadge by remember { derivedStateOf {
-                val anchor = ui.unreadAnchor
-                if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
-            } }
-            val dividerOnScreen by remember { derivedStateOf {
-                val anchor = ui.unreadAnchor
-                if (anchor == 0L) false else {
-                    val first = ui.messages.firstOrNull { !it.service && it.id <= anchor }?.id
-                    first != null && listState.layoutInfo.visibleItemsInfo.any { it.key == first }
-                }
+                val anchor = ui.lastReadInbox
+                if (topicId == 0 && threadId == 0L) ui.unreadCount
+                else if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
             } }
             val showDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
             AnimatedVisibility(
@@ -1015,7 +1028,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         shape = CircleShape,
                     ) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_scroll_down)) }
-                    if (dividerOnScreen && unreadBadge > 0) {
+                    if (unreadBadge > 0) {
                         androidx.compose.material3.Badge(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
@@ -1103,7 +1116,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             onMultiSelect = { toggleSelected(message) },
             pinned = ui.pins.any { it.id == message.id },
             onPin = { pinning = message },
-            onQuickReact = { controller.react(message, appearance.doubleTapEmoji) },
+            onQuickReact = { doubleTap(message) },
             onReaction = { react(message, it) },
         )
     }
@@ -1483,7 +1496,7 @@ internal fun MessageBubble(
                 .fillMaxWidth()
                 .background(selectionTint, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                 .onGloballyPositioned { rowBounds = it.boundsInWindow() }
-            .pointerInput(Unit) {
+                .pointerInput(Unit) {
                     val doubleWindow = minOf(TapDelayMs, viewConfiguration.doubleTapTimeoutMillis)
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -1521,10 +1534,16 @@ internal fun MessageBubble(
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             latestLongPress(pointAt(down.position.x, down.position.y))
                             current.consume()
+                            var distance = 0f
+                            var draggingSelection = false
                             do {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                latestSelectDrag(rowBounds.top + change.position.y)
+                                distance += change.position.y - change.previousPosition.y
+                                if (kotlin.math.abs(distance) > viewConfiguration.touchSlop) draggingSelection = true
+                                if (change.pressed && draggingSelection) {
+                                    latestSelectDrag(rowBounds.top + change.position.y)
+                                }
                                 event.changes.forEach { it.consume() }
                             } while (change.pressed)
                             latestSelectDrag(null)
@@ -1552,22 +1571,6 @@ internal fun MessageBubble(
             horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                selecting,
-                enter = androidx.compose.animation.expandHorizontally() + fadeIn(),
-                exit = androidx.compose.animation.shrinkHorizontally() + fadeOut(),
-            ) {
-                Box(Modifier.padding(start = 4.dp, end = 8.dp, bottom = 6.dp).size(24.dp), contentAlignment = Alignment.Center) {
-                    if (selected) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                        }
-                    } else {
-                        Box(Modifier.size(24.dp).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
-                    }
-                }
-            }
-            if (selecting && message.outgoing) Spacer(Modifier.weight(1f))
             if (senderAvatar != null && !message.outgoing) {
                 Box(Modifier.size(34.dp)) { senderAvatar() }
                 Spacer(Modifier.width(6.dp))
@@ -3667,7 +3670,7 @@ private fun MessageTranslationHost(chatActions: @Composable () -> Unit) {
         onDismissRequest = { MessageTranslation.message = null },
         title = { Text(stringResource(R.string.action_translate)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (MessageTranslation.failed) Text(stringResource(R.string.translation_failed))
                 else Text(MessageTranslation.text ?: stringResource(R.string.translation_loading))
                 chatActions()

@@ -765,7 +765,7 @@ private fun IconVariantCard(variant: LauncherIcon, selected: Boolean, modifier: 
                     .background(highlight)
                     .padding(6.dp),
             ) {
-                Icon(painterResource(variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
+                Icon(painterResource(if (variant == LauncherIcon.Terminal) R.drawable.pixelgram_terminal12 else variant.icon), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)))
             }
             androidx.compose.animation.AnimatedVisibility(
                 selected,

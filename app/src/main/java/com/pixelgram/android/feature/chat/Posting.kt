@@ -28,6 +28,10 @@ internal suspend fun TdClient.postingProfile(chatId: Long, expected: Long): Post
     if (expected == 0L || expected != me.id) return null
     val chat = request(TdApi.GetChat(chatId))
     val access = postingAccess(chat) ?: return null
+    if (!access.basic) {
+        val member = request(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(expected)))
+        if (!mayPost(member.status, access.channel, chat.permissions.canSendBasicMessages)) return null
+    }
     if (!access.signatureOnly && (access.channel || chat.messageSenderId is TdApi.MessageSenderChat)) {
         val allowed = request(TdApi.GetChatAvailableMessageSenders(chatId)).senders.any {
             (it.sender as? TdApi.MessageSenderUser)?.userId == expected && (!it.needsPremium || me.isPremium)
@@ -62,6 +66,10 @@ internal suspend fun PostingProfile.post(chatId: Long, replyId: Long, action: su
         check(client.request(TdApi.GetMe()).id == userId)
         val chat = client.request(TdApi.GetChat(chatId))
         val access = checkNotNull(client.postingAccess(chat))
+        if (!access.basic) {
+            val member = client.request(TdApi.GetChatMember(chatId, TdApi.MessageSenderUser(userId)))
+            check(mayPost(member.status, access.channel, chat.permissions.canSendBasicMessages))
+        }
         check(!access.basic || replyId == 0L)
         val previous = chat.messageSenderId
         val switch = !access.signatureOnly && (previous is TdApi.MessageSenderChat || access.channel && previous == null)

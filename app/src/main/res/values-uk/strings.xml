@@ -1797,4 +1797,11 @@
     <string name="font_filter">Фільтр за категорією</string>
     <string name="font_all">Усі категорії</string>
     <string name="font_no_results">Шрифтів не знайдено</string>
+    <string name="tap_behavior">Подвійне натискання на повідомлення</string>
+    <string name="tap_none">Без дії</string>
+    <string name="topic_tabs">Показувати теми форуму вкладками</string>
+    <string name="panel_clear">Закрити всі вкладки</string>
+    <string name="python_remove">Видалити Python та всі встановлені пакети?</string>
+    <string name="python_libraries">Встановлені бібліотеки</string>
+    <string name="posting_restricted">Цей відправник не може писати в чаті. Виберіть інший акаунт або канал.</string>
 </resources>

@@ -86,6 +86,7 @@ data class ChatUi(
     val pins: List<UiMessage> = emptyList(),
     val linkedChatId: Long = 0,
     val unreadAnchor: Long = 0,
+    val lastReadInbox: Long = 0,
     val unreadCount: Int = 0,
     val moderator: Boolean = false,
     val commentCount: Int = 0,
@@ -93,6 +94,8 @@ data class ChatUi(
     val threadFailed: Boolean = false,
     val effectMessages: Set<Long> = emptySet(),
 ) {
+    internal fun readThrough(id: Long, remaining: Int = unreadCount) = copy(lastReadInbox = id, unreadCount = remaining)
+
     val topicClosed get() = topicInfo?.isClosed == true && !manageTopics
     val canSend get() = writeAllowed && !topicClosed
 }
@@ -142,7 +145,11 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private fun postMessage(reply: UiMessage?, action: suspend com.pixelgram.android.td.TdClient.(PostingProfile?) -> Unit) {
         val author = posting.value
         if (author == null) {
-            scope.launch { runCatching { graph.td.action(null) } }
+            scope.launch {
+                runCatching { graph.td.action(null) }.onFailure {
+                    if (it is TdException) graph.postingError(it.error.message)
+                }
+            }
             return
         }
         graph.scope.launch {
@@ -253,6 +260,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         loadPinned()
         val anchor = chat?.lastReadInboxMessageId ?: 0L
         val unread = chat?.unreadCount ?: 0
+        if (topicId == 0 && threadId == 0L) ui.value = ui.value.readThrough(anchor, unread)
         if (threadId != 0L) loadThread()
         else if (topicId == 0) {
             if (unread > 0 && anchor != 0L) loadAround(anchor, unread) else loadMore()
@@ -290,7 +298,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     private fun loadAround(anchor: Long, unread: Int) {
-        ui.value = ui.value.copy(unreadAnchor = anchor, unreadCount = unread, loading = true)
+        ui.value = ui.value.copy(unreadAnchor = anchor, lastReadInbox = anchor, unreadCount = unread, loading = true)
         scope.launch(worker) {
             val page = runCatching {
                 history(anchor, -unread, 60)
@@ -347,7 +355,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 if (update.message.effectId != 0L && update.message.sendingState == null) {
                     ui.value = ui.value.copy(effectMessages = ui.value.effectMessages + update.message.id)
                 }
-                graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
+                if (update.message.isOutgoing) graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 messages.remove(update.oldMessageId)
@@ -357,6 +365,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 }
             } else return
             is TdApi.UpdateMessageSendFailed -> if (update.message.chatId == chatId && inTopic(update.message)) {
+                if (update.error.message == "USER_BANNED_IN_CHANNEL") graph.postingError(update.error.message)
                 messages.remove(update.oldMessageId)
                 messages[update.message.id] = update.message
             } else return
@@ -391,10 +400,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else return
             is TdApi.UpdateForumTopic -> if (topicId != 0 && update.chatId == chatId && update.forumTopicId == topicId) {
                 readOutbox = update.lastReadOutboxMessageId
-                ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId)
+                ui.value = ui.value.readThrough(update.lastReadInboxMessageId)
             } else return
             is TdApi.UpdateChatReadInbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
-                ui.value = ui.value.copy(unreadAnchor = update.lastReadInboxMessageId, unreadCount = update.unreadCount)
+                ui.value = ui.value.readThrough(update.lastReadInboxMessageId, update.unreadCount)
             } else return
             is TdApi.UpdateChatReadOutbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
                 readOutbox = update.lastReadOutboxMessageId

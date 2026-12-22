@@ -36,6 +36,7 @@ enum class FolderTitle { NamesAndIcons, Names, Icons, ActiveName }
 enum class LauncherIcon(val label: Int, val icon: Int, val logo: Int?, val alias: String) {
     Google(R.string.pixel_icon_google, R.drawable.ic_launcher_google, null, "LauncherGoogle"),
     Beatblock(R.string.pixel_icon_beatblock, R.drawable.ic_launcher_beatblock, R.drawable.pixelgram_beatblock12, "LauncherBeatblock"),
+    Terminal(R.string.pixel_icon_terminal, R.drawable.ic_launcher_terminal, R.drawable.pixelgram_terminal12, "LauncherTerminal"),
     Glitch(R.string.pixel_icon_glitch, R.drawable.ic_launcher_glitch, R.drawable.pixelgram_glitch12, "LauncherGlitch"),
 }
 
@@ -155,6 +156,8 @@ data class AppearanceSettings(
     val stickerRadius: Int = 16,
     val bubbleTailRadius: Int = 4,
     val messageFontSize: Int = 16,
+    val doubleTapAction: String = "reaction",
+    val forumTabs: Boolean = false,
     val doubleTapEmoji: String = "❤",
     val composerStyle: String = "messages",
     val appFont: String = "google_sans",
@@ -254,6 +257,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val StickerRadius = intPreferencesKey("sticker_radius")
         val K_bubbleTailRadius = intPreferencesKey("bubble_tail")
         val K_messageFontSize = intPreferencesKey("message_font_size")
+        val TapAction = stringPreferencesKey("double_tap_action")
+        val ForumTabs = stringPreferencesKey("forum_tabs")
         val K_doubleTapEmoji = stringPreferencesKey("double_tap_emoji")
         val K_composerStyle = stringPreferencesKey("composer_style")
         val K_appFont = stringPreferencesKey("app_font")
@@ -278,7 +283,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
         val booleans = listOf(WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
+        val strings = listOf(Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -421,6 +426,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         stickerRadius = p[Keys.StickerRadius]?.coerceIn(0, 48) ?: 16,
         bubbleTailRadius = p[Keys.K_bubbleTailRadius] ?: 4,
         messageFontSize = p[Keys.K_messageFontSize] ?: 16,
+        doubleTapAction = p[Keys.TapAction] ?: "reaction",
+        forumTabs = p[Keys.ForumTabs] == "true",
         doubleTapEmoji = (p[Keys.K_doubleTapEmoji] ?: "❤").let { it.fixEmoji() },
         composerStyle = p[Keys.K_composerStyle] ?: "messages",
         appFont = p[Keys.K_appFont] ?: "google_sans",
@@ -527,6 +534,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.StickerRadius] = next.stickerRadius
                 p[Keys.K_bubbleTailRadius] = next.bubbleTailRadius
                 p[Keys.K_messageFontSize] = next.messageFontSize
+                p[Keys.TapAction] = next.doubleTapAction
+                p[Keys.ForumTabs] = next.forumTabs.toString()
                 p[Keys.K_doubleTapEmoji] = next.doubleTapEmoji
                 p[Keys.K_composerStyle] = next.composerStyle
                 p[Keys.K_appFont] = next.appFont

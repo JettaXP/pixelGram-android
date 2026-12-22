@@ -37,6 +37,10 @@ class AppGraph(context: Context, private val offline: Boolean = false) {
         com.pixelgram.android.account.Accounts.all(appContext).any { it.id == id && it.userId == userId }
 
     internal fun postingError(reason: String? = null) {
+        if (reason == "USER_BANNED_IN_CHANNEL") {
+            com.pixelgram.android.ui.components.Notice.show(appContext.getString(R.string.posting_restricted))
+            return
+        }
         val message = appContext.getString(R.string.posting_failed)
         com.pixelgram.android.ui.components.Notice.show(if (reason.isNullOrBlank()) message else "$message · $reason")
     }

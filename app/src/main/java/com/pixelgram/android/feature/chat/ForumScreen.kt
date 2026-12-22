@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
 import com.pixelgram.android.nav.ChatKey
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.nav.ProfileKey
 import com.pixelgram.android.td.contentPreview
@@ -52,7 +54,7 @@ import org.drinkless.tdlib.TdApi
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
+fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopic: Int = 0) {
     val snapshot by graph.store.snapshot.collectAsState()
     val chat = graph.store.chat(chatId)
     var creating by remember(chatId) { mutableStateOf(false) }
@@ -72,6 +74,33 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator) {
     }
     val topics by produceState<List<TdApi.ForumTopic>?>(null, chatId, revision) {
         value = runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }.getOrDefault(emptyList())
+    }
+    val tabs = topics.orEmpty()
+    val useTabs = com.pixelgram.android.ui.theme.LocalAppearance.current.forumTabs
+    if (initialTopic != 0 && (!useTabs || topics != null && tabs.none { it.info.forumTopicId == initialTopic })) {
+        ChatScreen(graph, chatId, navigator, initialTopic)
+        return
+    }
+    if (useTabs && topics == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { LoadingIndicator() }
+        return
+    }
+    if (useTabs && tabs.isNotEmpty()) {
+        var picked by androidx.compose.runtime.saveable.rememberSaveable(chatId, initialTopic) { mutableStateOf(initialTopic) }
+        val index = tabs.indexOfFirst { it.info.forumTopicId == picked }.coerceAtLeast(0)
+        val current = tabs[index].info.forumTopicId
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 8.dp, modifier = Modifier.statusBarsPadding()) {
+                tabs.forEachIndexed { i, topic ->
+                    Tab(selected = index == i, onClick = { picked = topic.info.forumTopicId },
+                        text = { Text(topic.info.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                }
+            }
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) {
+                androidx.compose.runtime.key(current) { ChatScreen(graph, chatId, navigator, current) }
+            }
+        }
+        return
     }
     Scaffold(
         topBar = {

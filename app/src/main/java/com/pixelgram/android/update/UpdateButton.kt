@@ -15,12 +15,9 @@ internal fun UpdateButton(graph: AppGraph) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val state = Updater.state
-    IconButton(onClick = {
-        if (state !is UpdateState.Available && state !is UpdateState.Ready) Updater.check(graph.scope)
-        open = true
-    }) {
-        BadgedBox(badge = { if (state is UpdateState.Available || state is UpdateState.Ready) Badge() }) {
-            Icon(Icons.Rounded.SystemUpdate, stringResource(R.string.update_check))
+    androidx.compose.animation.AnimatedVisibility(state is UpdateState.Available) {
+        FilledTonalIconButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.SystemUpdate, stringResource(R.string.pixel_updates))
         }
     }
     if (!open) return

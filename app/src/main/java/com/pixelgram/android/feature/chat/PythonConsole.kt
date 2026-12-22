@@ -5,13 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -86,24 +88,50 @@ internal fun PythonSettings(graph: AppGraph) {
             Text(stringResource(if (ready) R.string.python_refresh else R.string.update_download))
         }
         InstallStatus()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.pixelgram.android.update.UpdateButton(graph)
-            Text(stringResource(R.string.python_updates))
+        val idle = PythonEngine.progress == null && PythonConsole.session == null
+        var remove by remember { mutableStateOf(false) }
+        if (PythonEngine.directory(context).list().orEmpty().isNotEmpty()) {
+            OutlinedButton(enabled = idle, onClick = { remove = true }) { Text(stringResource(R.string.action_delete) + " Python") }
         }
+        if (remove) AlertDialog(
+            onDismissRequest = { remove = false },
+            title = { Text(stringResource(R.string.python_remove)) },
+            confirmButton = { TextButton(enabled = idle, onClick = {
+                remove = false
+                PythonEngine.remove(context, null)
+            }) { Text(stringResource(R.string.action_delete)) } },
+            dismissButton = { TextButton(onClick = { remove = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
         for ((key, title) in listOf("command" to R.string.python_command, "skip" to R.string.python_skip)) {
-            var checked by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
+            var checked by remember(key, PythonEngine.revision) { mutableStateOf(prefs.getBoolean(key, false)) }
             ListItem(trailingContent = { Switch(checked = checked, onCheckedChange = {
                 prefs.edit().putBoolean(key, it).apply()
                 checked = it
             }) }) { Text(stringResource(title)) }
         }
         if (ready) {
-            OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.python_package)) })
-            Button(enabled = name.isNotBlank() && PythonEngine.progress == null, onClick = { PythonEngine.packages(context, name.split(",")) }) {
-                Text(stringResource(R.string.update_install))
+            val libraries by produceState(emptyList<PythonEngine.Library>(), PythonEngine.revision) {
+                value = withContext(Dispatchers.IO) { runCatching { PythonEngine.libraries(context) }.getOrDefault(emptyList()) }
             }
-            val installed = remember(PythonEngine.revision) { PythonEngine.directory(context).list().orEmpty().filter { it.endsWith(".whl") } }
-            installed.sorted().forEach { Text(it.substringBefore("-cp").substringBefore("-py3")) }
+            val installed = libraries.filter { it.installed }
+            Text(stringResource(R.string.python_libraries) + " · " + installed.size, style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.python_package)) })
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                items(libraries.filter { it.name.contains(name.trim(), true) }, key = { it.name }) { lib ->
+                    val required = installed.filter { lib.name in it.dependencies }
+                    ListItem(
+                        supportingContent = { Text(listOf(lib.version, required.joinToString { it.name }).filter { it.isNotBlank() }.joinToString(" · ")) },
+                        trailingContent = {
+                            IconButton(enabled = idle && (!lib.installed || required.isEmpty()), onClick = {
+                                if (lib.installed) PythonEngine.remove(context, lib) else PythonEngine.packages(context, listOf(lib.name))
+                            }) {
+                                Icon(if (lib.installed) Icons.Rounded.Delete else Icons.Rounded.Add,
+                                    stringResource(if (lib.installed) R.string.action_delete else R.string.update_install))
+                            }
+                        },
+                    ) { Text(lib.name) }
+                }
+            }
         }
     }
 }
@@ -171,15 +199,36 @@ internal fun PythonHost(graph: AppGraph) {
             }
             val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily(Font(R.font.terminal_mono)), color = Color.White)
             LaunchedEffect(session.output, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-                SelectionContainer { Text(session.output, style = style) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(input, { input = it }, Modifier.weight(1f), textStyle = style, enabled = session.ready || session.reading,
-                    colors = OutlinedTextFieldDefaults.colors(cursorColor = Color.White, focusedBorderColor = Color.White))
-                IconButton(enabled = session.ready || session.reading, onClick = { session.submit(input); input = "" }) {
-                    Icon(Icons.Rounded.PlayArrow, stringResource(R.string.python_run), tint = Color.White)
-                }
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val editable = session.ready || session.reading
+            Box(Modifier.weight(1f).fillMaxWidth().clickable {
+                focus.requestFocus()
+                keyboard?.show()
+            }.verticalScroll(scroll)) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = input,
+                    onValueChange = { value ->
+                        if (editable && '\n' in value) {
+                            session.submit(value.substringBefore('\n'))
+                            input = ""
+                        } else input = value
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    textStyle = style,
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = {
+                        if (session.ready || session.reading) {
+                            session.submit(input)
+                            input = ""
+                        }
+                    }),
+                    decorationBox = { field -> Column {
+                        Text(session.output, style = style)
+                        field()
+                    } },
+                )
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.pixelgram.android
 
 import android.app.Application
+import java.io.File
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.account.Accounts
@@ -93,6 +94,44 @@ class PostingTest {
         type = this@PostingTest.type
         permissions = TdApi.ChatPermissions().apply { canSendBasicMessages = true }
     }
+    private var memberOverride: TdApi.ChatMemberStatus? = null
+
+    @Test fun serverRestrictionOverridesCachedGroupPermission() = runBlocking {
+        val client = TdClient(context, this, true)
+        fake(client)
+        val profile = requireNotNull(client.postingProfile(chat.id, user.id))
+        memberOverride = TdApi.ChatMemberStatusBanned()
+        assertNull(client.postingProfile(chat.id, user.id))
+        var sentAsBanned = false
+        assertTrue(runCatching { profile.post(chat.id, 0) { sentAsBanned = true } }.isFailure)
+        assertFalse(sentAsBanned)
+    }
+
+    @Test fun installedPythonPackagesProtectDependenciesAndUninstallLocally() {
+        val dir = PythonEngine.directory(context).apply { mkdirs() }
+        val catalog = File(dir, "pyodide-lock.json")
+        catalog.writeText("""{"packages":{"a":{"file_name":"a.whl","depends":["b"]},"b":{"file_name":"b.whl","depends":[]},"c":{"file_name":"c.whl","depends":[]}}}""")
+        File(dir, "a.whl").createNewFile()
+        File(dir, "b.whl").createNewFile()
+        val libs = PythonEngine.libraries(context)
+        assertEquals(listOf("a", "b"), libs.filter { it.installed }.map { it.name })
+        assertTrue(runCatching { PythonEngine.removeFiles(context, libs[1]) }.isFailure)
+        PythonEngine.removeFiles(context, libs[0])
+        assertTrue(File(dir, "b.whl").exists())
+        assertFalse(File(dir, "a.whl").exists())
+        PythonEngine.removeFiles(context, null)
+        assertFalse(catalog.exists())
+        assertFalse(File(dir, "b.whl").exists())
+    }
+
+    @Test fun readingDoesNotMoveTheEntryDivider() {
+        val opened = com.pixelgram.android.feature.chat.ChatUi(unreadAnchor = 20L, lastReadInbox = 20L, unreadCount = 8)
+        val read = opened.readThrough(25L, 3).readThrough(28L, 0)
+        assertEquals(20L, read.unreadAnchor)
+        assertEquals(28L, read.lastReadInbox)
+        assertEquals(0, read.unreadCount)
+    }
+
     private val switches = mutableListOf<TdApi.MessageSender>()
     private var loadedTopic = 0
     private val sent = CompletableDeferred<TdApi.SendMessage>()
@@ -106,6 +145,7 @@ class PostingTest {
                 }
                 is TdApi.GetMe -> user
                 is TdApi.GetChat -> chat
+                is TdApi.GetChatMember -> TdApi.ChatMember().apply { status = memberOverride ?: group.status }
                 is TdApi.GetSupergroup -> group
                 is TdApi.GetSupergroupFullInfo -> TdApi.SupergroupFullInfo()
                 is TdApi.GetChatAvailableMessageSenders -> TdApi.ChatMessageSenders().apply {

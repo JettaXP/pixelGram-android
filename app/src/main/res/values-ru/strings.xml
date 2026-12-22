@@ -1816,4 +1816,11 @@
     <string name="python_refresh">Переустановить проверенную версию</string>
     <string name="python_updates">Новые версии движка выходят вместе с обновлениями pixelGram.</string>
     <string name="profile_no_alternative">Telegram не вернул другое имя профиля.</string>
+    <string name="tap_behavior">Двойное нажатие на сообщение</string>
+    <string name="tap_none">Без действия</string>
+    <string name="topic_tabs">Показывать темы форума вкладками</string>
+    <string name="panel_clear">Закрыть все вкладки</string>
+    <string name="python_remove">Удалить Python и все установленные пакеты?</string>
+    <string name="python_libraries">Установленные библиотеки</string>
+    <string name="posting_restricted">Этому отправителю запрещено писать в чате. Выбери другой аккаунт или канал.</string>
 </resources>
