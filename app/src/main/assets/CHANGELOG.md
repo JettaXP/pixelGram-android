@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.354
+
+- Choose the chat list title in pixelGram settings → Appearance. Preview pixelGram, your first name, your username without @, Chats or your own text.
+- Center the title, hide the connection status, search or compose button and show sender mini avatars.
+- Use filled primary actions and outlined cancel buttons in dialogs.
+- Download APK updates automatically on unmetered networks outside roaming. Android asks before installing.
+
 ## 0.2.353
 
 - Select part of a message or caption to copy it or quote it in a Telegram reply.

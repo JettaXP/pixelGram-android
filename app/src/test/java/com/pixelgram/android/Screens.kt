@@ -53,7 +53,9 @@ class Screens {
 
     private fun graph(): AppGraph {
         val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
-        graph.appearance.update { it.copy(themeMode = ThemeMode.Dark, dynamicColor = false) }
+        graph.appearance.update {
+            it.copy(themeMode = ThemeMode.Dark, dynamicColor = false, chatHeader = "", customHeader = "", centerTitle = false, senderAvatars = false)
+        }
         DemoData.fill(graph)
         return graph
     }
@@ -76,7 +78,10 @@ class Screens {
         }
     }
 
-    @Test fun chats() = shoot("chats")
+    @Test fun chats() {
+        shoot("chats")
+        rule.onNode(androidx.compose.ui.test.hasText("pixelGram")).assertIsDisplayed()
+    }
 
     @Test fun customTitle() {
         val graph = graph()
