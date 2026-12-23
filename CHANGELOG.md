@@ -2,6 +2,7 @@
 
 ## 0.2.354
 
+- Turn on Snow to reveal an option to show snowflakes behind chat messages only.
 - Choose the chat list title in pixelGram settings → Appearance. Preview pixelGram, your first name, your username without @, Chats or your own text.
 - Center the title, hide the connection status, search or compose button and show sender mini avatars.
 - Use filled primary actions and outlined cancel buttons in dialogs.

@@ -302,16 +302,7 @@ private fun ThemeOptions(settings: AppearanceSettings, update: ((AppearanceSetti
         stringResource(R.string.pixel_monochrome_sub),
         Icons.Rounded.Contrast,
     )
-    SettingsSwitch(
-        stringResource(R.string.pixel_snow),
-        settings.snow,
-        { value -> update { it.copy(snow = value) } },
-        SegmentPosition.Middle,
-        stringResource(R.string.pixel_snow_sub),
-        Icons.Rounded.AcUnit,
-        link = "pg://settings/chats",
-    )
-    SettingsSwitch(stringResource(R.string.pg_background_snow), settings.backgroundSnow, { value -> update { it.copy(backgroundSnow = value) } }, SegmentPosition.Middle)
+    SnowSettings(settings, update)
     SettingsSwitch(stringResource(R.string.pg_fixed_wallpaper), settings.fixedWallpaper, { value -> update { it.copy(fixedWallpaper = value) } }, SegmentPosition.Bottom)
 }
 
@@ -391,5 +382,26 @@ private fun ChatThemePreview(graph: AppGraph, settings: AppearanceSettings, them
                 TelegramBackground(graph, current, snapshot.files, Modifier.fillMaxSize(), preview = true)
             }
         }
+    }
+}
+
+@Composable
+internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    SettingsSwitch(
+        stringResource(R.string.pixel_snow),
+        settings.snow,
+        { value -> update { it.copy(snow = value) } },
+        SegmentPosition.Middle,
+        if (settings.backgroundSnow) null else stringResource(R.string.pixel_snow_sub),
+        Icons.Rounded.AcUnit,
+        link = "pg://settings/chats",
+    )
+    androidx.compose.animation.AnimatedVisibility(visible = settings.snow) {
+        SettingsSwitch(
+            stringResource(R.string.pg_background_snow),
+            settings.backgroundSnow,
+            { value -> update { it.copy(backgroundSnow = value) } },
+            SegmentPosition.Middle,
+        )
     }
 }

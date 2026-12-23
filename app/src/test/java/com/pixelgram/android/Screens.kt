@@ -54,7 +54,7 @@ class Screens {
     private fun graph(): AppGraph {
         val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
         graph.appearance.update {
-            it.copy(themeMode = ThemeMode.Dark, dynamicColor = false, chatHeader = "", customHeader = "", centerTitle = false, senderAvatars = false)
+            it.copy(themeMode = ThemeMode.Dark, dynamicColor = false, chatHeader = "", customHeader = "", centerTitle = false, senderAvatars = false, snow = false, backgroundSnow = false)
         }
         DemoData.fill(graph)
         return graph
@@ -94,6 +94,14 @@ class Screens {
         val graph = graph()
         graph.appearance.update { it.copy(chatHeader = "text:Orbit", centerTitle = true) }
         shoot("appearance_title", graph, listOf(com.pixelgram.android.nav.MainKey, com.pixelgram.android.nav.PixelSettingsKey("appearance")))
+        val background = androidx.compose.ui.test.hasText("Snow behind chat messages only")
+        rule.onAllNodes(background).assertCountEquals(0)
+        rule.onNode(androidx.compose.ui.test.hasText("Snow")).performClick()
+        repeat(30) { rule.mainClock.advanceTimeBy(50) }
+        rule.onNode(background).assertIsDisplayed()
+        rule.onNode(background).performClick()
+        repeat(30) { rule.mainClock.advanceTimeBy(50) }
+        assertTrue(graph.appearance.state.value.backgroundSnow)
     }
 
     @Test fun fabMenu() = shoot("fab_menu") { rule.onNodeWithContentDescription("New message").performClick() }

@@ -1795,7 +1795,7 @@ private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSet
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         })
-        SettingsSwitch(stringResource(R.string.pixel_snow), settings.snow, { v -> update { it.copy(snow = v) } }, SegmentPosition.Middle)
+        com.pixelgram.android.feature.settings.SnowSettings(settings, update)
         SettingsSwitch(stringResource(R.string.list_hide_status), settings.hideStatus, { v -> update { it.copy(hideStatus = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_center_title), settings.centerTitle, { v -> update { it.copy(centerTitle = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_hide_fab), settings.hideFab, { v -> update { it.copy(hideFab = v) } }, SegmentPosition.Middle)
