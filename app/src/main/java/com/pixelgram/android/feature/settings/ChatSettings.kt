@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.settings
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import android.content.Context
 import androidx.compose.foundation.clickable
 import android.graphics.BitmapFactory
@@ -137,18 +139,6 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
         CapsuleSlider(stringResource(R.string.pixel_font_size), settings.messageFontSize, 12..24, SegmentPosition.Bottom, "sp", 16) { size -> store.update { it.copy(messageFontSize = size) } }
     }
     val hasWallpaper = settings.chatWallpaper.isNotEmpty()
-    SettingsGroup(stringResource(R.string.pg_header)) {
-        var input by remember(settings.chatHeader) { mutableStateOf(settings.chatHeader.substringAfter("text:", "")) }
-        SettingsItem(stringResource(R.string.app_name), SegmentPosition.Top, onClick = { store.update { it.copy(chatHeader = "") } })
-        SettingsItem(stringResource(R.string.profile_username), SegmentPosition.Middle, onClick = { store.update { it.copy(chatHeader = "user") } })
-        androidx.compose.material3.OutlinedTextField(
-            value = input,
-            onValueChange = { input = it.take(50) }, singleLine = true,
-            label = { Text(stringResource(R.string.pg_custom)) },
-            trailingIcon = { androidx.compose.material3.TextButton(enabled = input.isNotBlank(), onClick = { store.update { it.copy(chatHeader = "text:${input.trim()}") } }) { Text(stringResource(R.string.action_save)) } },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
-    }
     SettingsGroup(stringResource(R.string.chat_wallpaper)) {
         SettingsItem(stringResource(R.string.chat_pick_wallpaper), if (hasWallpaper) SegmentPosition.Top else SegmentPosition.Single, icon = Icons.Rounded.Wallpaper, onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) })
         if (failed) Text(stringResource(R.string.chat_bad_wallpaper), color = MaterialTheme.colorScheme.error)
@@ -178,11 +168,11 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
                 if (themes.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }, confirmButton = {
-            TextButton(enabled = draft.isEmpty() || selected != null, onClick = { applyTheme(selected); browse = false }) {
+            Button(enabled = draft.isEmpty() || selected != null, onClick = { applyTheme(selected); browse = false }) {
                 Text(stringResource(R.string.action_apply))
             }
         }, dismissButton = {
-            TextButton(onClick = { browse = false }) { Text(stringResource(R.string.action_cancel)) }
+            OutlinedButton(onClick = { browse = false }) { Text(stringResource(R.string.action_cancel)) }
         })
     }
     SettingsGroup(stringResource(R.string.pixel_theme)) {
@@ -247,7 +237,7 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
         SettingsSwitch(stringResource(R.string.topic_tabs), settings.forumTabs, { enabled -> store.update { it.copy(forumTabs = enabled) } }, SegmentPosition.Middle)
         if (settings.doubleTapAction == "reaction") SettingsItem(stringResource(R.string.pixel_double_tap), SegmentPosition.Middle, stringResource(R.string.pixel_double_tap_sub), onClick = { navigator.open(QuickReactionKey) }) {

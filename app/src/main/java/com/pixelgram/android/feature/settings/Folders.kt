@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.settings
 
+import androidx.compose.material3.OutlinedButton
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -332,12 +333,12 @@ fun FoldersSection(graph: AppGraph) {
             title = { Text(stringResource(R.string.folders_delete)) },
             text = { Text(byId[id]?.title.orEmpty()) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     deleting = null
                     scope.launch { runCatching { graph.td.send(TdApi.DeleteChatFolder(id, LongArray(0))) } }
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

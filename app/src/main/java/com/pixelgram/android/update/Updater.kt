@@ -63,7 +63,7 @@ object Updater {
         changelog = null
     }
 
-    fun check(scope: CoroutineScope) {
+    fun check(context: Context, scope: CoroutineScope) {
         if (state is UpdateState.Ready || state is UpdateState.Checking || state is UpdateState.Downloading) return
         state = UpdateState.Checking
         job = scope.launch {
@@ -76,6 +76,7 @@ object Updater {
             }
             kotlinx.coroutines.delay((MinCheckMs - (System.currentTimeMillis() - started)).coerceAtLeast(0))
             state = result
+            if (result is UpdateState.Available) download(context.applicationContext, scope, automatic = true)
         }
     }
 
@@ -109,7 +110,7 @@ object Updater {
         return UpdateState.Available(build, "", "$ReleasePage/download/v$version/$name", 0, version)
     }
 
-    fun download(context: Context, scope: CoroutineScope) {
+    fun download(context: Context, scope: CoroutineScope, automatic: Boolean = false) {
         val available = state as? UpdateState.Available ?: return
         val dm = context.getSystemService(DownloadManager::class.java) ?: run { state = UpdateState.Failed("no download manager"); return }
         val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates").apply { mkdirs() }
@@ -119,8 +120,8 @@ object Updater {
             .setTitle(context.getString(com.pixelgram.android.R.string.update_downloading, available.version))
             .setDescription(context.getString(com.pixelgram.android.R.string.update_notification_text))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(true)
+            .setAllowedOverMetered(!automatic)
+            .setAllowedOverRoaming(!automatic)
         if (context.getExternalFilesDir(null) != null) request.setDestinationInExternalFilesDir(context, null, "updates/pixelGram-${available.build}.apk")
         else request.setDestinationUri(Uri.fromFile(target))
         val id = runCatching { dm.enqueue(request) }.getOrElse { state = UpdateState.Failed(it.message.orEmpty()); return }

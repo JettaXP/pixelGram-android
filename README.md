@@ -10,6 +10,21 @@ A Telegram client for Android written from scratch in Kotlin and Jetpack Compose
 
 Companion of [pixelGram Desktop](https://github.com/JettaXP/pixelGram).
 
+## Demo chats
+
+Build and open the isolated debug app on a connected Android device with the following commands.
+
+```sh
+./gradlew :app:installDebug -PpixelgramTest=true
+adb shell am start -n com.pixelgram.android.demo/com.pixelgram.android.MainActivity
+```
+
+The demo uses local sample chats. To render the chat list and appearance settings without a device, run the Robolectric tests. Images are written to `app/build/screens/`.
+
+```sh
+./gradlew :app:testDebugUnitTest --tests '*.Screens.chats' --tests '*.Screens.customTitle*' --tests '*.ChatListTitleTest'
+```
+
 ## Screenshots
 
 | | | |

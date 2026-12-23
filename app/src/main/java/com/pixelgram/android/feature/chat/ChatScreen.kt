@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -251,8 +253,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var confirmAi by remember(controller) { mutableStateOf(false) }
     if (confirmAi) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmAi = false },
         title = { Text(stringResource(R.string.translate_ai)) }, text = { Text(stringResource(R.string.translate_quota)) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmAi = false; translations.mode = TranslationMode.AI }) { Text(stringResource(R.string.action_translate)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmAi = false }) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Button(onClick = { confirmAi = false; translations.mode = TranslationMode.AI }) { Text(stringResource(R.string.action_translate)) } },
+        dismissButton = { OutlinedButton(onClick = { confirmAi = false }) { Text(stringResource(R.string.action_cancel)) } },
     )
     val snapshot by graph.store.snapshot.collectAsState()
     val chat = remember(chatId, snapshot) { graph.store.chat(chatId) }
@@ -600,7 +602,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             } else if (snapshot.users[privateUserId]?.deleted == true) {
                 var confirmDelete by remember { mutableStateOf(false) }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = { confirmDelete = true },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
@@ -618,7 +620,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     title = { Text(stringResource(R.string.chat_delete_title)) },
                     text = { Text(stringResource(R.string.chat_delete_text, snapshot.users[privateUserId]?.name ?: stringResource(R.string.chat_deleted_account))) },
                     confirmButton = {
-                        androidx.compose.material3.Button(
+                        Button(
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                             onClick = {
                                 confirmDelete = false
@@ -629,14 +631,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             },
                         ) { Text(stringResource(R.string.chat_delete)) }
                     },
-                    dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+                    dismissButton = { OutlinedButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
                 )
             } else if (ui.needsJoin) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     var joining by remember { mutableStateOf(false) }
                     val failed = stringResource(R.string.chat_join_failed)
                     val context = LocalContext.current
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = {
                             joining = true
                             controller.join { error ->
@@ -1100,13 +1102,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     onDismissRequest = { confirm = false },
                     title = { Text(stringResource(R.string.hide_pins)) },
                     confirmButton = {
-                        androidx.compose.material3.TextButton(onClick = {
+                        Button(onClick = {
                             hiddenPin = newestPin
                             pinPrefs.edit().putLong(pinKey, newestPin).apply()
                             confirm = false
                         }) { Text(stringResource(android.R.string.ok)) }
                     },
-                    dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
+                    dismissButton = { OutlinedButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
                 )
                 var pinIndex by remember(pinKey) { mutableStateOf(0) }
                 val pinHold = remember { longArrayOf(0L) }
@@ -2201,12 +2203,12 @@ private fun ThemePreviewSheet(name: String, file: File, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = {
+            Button(onClick = {
                 com.pixelgram.android.ui.components.Notice.show(desktop)
                 onClose()
             }) { Text(stringResource(R.string.action_apply)) }
         },
-        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { OutlinedButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -3043,7 +3045,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         }
                         val menuScope = rememberCoroutineScope()
                         menuButton?.let { button ->
-                            androidx.compose.material3.Button(
+                            Button(
                                 onClick = {
                                     val bot = (graphHere.store.chat(controller.chatId)?.type as? TdApi.ChatTypePrivate)?.userId ?: return@Button
                                     menuScope.launch { openWebApp(graphHere, controller.chatId, bot, button.url, button.text) }
@@ -3684,8 +3686,8 @@ private fun LinkDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
             )
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(url.trim()) }, enabled = url.trim().length > 8) { Text(stringResource(R.string.action_done)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Button(onClick = { onDone(url.trim()) }, enabled = url.trim().length > 8) { Text(stringResource(R.string.action_done)) } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -3739,11 +3741,11 @@ private fun MessageTranslationHost(chatActions: @Composable () -> Unit) {
                 else Text(MessageTranslation.text ?: stringResource(R.string.translation_loading))
                 chatActions()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.OutlinedButton(
+                    OutlinedButton(
                         onClick = { MessageTranslation.message = null },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.action_close)) }
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = {
                             MessageTranslation.text?.let {
                                 context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(null, it))
@@ -4083,13 +4085,13 @@ private fun SelectTextDialog(message: UiMessage, controller: ChatController, can
             LaunchedEffect(message.id) { focus.requestFocus() }
         },
         confirmButton = {
-            if (canSend && allowed) androidx.compose.material3.TextButton(enabled = !range.collapsed && range.length <= controller.quoteLengthMax && message.text.substring(range.min, range.max).isNotBlank(), onClick = {
+            if (canSend && allowed) Button(enabled = !range.collapsed && range.length <= controller.quoteLengthMax && message.text.substring(range.min, range.max).isNotBlank(), onClick = {
                 controller.quote(message, range.min, range.max)
                 onDismiss()
             }) { Text(stringResource(R.string.format_quote)) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(enabled = !range.collapsed, onClick = {
+            OutlinedButton(enabled = !range.collapsed, onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text.substring(range.min, range.max)))
                 onDismiss()
             }) { Text(stringResource(R.string.action_copy)) }
@@ -4172,7 +4174,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(
+            Button(
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 onClick = {
                     controller.deleteAll(messages, channelPost || (canEveryone && everyone))
@@ -4180,7 +4182,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
                 },
             ) { Text(stringResource(R.string.action_delete)) }
         },
-        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { onDone(false) }) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { OutlinedButton(onClick = { onDone(false) }) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -4858,7 +4860,7 @@ private fun LivePeriodDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                 }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -5081,22 +5083,22 @@ private fun DateEntityDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     if (step == 0) {
         androidx.compose.material3.DatePickerDialog(
             onDismissRequest = onDismiss,
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { step = 1 }) { Text(stringResource(R.string.action_next)) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { step = 1 }) { Text(stringResource(R.string.action_next)) } },
+            dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         ) { androidx.compose.material3.DatePicker(dateState) }
     } else {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismiss,
             text = { androidx.compose.material3.TimePicker(timeState) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                Button(onClick = {
                     val day = dateState.selectedDateMillis ?: System.currentTimeMillis()
                     val local = java.time.Instant.ofEpochMilli(day).atZone(java.time.ZoneOffset.UTC).toLocalDate()
                     val at = local.atTime(timeState.hour, timeState.minute).atZone(java.time.ZoneId.systemDefault())
                     onPick(at.toEpochSecond().toInt())
                 }) { Text(stringResource(R.string.action_done)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -5403,11 +5405,11 @@ private fun PinDialog(graph: com.pixelgram.android.AppGraph, chatId: Long, onDis
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = {
+            Button(onClick = {
                 if (privateName != null) onPin(false, !checked) else onPin(!saved && checked, false)
             }) { Text(stringResource(R.string.action_pin)) }
         },
-        dismissButton = { androidx.compose.material3.OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-class PixelApp : Application() {
+open class PixelApp : Application() {
+    protected open fun createGraph() = AppGraph(this)
+
     lateinit var graph: AppGraph
         private set
 
@@ -30,7 +32,8 @@ class PixelApp : Application() {
             }
             previous?.uncaughtException(thread, error)
         }
-        graph = AppGraph(this)
+        graph = createGraph()
+        if (graph.offline) return
         graph.scope.launch {
             val account = graph.td.accountId
             val pending = pendingCrash(this@PixelApp, account)

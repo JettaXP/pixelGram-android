@@ -1,5 +1,7 @@
 package com.pixelgram.android
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +42,16 @@ class MainActivity : ComponentActivity() {
             graph.auth.state.value.step == AuthStep.Loading
         }
         super.onCreate(savedInstanceState)
+        if (graph.offline) {
+            enableEdgeToEdge()
+            setContent {
+                val appearance by graph.appearance.state.collectAsState()
+                PixelTheme(appearance) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) { AppNavigation(graph) }
+                }
+            }
+            return
+        }
         graph.music.cast.init()
         handle(intent)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -120,12 +132,12 @@ private fun CrashReport() {
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = {
+            Button(onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(shown))
                 close()
             }) { androidx.compose.material3.Text(context.getString(R.string.crash_copy)) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text(context.getString(R.string.action_close)) } },
+        dismissButton = { OutlinedButton(onClick = close) { androidx.compose.material3.Text(context.getString(R.string.action_close)) } },
     )
 }
 

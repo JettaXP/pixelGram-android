@@ -1,11 +1,11 @@
 package com.pixelgram.android.update
 
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -18,8 +18,9 @@ import com.pixelgram.android.R
 
 @Composable
 fun ChangelogHost(graph: AppGraph) {
+    if (graph.offline) return
     val context = LocalContext.current
-    LaunchedEffect(Unit) { Updater.checkChangelog(context, graph.scope); Updater.resume(context, graph.scope); if (Updater.state is UpdateState.Idle) Updater.check(graph.scope) }
+    LaunchedEffect(Unit) { Updater.checkChangelog(context, graph.scope); Updater.resume(context, graph.scope); if (Updater.state is UpdateState.Idle) Updater.check(context, graph.scope) }
     val notes = Updater.changelog ?: return
     AlertDialog(
         onDismissRequest = { Updater.dismissChangelog() },
@@ -32,7 +33,7 @@ fun ChangelogHost(graph: AppGraph) {
             )
         },
         confirmButton = {
-            TextButton(onClick = { Updater.dismissChangelog() }) { Text(stringResource(R.string.action_close)) }
+            Button(onClick = { Updater.dismissChangelog() }) { Text(stringResource(R.string.action_close)) }
         },
     )
 }

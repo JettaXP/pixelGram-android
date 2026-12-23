@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.pixel
 
+import androidx.compose.material3.OutlinedButton
 import com.pixelgram.android.ui.components.settingLink
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
@@ -538,6 +539,7 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
+    Header(R.string.pg_header, R.string.list_hide_status, R.string.list_center_title, R.string.list_hide_fab, R.string.list_hide_search, R.string.list_sender_avatars),
     Folders(R.string.section_folders, R.string.pixel_hide_all, R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
         R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
     Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
@@ -560,6 +562,7 @@ internal fun AppearancePage(settings: AppearanceSettings, open: (androidx.naviga
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         items(AppearanceSection.entries, key = { it.name }) { section ->
             when (section) {
+                AppearanceSection.Header -> HeaderSettings(settings, update)
                 AppearanceSection.Folders -> FolderTitleSettings(settings, update)
                 AppearanceSection.Tools -> AppIconSettings(open)
                 AppearanceSection.Emoji -> EmojiStyleSettings(settings, scope, update)
@@ -719,7 +722,7 @@ internal fun IconsPage(settings: AppearanceSettings, navigator: Navigator, updat
             val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
             val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
-            androidx.compose.material3.Button(
+            Button(
                 onClick = { if (kept) navigator.back() else update { it.copy(customIcon = picked) } },
                 shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
@@ -919,7 +922,7 @@ private fun ResetAllItem() {
             title = { Text(stringResource(R.string.reset_all_title)) },
             text = { Text(stringResource(R.string.reset_all_text)) },
             confirmButton = {
-                androidx.compose.material3.Button(
+                Button(
                     onClick = {
                         confirm = false
                         graph.appearance.update { AppearanceSettings() }
@@ -929,7 +932,7 @@ private fun ResetAllItem() {
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 ) { Text(stringResource(R.string.action_reset)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -1204,9 +1207,10 @@ internal fun BubblePreview(settings: AppearanceSettings, wallpaper: (@Composable
 private fun UpdateCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val graph = com.pixelgram.android.LocalGraph.current
+    if (graph.offline) return
     val updater = com.pixelgram.android.update.Updater
     val state = updater.state
-    androidx.compose.runtime.LaunchedEffect(Unit) { if (state is com.pixelgram.android.update.UpdateState.Idle) updater.check(graph.scope) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (state is com.pixelgram.android.update.UpdateState.Idle) updater.check(context, graph.scope) }
     androidx.compose.material3.Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1275,23 +1279,23 @@ private fun UpdateCard() {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 when (state) {
-                    is com.pixelgram.android.update.UpdateState.Available -> androidx.compose.material3.Button(
+                    is com.pixelgram.android.update.UpdateState.Available -> Button(
                         onClick = { updater.download(context, graph.scope) },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.update_download)) }
-                    is com.pixelgram.android.update.UpdateState.Downloading -> androidx.compose.material3.OutlinedButton(
+                    is com.pixelgram.android.update.UpdateState.Downloading -> OutlinedButton(
                         onClick = { updater.cancel(context) },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.action_cancel)) }
-                    is com.pixelgram.android.update.UpdateState.Ready -> androidx.compose.material3.Button(
+                    is com.pixelgram.android.update.UpdateState.Ready -> Button(
                         onClick = { updater.install(context, state.file) },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.update_install)) }
                     else -> androidx.compose.material3.FilledTonalButton(
-                        onClick = { updater.check(graph.scope) },
+                        onClick = { updater.check(context, graph.scope) },
                         enabled = state !is com.pixelgram.android.update.UpdateState.Checking,
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),
@@ -1639,7 +1643,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                                 }
                             },
                             confirmButton = {
-                                androidx.compose.material3.TextButton(onClick = {
+                                Button(onClick = {
                                     if (name.isNotBlank() && url.isNotBlank()) {
                                         val entry = "$name;${url.trim()}"
                                         update { it.copy(aiProviders = (if (settings.aiProviders.isBlank()) entry else settings.aiProviders + "|" + entry), aiProvider = name) }
@@ -1647,7 +1651,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                                     addService = false
                                 }) { Text(stringResource(R.string.action_done)) }
                             },
-                            dismissButton = { androidx.compose.material3.TextButton(onClick = { addService = false }) { Text(stringResource(R.string.action_cancel)) } },
+                            dismissButton = { OutlinedButton(onClick = { addService = false }) { Text(stringResource(R.string.action_cancel)) } },
                         )
                     }
                     androidx.compose.material3.OutlinedTextField(
@@ -1762,5 +1766,87 @@ internal fun TranslationLanguagePage(settings: AppearanceSettings, update: ((App
                 onClick = { update { it.copy(aiTarget = lang) } },
             )
         }
+    }
+}
+
+@Composable
+private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
+    val choices = mapOf(
+        "" to R.string.app_name,
+        "user" to R.string.profile_username,
+        "first" to R.string.profile_first_name,
+        "chats" to R.string.tab_chats,
+        "text" to R.string.pg_custom,
+    )
+    val mode = settings.chatHeader.substringBefore(":")
+    val custom = settings.chatHeader.substringAfter("text:", settings.customHeader)
+    val snapshot by com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState()
+    val me = snapshot.users[snapshot.meId]
+    val preview = com.pixelgram.android.feature.chats.chatListTitle(
+        settings.chatHeader, me?.firstName, me?.username, stringResource(R.string.app_name), stringResource(R.string.tab_chats),
+    )
+    var expanded by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    SettingsGroup(stringResource(R.string.pixel_chats)) {
+        SettingsItem(stringResource(R.string.pg_header), SegmentPosition.Top, headlineContent = {
+            Text(
+                preview, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLargeEmphasized,
+                textAlign = if (settings.centerTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        })
+        SettingsSwitch(stringResource(R.string.pixel_snow), settings.snow, { v -> update { it.copy(snow = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_hide_status), settings.hideStatus, { v -> update { it.copy(hideStatus = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_center_title), settings.centerTitle, { v -> update { it.copy(centerTitle = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_hide_fab), settings.hideFab, { v -> update { it.copy(hideFab = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_hide_search), settings.hideSearch, { v -> update { it.copy(hideSearch = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_sender_avatars), settings.senderAvatars, { v -> update { it.copy(senderAvatars = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle)
+
+        Box {
+            SettingsItem(stringResource(R.string.pg_header), if (mode == "text") SegmentPosition.Middle else SegmentPosition.Bottom, onClick = { expanded = true }) {
+                Text(stringResource(choices[mode] ?: R.string.app_name), color = MaterialTheme.colorScheme.primary)
+            }
+            androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
+                choices.forEach { (value, label) ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        trailingIcon = { if (mode == value) Icon(Icons.Rounded.Check, null) },
+                        onClick = {
+                            expanded = false
+                            update { it.copy(chatHeader = if (value == "text") "text:$custom" else value) }
+                        },
+                    )
+                }
+            }
+        }
+        if (mode == "text") {
+            SettingsItem(stringResource(R.string.pg_custom), SegmentPosition.Bottom, custom, onClick = { editing = true })
+        }
+    }
+    if (editing) {
+        var draft by remember { mutableStateOf(custom) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(stringResource(R.string.pg_header)) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.replace("\n", "").replace("\r", "").take(50) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.pg_custom)) },
+                )
+            },
+            confirmButton = {
+                Button(enabled = draft.isNotBlank(), onClick = {
+                    val title = draft.trim()
+                    update { it.copy(chatHeader = "text:$title", customHeader = title) }
+                    editing = false
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
 }

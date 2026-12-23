@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.admin
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -413,14 +414,14 @@ private fun MainPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
             title = { Text(stringResource(if (channel) R.string.admin_delete_channel else R.string.admin_delete_group)) },
             text = { Text(stringResource(R.string.admin_delete_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     confirmDelete = false
                     scope.launch {
                         runCatching { graph.td.send(TdApi.DeleteChat(chatId)) }.onSuccess { navigator.back(); navigator.back() }.onFailure { error = it.message }
                     }
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -792,7 +793,7 @@ private fun LinksPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     creating = false
                     scope.launch {
                         runCatching { graph.td.send(TdApi.CreateChatInviteLink(chatId, name.trim(), 0, 0, request)) }
@@ -800,7 +801,7 @@ private fun LinksPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
                     }
                 }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { creating = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { creating = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

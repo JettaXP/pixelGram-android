@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.security
 
+import androidx.compose.material3.Button
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.widthIn
@@ -318,7 +319,7 @@ private fun <T> ChoiceDialog(title: String, options: List<T>, selected: T, label
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

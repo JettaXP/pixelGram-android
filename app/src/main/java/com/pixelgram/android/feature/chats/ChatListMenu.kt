@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chats
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,8 +43,8 @@ internal suspend fun AppGraph.clearHistory(id: Long) {
 @Composable
 internal fun ConfirmChatAction(label: Int, name: String, close: () -> Unit, action: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(stringResource(label)) }, text = { Text(name) },
-        confirmButton = { TextButton(onClick = { close(); action() }) { Text(stringResource(label)) } },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } })
+        confirmButton = { Button(onClick = { close(); action() }) { Text(stringResource(label)) } },
+        dismissButton = { OutlinedButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } })
 }
 
 @Composable

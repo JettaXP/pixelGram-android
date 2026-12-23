@@ -1,5 +1,6 @@
 package com.pixelgram.android.update
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,7 @@ private fun UpdateDialog(graph: AppGraph, state: UpdateState, onDismiss: () -> U
         title = { Text(stringResource(R.string.pixel_updates)) },
         text = { UpdatePanel(state) },
         confirmButton = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { UpdateActions(graph, state) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
     )
 }
 

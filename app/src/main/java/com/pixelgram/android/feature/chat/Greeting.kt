@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.Button
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
@@ -17,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -94,7 +94,7 @@ fun EmptyChatGreeting(graph: AppGraph, userId: Long, name: String, onSticker: (T
             onDismissRequest = { how = false },
             title = { Text(stringResource(R.string.greeting_how_title)) },
             text = { Text(stringResource(R.string.greeting_how_text)) },
-            confirmButton = { TextButton(onClick = { how = false }) { Text(stringResource(R.string.action_done)) } },
+            confirmButton = { Button(onClick = { how = false }) { Text(stringResource(R.string.action_done)) } },
         )
     }
 }

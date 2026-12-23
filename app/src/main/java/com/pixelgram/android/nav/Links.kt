@@ -1,5 +1,7 @@
 package com.pixelgram.android.nav
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -168,13 +170,13 @@ fun LinkConfirmHost(onOpen: (String) -> Unit) {
         title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.link_confirm_title)) },
         text = { androidx.compose.material3.Text(url, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium) },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
+            Button(onClick = {
                 LinkConfirm.pending = null
                 onOpen(url)
             }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.link_confirm_open)) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = {
+            OutlinedButton(onClick = {
                 context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(null, url))
                 LinkConfirm.pending = null
             }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.action_copy)) }
@@ -211,7 +213,7 @@ fun InviteJoinHost(graph: AppGraph, navigator: Navigator) {
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(enabled = !busy, onClick = {
+            Button(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
                     val joined = runCatching { graph.td.send(TdApi.JoinChatByInviteLink(request.link)) }
@@ -235,11 +237,11 @@ fun InviteJoinHost(graph: AppGraph, navigator: Navigator) {
         },
         dismissButton = {
             androidx.compose.foundation.layout.Row {
-                if (info.chatId != 0L) androidx.compose.material3.TextButton(onClick = {
+                if (info.chatId != 0L) OutlinedButton(onClick = {
                     close()
                     navigator.open(ChatKey(info.chatId))
                 }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.invite_preview)) }
-                androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.action_cancel)) }
+                OutlinedButton(onClick = close) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.action_cancel)) }
             }
         },
     )

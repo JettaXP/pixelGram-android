@@ -1794,4 +1794,9 @@
     <string name="poll_author">Added by</string>
     <string name="poll_voters">Voters</string>
     <string name="poll_ends">Closes %1$s</string>
+    <string name="list_hide_status">Hide connection status</string>
+    <string name="list_center_title">Center title</string>
+    <string name="list_hide_fab">Hide floating button</string>
+    <string name="list_hide_search">Hide search button</string>
+    <string name="list_sender_avatars">Sender mini avatars</string>
 </resources>

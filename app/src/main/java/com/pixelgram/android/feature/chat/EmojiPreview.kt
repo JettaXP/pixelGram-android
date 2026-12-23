@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -227,13 +228,13 @@ fun EmojiPreviewHost() {
             title = { Text(stringResource(R.string.sticker_edit)) },
             text = { androidx.compose.material3.OutlinedTextField(emojis, { emojis = it.take(20) }, label = { Text(stringResource(R.string.sticker_edit_emoji)) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                Button(onClick = {
                     val value = emojis.trim()
                     if (value.isNotEmpty()) scope.launch { runCatching { graph.td.send(TdApi.SetStickerEmojis(TdApi.InputFileRemote(target.sticker.remote.id), value)) } }
                     MediaPreview.editing = null
                 }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { MediaPreview.editing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { MediaPreview.editing = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     MediaPreview.captioning?.let { animation ->
@@ -243,14 +244,14 @@ fun EmojiPreviewHost() {
             title = { Text(stringResource(R.string.gif_add_caption)) },
             text = { androidx.compose.material3.OutlinedTextField(caption, { caption = it }, placeholder = { Text(stringResource(R.string.send_caption_hint)) }, modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                Button(onClick = {
                     val input = gifInput(animation) as TdApi.InputMessageAnimation
                     input.caption = TdApi.FormattedText(caption.trim(), emptyArray())
                     sendMedia(graph, input, null)
                     MediaPreview.captioning = null
                 }) { Text(stringResource(R.string.action_send)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { MediaPreview.captioning = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { MediaPreview.captioning = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

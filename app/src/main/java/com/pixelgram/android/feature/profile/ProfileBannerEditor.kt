@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.profile
 
+import androidx.compose.material3.OutlinedButton
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -196,11 +197,11 @@ internal fun ProfileBannerEditor(graph: AppGraph, userId: Long, onDismiss: () ->
         title = { Text(stringResource(R.string.banner_remove)) },
         text = { Text(stringResource(R.string.banner_remove_confirm)) },
         confirmButton = {
-            TextButton(onClick = { removing = false; save(true) }) {
+            Button(onClick = { removing = false; save(true) }) {
                 Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { OutlinedButton(onClick = { removing = false }) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

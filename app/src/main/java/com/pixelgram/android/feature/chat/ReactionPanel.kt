@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -115,5 +116,5 @@ internal fun ReactionPanel(chatId: Long, message: UiMessage, quick: List<String>
     }
     if (expanded) AlertDialog(onDismissRequest = { expanded = false }, title = { Text(label) }, text = {
         Column { EmojiChoices(choices, custom, chosen) { expanded = false; pick(it) } }
-    }, confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.action_close)) } })
+    }, confirmButton = { Button(onClick = { expanded = false }) { Text(stringResource(R.string.action_close)) } })
 }

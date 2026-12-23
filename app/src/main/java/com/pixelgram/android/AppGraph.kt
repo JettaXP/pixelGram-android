@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class AppGraph(context: Context, private val offline: Boolean = false) {
+class AppGraph(context: Context, val offline: Boolean = false) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val td = TdClient(context.applicationContext, scope, offline)
     internal val topicDeliveries = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Long, Long>>(extraBufferCapacity = 32)

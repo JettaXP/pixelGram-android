@@ -1,4 +1,6 @@
 package com.pixelgram.android.feature.profile
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.rounded.LocationOn
@@ -39,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -381,8 +382,8 @@ fun UserInfoRows(
             onDismissRequest = { translated = null },
             title = { Text(stringResource(R.string.action_translate)) },
             text = { Text(text) },
-            confirmButton = { TextButton(onClick = { copy(text); translated = null }) { Text(stringResource(R.string.action_copy)) } },
-            dismissButton = { TextButton(onClick = { translated = null }) { Text(stringResource(R.string.action_close)) } },
+            confirmButton = { Button(onClick = { copy(text); translated = null }) { Text(stringResource(R.string.action_copy)) } },
+            dismissButton = { OutlinedButton(onClick = { translated = null }) { Text(stringResource(R.string.action_close)) } },
         )
     }
 }
@@ -402,8 +403,8 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
                 minLines = 2,
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(value) }) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { Button(onClick = { onSave(value) }) { Text(stringResource(R.string.action_save)) } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

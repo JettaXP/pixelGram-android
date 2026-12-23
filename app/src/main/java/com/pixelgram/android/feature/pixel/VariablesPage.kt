@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.pixel
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -97,12 +99,12 @@ internal fun VariablesPage(store: ChatVariableStore) {
                     supportingText = { Text(stringResource(R.string.variable_trigger_hint)) })
             },
             confirmButton = {
-                TextButton(enabled = valid, onClick = {
+                Button(enabled = valid, onClick = {
                     store.update(settings.copy(trigger = trigger))
                     triggerDialog = false
                 }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { triggerDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { triggerDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     editing?.let { index ->
@@ -119,12 +121,12 @@ internal fun VariablesPage(store: ChatVariableStore) {
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.variable_delete, entry.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     store.update(settings.copy(entries = settings.entries - entry))
                     deleting = null
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

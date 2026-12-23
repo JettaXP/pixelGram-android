@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -48,7 +49,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -371,8 +371,8 @@ fun ScheduledMessagesScreen(controller: ChatController, onDismiss: () -> Unit) {
             onDismissRequest = { editing = null },
             title = { Text(stringResource(R.string.action_edit)) },
             text = { OutlinedTextField(value, { value = it }, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(onClick = { controller.editScheduledText(message.id, value); editing = null }) { Text(stringResource(R.string.action_save)) } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { controller.editScheduledText(message.id, value); editing = null }) { Text(stringResource(R.string.action_save)) } },
+            dismissButton = { OutlinedButton(onClick = { editing = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

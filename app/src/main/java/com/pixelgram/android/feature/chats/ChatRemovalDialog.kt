@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chats
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -77,7 +78,7 @@ internal fun ChatRemovalDialog(kinds: List<ChatKind>, names: String, onDismiss: 
             }
         },
         dismissButton = {
-            FilledTonalButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
+            OutlinedButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.action_cancel))
             }
         },

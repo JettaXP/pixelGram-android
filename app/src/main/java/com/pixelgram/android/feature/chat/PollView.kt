@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.combinedClickable
@@ -134,14 +136,14 @@ private fun AddAnswer(message: UiMessage, close: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.poll_add)) }, text = {
         OutlinedTextField(text, { text = it.take(100) }, trailingIcon = { PollAttachment(media, busy, { busy = it }) { media = it } })
     }, confirmButton = {
-        TextButton(enabled = !busy && !sending && text.isNotBlank(), onClick = {
+        Button(enabled = !busy && !sending && text.isNotBlank(), onClick = {
             sending = true
             scope.launch {
                 runCatching { graph.td.send(TdApi.AddPollOption(message.chatId, message.id, TdApi.InputPollOption(text.pollText(), media))) }
                     .onSuccess { close() }.onFailure { sending = false; Notice.show(error) }
             }
         }) { Text(stringResource(R.string.poll_add)) }
-    }, dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } })
+    }, dismissButton = { OutlinedButton(close) { Text(stringResource(R.string.action_cancel)) } })
 }
 
 @Composable
@@ -196,7 +198,7 @@ private fun OptionDetails(message: UiMessage, poll: TdApi.Poll, index: Int, clos
                 else if (more) item { TextButton({ offset = voters.size }) { Text(stringResource(R.string.search_show_more)) } }
             }
         }
-    }, confirmButton = { TextButton(close) { Text(stringResource(R.string.action_close)) } })
+    }, confirmButton = { Button(close) { Text(stringResource(R.string.action_close)) } })
     if (deleting) ConfirmChatAction(R.string.action_delete, option.text.text, { deleting = false }) {
         scope.launch {
             runCatching { graph.td.send(TdApi.DeletePollOption(message.chatId, message.id, option.id)) }

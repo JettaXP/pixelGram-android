@@ -134,6 +134,11 @@ data class AppearanceSettings(
     val inAppBackGesture: Boolean = true,
     val communityOneChat: Boolean = false,
     val hideAllChats: Boolean = false,
+    val hideStatus: Boolean = false,
+    val centerTitle: Boolean = false,
+    val hideFab: Boolean = false,
+    val hideSearch: Boolean = false,
+    val senderAvatars: Boolean = false,
     val hideStories: Boolean = false,
     val showDrawer: Boolean = true,
     val typingBubble: Boolean = true,
@@ -144,6 +149,7 @@ data class AppearanceSettings(
     val snow: Boolean = false,
     val backgroundSnow: Boolean = false,
     val fixedWallpaper: Boolean = false,
+    val customHeader: String = "",
     val chatHeader: String = "",
     val translator: Boolean = true,
     val channelButton: String = "notifications",
@@ -238,6 +244,11 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_inAppBackGesture = booleanPreferencesKey("in_app_back_gesture")
         val K_communityOneChat = booleanPreferencesKey("community_one_chat")
         val K_hideAllChats = booleanPreferencesKey("hide_all_chats")
+        val K_hideStatus = booleanPreferencesKey("list_hide_status")
+        val K_centerTitle = booleanPreferencesKey("list_center_title")
+        val K_hideFab = booleanPreferencesKey("list_hide_fab")
+        val K_hideSearch = booleanPreferencesKey("list_hide_search")
+        val K_senderAvatars = booleanPreferencesKey("list_sender_avatars")
         val K_hideStories = booleanPreferencesKey("hide_stories")
         val K_drawer = booleanPreferencesKey("show_drawer")
         val K_typingBubble = booleanPreferencesKey("typing_bubble")
@@ -247,6 +258,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_playerCover = booleanPreferencesKey("player_cover_colors")
         val K_backgroundSnow = booleanPreferencesKey("background_snow")
     val K_fixedWallpaper = booleanPreferencesKey("fixed_wallpaper")
+    val CustomHeader = stringPreferencesKey("custom_header")
     val K_chatHeader = stringPreferencesKey("chat_header")
     val K_snow = booleanPreferencesKey("snow")
         val K_translator = booleanPreferencesKey("translator")
@@ -287,9 +299,9 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
+        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_hideStatus, K_centerTitle, K_hideFab, K_hideSearch, K_senderAvatars, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
+        val strings = listOf(CustomHeader, K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -410,6 +422,11 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         inAppBackGesture = p[Keys.K_inAppBackGesture] ?: true,
         communityOneChat = p[Keys.K_communityOneChat] ?: false,
         hideAllChats = p[Keys.K_hideAllChats] ?: false,
+        hideStatus = p[Keys.K_hideStatus] ?: false,
+        centerTitle = p[Keys.K_centerTitle] ?: false,
+        hideFab = p[Keys.K_hideFab] ?: false,
+        hideSearch = p[Keys.K_hideSearch] ?: false,
+        senderAvatars = p[Keys.K_senderAvatars] ?: false,
         hideStories = p[Keys.K_hideStories] ?: false,
         showDrawer = p[Keys.K_drawer] ?: true,
         typingBubble = p[Keys.K_typingBubble] ?: true,
@@ -419,6 +436,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         playerCoverColors = p[Keys.K_playerCover] ?: true,
         backgroundSnow = p[Keys.K_backgroundSnow] ?: false,
         fixedWallpaper = p[Keys.K_fixedWallpaper] ?: false,
+        customHeader = p[Keys.CustomHeader] ?: p[Keys.K_chatHeader]?.substringAfter("text:", "").orEmpty(),
         chatHeader = p[Keys.K_chatHeader] ?: "",
         snow = p[Keys.K_snow] ?: false,
         translator = p[Keys.K_translator] ?: true,
@@ -521,6 +539,11 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_inAppBackGesture] = next.inAppBackGesture
                 p[Keys.K_communityOneChat] = next.communityOneChat
                 p[Keys.K_hideAllChats] = next.hideAllChats
+                p[Keys.K_hideStatus] = next.hideStatus
+                p[Keys.K_centerTitle] = next.centerTitle
+                p[Keys.K_hideFab] = next.hideFab
+                p[Keys.K_hideSearch] = next.hideSearch
+                p[Keys.K_senderAvatars] = next.senderAvatars
                 p[Keys.K_hideStories] = next.hideStories
                 p[Keys.K_drawer] = next.showDrawer
                 p[Keys.K_typingBubble] = next.typingBubble
@@ -531,7 +554,8 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_snow] = next.snow
             p[Keys.K_backgroundSnow] = next.backgroundSnow
             p[Keys.K_fixedWallpaper] = next.fixedWallpaper
-            p[Keys.K_chatHeader] = next.chatHeader
+                p[Keys.CustomHeader] = next.customHeader
+                p[Keys.K_chatHeader] = next.chatHeader
                 p[Keys.K_translator] = next.translator
                 p[Keys.K_aiProvider] = next.aiProvider
                 p[Keys.K_aiProviders] = next.aiProviders

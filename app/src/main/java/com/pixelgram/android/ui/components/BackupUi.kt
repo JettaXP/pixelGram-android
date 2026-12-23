@@ -1,5 +1,6 @@
 package com.pixelgram.android.ui.components
 
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,14 +58,14 @@ fun BackupImportDialog(file: File, onDone: (String?) -> Unit) {
                     scope.launch { onDone(if (graph.appearance.importValues(result.values)) imported else failed) }
                 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.backup_import)) }
             },
-            dismissButton = { TextButton(onClick = { onDone(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { onDone(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_cancel)) } },
         )
         else -> AlertDialog(
             onDismissRequest = { onDone(null) },
             icon = { Icon(Icons.Rounded.Settings, null) },
             title = { Text(stringResource(R.string.backup_import_title)) },
             text = { Text(stringResource(if (result is BackupRead.Desktop) R.string.backup_desktop else R.string.backup_invalid)) },
-            confirmButton = { TextButton(onClick = { onDone(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_close)) } },
+            confirmButton = { Button(onClick = { onDone(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_close)) } },
         )
     }
 }

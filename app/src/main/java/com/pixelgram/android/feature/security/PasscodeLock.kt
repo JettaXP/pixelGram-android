@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.security
 
+import androidx.compose.material3.Button
 import android.content.Context
 import android.os.Build
 import androidx.compose.animation.Animatable
@@ -474,7 +475,7 @@ fun PasscodeSettingsDialog(onDismiss: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pickingAuto = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { pickingAuto = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
         return
     }

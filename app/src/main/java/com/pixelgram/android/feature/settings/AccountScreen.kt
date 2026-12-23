@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.settings
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -302,7 +304,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
                 OutlinedTextField(value, { value = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(32) }, prefix = { Text("@") }, singleLine = true, isError = error != null, supportingText = error?.let { e -> { Text(e) } })
             },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     scope.launch {
                         runCatching { graph.td.send(TdApi.SetUsername(value)) }
                             .onSuccess { editingUsername = false }
@@ -310,7 +312,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
                     }
                 }) { Text(stringResource(R.string.action_done)) }
             },
-            dismissButton = { TextButton(onClick = { editingUsername = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { editingUsername = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (editingBirthday) {
@@ -363,7 +365,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { personal = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { personal = false }) { Text(stringResource(R.string.action_cancel)) } },
             dismissButton = if ((full?.personalChatId ?: 0L) != 0L) ({
                 TextButton(onClick = {
                     personal = false
@@ -381,7 +383,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
             title = { Text(stringResource(R.string.settings_logout)) },
             text = { Text(stringResource(R.string.settings_logout_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     confirmLogout = false
                     graph.scope.launch {
                         runCatching { graph.td.send(TdApi.LogOut()) }
@@ -390,7 +392,7 @@ fun AccountEditorScreen(graph: AppGraph, navigator: Navigator) {
                     }
                 }) { Text(stringResource(R.string.settings_logout), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

@@ -6,7 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val googlePush = file("google-services.json").isFile && providers.gradleProperty("googlePush").orNull != "false"
+val pixelgramTest = providers.gradleProperty("pixelgramTest").orNull == "true"
+val googlePush = !pixelgramTest && file("google-services.json").isFile && providers.gradleProperty("googlePush").orNull != "false"
 if (googlePush) apply(plugin = "com.google.gms.google-services")
 
 val localProperties = Properties().apply {
@@ -23,6 +24,8 @@ val hasReleaseKey = credential("RELEASE_STORE_FILE") != null
 val appVersionName = "0.2." + (System.getenv("APP_PATCH")?.toIntOrNull() ?: 0)
 
 android {
+    sourceSets.getByName(if (pixelgramTest) "debug" else "testDebug").kotlin.srcDir("src/demo/kotlin")
+    sourceSets.getByName("testRelease").kotlin.srcDir("src/demo/kotlin")
     sourceSets.getByName("main") {
         kotlin.srcDir(if (googlePush) "src/gms/kotlin" else "src/noPush/kotlin")
     }
@@ -38,6 +41,7 @@ android {
 
     defaultConfig {
         applicationId = "com.pixelgram.android"
+        manifestPlaceholders["pixelApplication"] = "com.pixelgram.android.PixelApp"
         minSdk = 26
         targetSdk = 37
         versionCode = appVersionCode
@@ -65,6 +69,10 @@ android {
 
     buildTypes {
         debug {
+            if (pixelgramTest) {
+                applicationIdSuffix = ".demo"
+                manifestPlaceholders["pixelApplication"] = "com.pixelgram.android.DemoApp"
+            }
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         release {

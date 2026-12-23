@@ -2,6 +2,8 @@
 
 package com.pixelgram.android.feature.pixel
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -179,7 +181,7 @@ internal fun FontsPage(settings: AppearanceSettings, navigator: Navigator, updat
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     editing = null
                     snackbar.currentSnackbarData?.dismiss()
                     update { it.copy(appFont = if (it.appFont == id) AppFonts.GoogleSansKey else it.appFont, fontStamp = it.fontStamp + 1) }
@@ -187,7 +189,7 @@ internal fun FontsPage(settings: AppearanceSettings, navigator: Navigator, updat
                     revision++
                 }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { editing = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     Scaffold(

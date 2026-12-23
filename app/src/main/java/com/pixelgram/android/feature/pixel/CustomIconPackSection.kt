@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.pixel
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -10,7 +12,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -63,14 +64,14 @@ internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconP
             title = { Text(stringResource(R.string.action_edit)) },
             text = { androidx.compose.material3.OutlinedTextField(name, { name = it.take(64) }, singleLine = true) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                Button(enabled = name.isNotBlank(), onClick = {
                     names.edit().putString(pack.id, name.trim()).apply()
                     revision++
                     editing = null
                 }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = {
+                OutlinedButton(onClick = {
                     removing = pack
                     editing = null
                 }) { Text(stringResource(R.string.action_delete)) }
@@ -108,12 +109,12 @@ internal fun CustomIconPackSection(packs: CustomIconPacks, selected: CustomIconP
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.pixel_remove_icons, pack.name)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     removing = null
                     runAction(R.string.pixel_remove_icons_failed) { packs.remove(pack) }
                 }) { Text(stringResource(R.string.action_remove)) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

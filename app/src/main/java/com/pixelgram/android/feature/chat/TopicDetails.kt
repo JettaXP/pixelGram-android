@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,7 +55,7 @@ internal fun NewTopic(graph: AppGraph, chatId: Long, close: () -> Unit, open: (I
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = {
-        TextButton(enabled = allowed && name.isNotBlank() && !busy, onClick = {
+        Button(enabled = allowed && name.isNotBlank() && !busy, onClick = {
             busy = true
             val icon = TdApi.ForumTopicIcon(0x6FB9F0, selected.removePrefix("ce:").toLongOrNull() ?: 0L)
             scope.launch {
@@ -62,7 +64,7 @@ internal fun NewTopic(graph: AppGraph, chatId: Long, close: () -> Unit, open: (I
                 busy = false
             }
         }) { Text(stringResource(R.string.topic_create)) }
-    }, dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } })
+    }, dismissButton = { OutlinedButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } })
 }
 
 @Composable

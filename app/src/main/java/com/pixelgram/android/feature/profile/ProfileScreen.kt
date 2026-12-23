@@ -654,7 +654,7 @@ private fun RowScope.ProfileAction(
         label = "action-content",
     )
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        androidx.compose.material3.Button(
+        Button(
             onClick = onClick,
             shapes = ButtonDefaults.shapes(),
             colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
@@ -883,7 +883,7 @@ private fun GroupProfileMoreMenu(graph: AppGraph, navigator: Navigator, chatId: 
                     }
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { folders = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { folders = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -927,7 +927,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
                 }
             },
             confirmButton = {
-                androidx.compose.material3.Button(onClick = {
+                Button(onClick = {
                     clearHistory = false
                     scope.launch {
                         runCatching { graph.td.send(TdApi.DeleteChatHistory(chatId, false, revoke)) }
@@ -935,7 +935,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
                     }
                 }) { Text(stringResource(R.string.clear_conversation)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { clearHistory = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { clearHistory = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     androidx.compose.material3.DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
@@ -1005,7 +1005,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
                     }
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { autoDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { autoDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if ((editing || adding) && user != null) {
@@ -1059,7 +1059,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
                     }
                 }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (folders) {
@@ -1091,7 +1091,7 @@ private fun ProfileMoreMenu(graph: AppGraph, navigator: Navigator, userId: Long,
                     }
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { folders = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { Button(onClick = { folders = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -1272,7 +1272,7 @@ internal fun MediaSelectionBar(graph: AppGraph, navigator: Navigator) {
             onDismissRequest = { deleting = null },
             title = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.media_delete_title, list.size, list.size)) },
             confirmButton = {
-                androidx.compose.material3.Button(
+                Button(
                     onClick = {
                         deleting = null
                         items.clear()
@@ -1281,7 +1281,7 @@ internal fun MediaSelectionBar(graph: AppGraph, navigator: Navigator) {
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

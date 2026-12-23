@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -96,11 +98,11 @@ internal fun PythonSettings(graph: AppGraph) {
         if (remove) AlertDialog(
             onDismissRequest = { remove = false },
             title = { Text(stringResource(R.string.python_remove)) },
-            confirmButton = { TextButton(enabled = idle, onClick = {
+            confirmButton = { Button(enabled = idle, onClick = {
                 remove = false
                 PythonEngine.remove(context, null)
             }) { Text(stringResource(R.string.action_delete)) } },
-            dismissButton = { TextButton(onClick = { remove = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { remove = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
         for ((key, title) in listOf("command" to R.string.python_command, "skip" to R.string.python_skip)) {
             var checked by remember(key, PythonEngine.revision) { mutableStateOf(prefs.getBoolean(key, false)) }
@@ -170,7 +172,7 @@ internal fun PythonHost(graph: AppGraph) {
                     } else PythonEngine.install(context)
                 }) { Text(stringResource(if (ready) R.string.python_run else R.string.update_download)) }
             },
-            dismissButton = { TextButton(onClick = { PythonConsole.pending = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { OutlinedButton(onClick = { PythonConsole.pending = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     val session = PythonConsole.session ?: return
@@ -242,6 +244,6 @@ internal fun PythonHost(graph: AppGraph) {
                 PythonEngine.packages(context, session.missing)
             }) { Text(stringResource(R.string.update_install)) }
         },
-        dismissButton = { TextButton(onClick = { PythonConsole.close() }) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { OutlinedButton(onClick = { PythonConsole.close() }) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
