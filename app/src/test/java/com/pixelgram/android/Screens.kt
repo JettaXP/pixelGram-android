@@ -97,11 +97,11 @@ class Screens {
         val background = androidx.compose.ui.test.hasText("Snow behind chat messages only")
         rule.onAllNodes(background).assertCountEquals(0)
         rule.onNode(androidx.compose.ui.test.hasText("Snow")).performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.snow }
         repeat(30) { rule.mainClock.advanceTimeBy(50) }
         rule.onNode(background).assertIsDisplayed()
         rule.onNode(background).performClick()
-        repeat(30) { rule.mainClock.advanceTimeBy(50) }
-        assertTrue(graph.appearance.state.value.backgroundSnow)
+        rule.waitUntil(5000) { graph.appearance.state.value.backgroundSnow }
     }
 
     @Test fun fabMenu() = shoot("fab_menu") { rule.onNodeWithContentDescription("New message").performClick() }
