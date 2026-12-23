@@ -276,7 +276,7 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                     Box(
                         Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = { MediaPreview.sticker = sticker }) { onSticker(sticker) }.padding(5.dp),
                         contentAlignment = Alignment.Center,
-                    ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = false) }
+                    ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = true) }
                 }
             }
         }

@@ -152,6 +152,7 @@ fun TdCommunitySheet(graph: AppGraph, communityId: Long, navigator: Navigator, o
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp),
                 )
                 group.forEachIndexed { index, (entry, chat) ->
+                        if (index > 0) androidx.compose.foundation.layout.Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
                     val (position, count) = segmentPosition(index, group.size).index()
                     SegmentedListItem(
                         onClick = {

@@ -86,8 +86,8 @@ class VideoNoteRecorder(private val context: Context, private val owner: Lifecyc
             .addUseCase(video)
             .setViewPort(ViewPort.Builder(Rational(1, 1), Surface.ROTATION_0).build())
             .build()
-        val selector = if (camera.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) CameraSelector.DEFAULT_FRONT_CAMERA
-            else CameraSelector.DEFAULT_BACK_CAMERA
+        val selector = if (camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA
+            else CameraSelector.DEFAULT_FRONT_CAMERA
         camera.bindToLifecycle(owner, selector, group)
         this.preview = preview
         capture = video

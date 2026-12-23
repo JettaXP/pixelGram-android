@@ -34,6 +34,7 @@ sealed interface UpdateState {
 object Updater {
     private const val Release = "https://api.github.com/repos/JettaXP/pixelGram-android/releases/latest"
     private const val ReleaseTag = "https://api.github.com/repos/JettaXP/pixelGram-android/releases/tags/v"
+    private const val ReleasePage = "https://github.com/JettaXP/pixelGram-android/releases"
     private val BuildPattern = Regex("build (\\d+)(?![.\\d])")
 
     var state by mutableStateOf<UpdateState>(UpdateState.Idle)
@@ -68,28 +69,10 @@ object Updater {
         job = scope.launch {
             val started = System.currentTimeMillis()
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val json = JSONObject(get(Release))
-                    val body = json.optString("body")
-                    val build = BuildPattern.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                    val assets = json.getJSONArray("assets")
-                    val arm64 = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
-                    var url = ""
-                    var size = 0L
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        val name = asset.getString("name")
-                        val wanted = if (arm64) name.endsWith("-arm64.apk") else name == "pixelGram-android.apk"
-                        if (wanted || url.isEmpty()) {
-                            url = asset.getString("browser_download_url")
-                            size = asset.optLong("size")
-                            if (wanted) break
-                        }
-                    }
-                    val notes = body.substringAfter("\n", "").trim()
-                    val version = json.optString("tag_name").removePrefix("v").ifBlank { build.toString() }
-                    if (build > BuildConfig.VERSION_CODE && url.isNotEmpty()) UpdateState.Available(build, notes, url, size, version) else UpdateState.Latest
-                }.getOrElse { UpdateState.Failed(it.message ?: "error") }
+                val arm64 = Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
+                runCatching { release(JSONObject(get(Release)), arm64) }
+                    .recoverCatching { webRelease(get("$ReleasePage/latest"), arm64, ::get) }
+                    .getOrElse { UpdateState.Failed(it.message ?: "error") }
             }
             kotlinx.coroutines.delay((MinCheckMs - (System.currentTimeMillis() - started)).coerceAtLeast(0))
             state = result
@@ -97,6 +80,34 @@ object Updater {
     }
 
     private const val MinCheckMs = 700L
+
+    private fun apk(arm64: Boolean, exists: (String) -> Boolean): String {
+        if (arm64 && exists("pixelGram-android-arm64.apk")) return "pixelGram-android-arm64.apk"
+        check(exists("pixelGram-android.apk")) { "Missing Android APK" }
+        return "pixelGram-android.apk"
+    }
+
+    internal fun release(json: JSONObject, arm64: Boolean): UpdateState {
+        val body = json.getString("body")
+        val build = requireNotNull(BuildPattern.find(body)).groupValues[1].toInt()
+        if (build <= BuildConfig.VERSION_CODE) return UpdateState.Latest
+        val version = json.getString("tag_name").removePrefix("v")
+        require(version.matches(Regex("""\d+\.\d+\.\d+""")))
+        val assets = json.getJSONArray("assets")
+        val sizes = (0 until assets.length()).map { assets.getJSONObject(it) }.associate { it.getString("name") to it.optLong("size") }
+        val name = apk(arm64, sizes::containsKey)
+        return UpdateState.Available(build, body.substringAfter('\n', "").trim(), "$ReleasePage/download/v$version/$name", sizes.getValue(name), version)
+    }
+
+    internal fun webRelease(page: String, arm64: Boolean, fetch: (String) -> String): UpdateState {
+        val match = requireNotNull(Regex("""build (\d+) · pixelGram Android (\d+\.\d+\.\d+) \(""").find(page))
+        val build = match.groupValues[1].toInt()
+        if (build <= BuildConfig.VERSION_CODE) return UpdateState.Latest
+        val version = match.groupValues[2]
+        val assets = fetch("$ReleasePage/expanded_assets/v$version")
+        val name = apk(arm64) { assets.contains("href=\"/JettaXP/pixelGram-android/releases/download/v$version/$it\"") }
+        return UpdateState.Available(build, "", "$ReleasePage/download/v$version/$name", 0, version)
+    }
 
     fun download(context: Context, scope: CoroutineScope) {
         val available = state as? UpdateState.Available ?: return
@@ -112,7 +123,7 @@ object Updater {
             .setAllowedOverRoaming(true)
         if (context.getExternalFilesDir(null) != null) request.setDestinationInExternalFilesDir(context, null, "updates/pixelGram-${available.build}.apk")
         else request.setDestinationUri(Uri.fromFile(target))
-        val id = dm.enqueue(request)
+        val id = runCatching { dm.enqueue(request) }.getOrElse { state = UpdateState.Failed(it.message.orEmpty()); return }
         prefs(context).edit().remove("completed").putLong("id", id).putInt("build", available.build).putString("version", available.version).apply()
         state = UpdateState.Downloading(available.build, 0f, available.version)
         poll(context, scope)
@@ -203,7 +214,7 @@ object Updater {
 
     private fun get(url: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("Accept", if (url.startsWith(ReleasePage)) "text/html" else "application/vnd.github+json")
         conn.connectTimeout = 20_000
         conn.readTimeout = 20_000
         return try {

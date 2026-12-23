@@ -45,6 +45,7 @@ class ForumCommunityTest {
         val graph = AppGraph(context, offline = true)
         val stack = mutableStateListOf<NavKey>(MainKey)
         val navigator = Navigator(stack)
+        var toggles = 0
         fun photo(id: Int, color: Int): TdApi.ChatPhotoInfo {
             val image = File(context.cacheDir, "$id.png")
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
@@ -91,7 +92,8 @@ class ForumCommunityTest {
                             else if (row != null) Column {
                                 for (outgoing in listOf(false, true)) {
                                     val preview = MessagePreview("Sam", PreviewKind.Text, "Hello")
-                                    ForumRow(graph, navigator, row.copy(outgoing = outgoing, preview = preview), if (outgoing) 1 else 0, 2, false, {})
+                                    ForumRow(graph, navigator, row.copy(outgoing = outgoing, preview = preview), if (outgoing) 1 else 0, 2,
+                                        selected = false, selecting = false, toggle = { toggles++ }, onNeedPhoto = {})
                                 }
                             }
                         }
@@ -111,6 +113,12 @@ class ForumCommunityTest {
             rule.waitUntil(5000) { graph.store.snapshot.value.files.containsKey(82) }
             val arrows = rule.onAllNodesWithContentDescription("Travellers")
             arrows.assertCountEquals(2)
+            rule.onAllNodesWithText(forum.title, useUnmergedTree = true)[0].performTouchInput { longClick() }
+            rule.onAllNodesWithText("Hello", useUnmergedTree = true)[1].performTouchInput { longClick() }
+            rule.runOnIdle {
+                assertEquals(2, toggles)
+                assertEquals(MainKey, stack.last())
+            }
             val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
             File(dir, "forum-rows.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
             arrows[1].performTouchInput { click() }

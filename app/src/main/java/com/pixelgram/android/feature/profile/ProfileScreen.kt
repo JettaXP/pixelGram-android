@@ -371,9 +371,10 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         }
                     }
                     val context = LocalContext.current
-                    val soon = stringResource(R.string.profile_calls_soon)
-                    ProfileAction(Icons.Rounded.Call, stringResource(R.string.profile_call)) { android.widget.Toast.makeText(context, soon, android.widget.Toast.LENGTH_SHORT).show() }
-                    ProfileAction(Icons.Rounded.Videocam, stringResource(R.string.profile_video)) { android.widget.Toast.makeText(context, soon, android.widget.Toast.LENGTH_SHORT).show() }
+                    if (user != null && !user.bot && !user.deleted) {
+                        ProfileAction(Icons.Rounded.Call, stringResource(R.string.profile_call)) { com.pixelgram.android.feature.chat.telegramCall(context, user, false) }
+                        ProfileAction(Icons.Rounded.Videocam, stringResource(R.string.profile_video)) { com.pixelgram.android.feature.chat.telegramCall(context, user, true) }
+                    }
                     val privateChat = graph.store.chat(userId)
                     MuteAction(graph, userId, (privateChat?.notificationSettings?.muteFor ?: 0) > 0)
                 }

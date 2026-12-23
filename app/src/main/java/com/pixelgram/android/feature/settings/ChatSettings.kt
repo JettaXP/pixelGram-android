@@ -137,6 +137,18 @@ internal fun ChatSettings(graph: AppGraph, navigator: Navigator) {
         CapsuleSlider(stringResource(R.string.pixel_font_size), settings.messageFontSize, 12..24, SegmentPosition.Bottom, "sp", 16) { size -> store.update { it.copy(messageFontSize = size) } }
     }
     val hasWallpaper = settings.chatWallpaper.isNotEmpty()
+    SettingsGroup(stringResource(R.string.pg_header)) {
+        var input by remember(settings.chatHeader) { mutableStateOf(settings.chatHeader.substringAfter("text:", "")) }
+        SettingsItem(stringResource(R.string.app_name), SegmentPosition.Top, onClick = { store.update { it.copy(chatHeader = "") } })
+        SettingsItem(stringResource(R.string.profile_username), SegmentPosition.Middle, onClick = { store.update { it.copy(chatHeader = "user") } })
+        androidx.compose.material3.OutlinedTextField(
+            value = input,
+            onValueChange = { input = it.take(50) }, singleLine = true,
+            label = { Text(stringResource(R.string.pg_custom)) },
+            trailingIcon = { androidx.compose.material3.TextButton(enabled = input.isNotBlank(), onClick = { store.update { it.copy(chatHeader = "text:${input.trim()}") } }) { Text(stringResource(R.string.action_save)) } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+    }
     SettingsGroup(stringResource(R.string.chat_wallpaper)) {
         SettingsItem(stringResource(R.string.chat_pick_wallpaper), if (hasWallpaper) SegmentPosition.Top else SegmentPosition.Single, icon = Icons.Rounded.Wallpaper, onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) })
         if (failed) Text(stringResource(R.string.chat_bad_wallpaper), color = MaterialTheme.colorScheme.error)
@@ -304,11 +316,13 @@ private fun ThemeOptions(settings: AppearanceSettings, update: ((AppearanceSetti
         stringResource(R.string.pixel_snow),
         settings.snow,
         { value -> update { it.copy(snow = value) } },
-        SegmentPosition.Bottom,
+        SegmentPosition.Middle,
         stringResource(R.string.pixel_snow_sub),
         Icons.Rounded.AcUnit,
         link = "pg://settings/chats",
     )
+    SettingsSwitch(stringResource(R.string.pg_background_snow), settings.backgroundSnow, { value -> update { it.copy(backgroundSnow = value) } }, SegmentPosition.Middle)
+    SettingsSwitch(stringResource(R.string.pg_fixed_wallpaper), settings.fixedWallpaper, { value -> update { it.copy(fixedWallpaper = value) } }, SegmentPosition.Bottom)
 }
 
 private fun TdApi.EmojiChatTheme.variant(dark: Boolean) = if (dark) darkSettings else lightSettings

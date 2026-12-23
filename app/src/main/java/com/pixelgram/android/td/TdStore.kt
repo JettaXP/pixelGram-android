@@ -109,6 +109,7 @@ data class StoreSnapshot(
     val communities: Map<Long, CommunityInfo> = emptyMap(),
     val chatCommunities: Map<Long, Long> = emptyMap(),
     val activities: Map<Long, List<TdApi.UpdateChatAction>> = emptyMap(),
+    val protectedChats: Set<Long> = emptySet(),
 )
 
 private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
@@ -231,6 +232,8 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     val unconfirmedSession = MutableStateFlow<TdApi.UnconfirmedSession?>(null)
     @Volatile var giftSellPeriod: Int = DefaultGiftSellPeriod
         private set
+    @Volatile var quoteLengthMax: Int = 1024
+        private set
 
     fun canSellGift(sellStarCount: Long, date: Int): Boolean =
         sellStarCount > 0 && date > 0 && date.toLong() + giftSellPeriod > System.currentTimeMillis() / 1000L
@@ -253,6 +256,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateNewChat -> chats[update.chat.id] = update.chat
             is TdApi.UpdateAvailableMessageEffects -> MessageEffects.ids = update.reactionEffectIds.toList() + update.stickerEffectIds.toList()
             is TdApi.UpdateChatTitle -> chats[update.chatId]?.title = update.title
+            is TdApi.UpdateChatHasProtectedContent -> chats[update.chatId]?.hasProtectedContent = update.hasProtectedContent
             is TdApi.UpdateChatPhoto -> chats[update.chatId]?.photo = update.photo
             is TdApi.UpdateChatLastMessage -> chats[update.chatId]?.let {
                 it.lastMessage = update.lastMessage
@@ -265,6 +269,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             }
             is TdApi.UpdateChatBusinessBotManageBar -> chats[update.chatId]?.businessBotManageBar = update.businessBotManageBar
             is TdApi.UpdateChatReadOutbox -> chats[update.chatId]?.lastReadOutboxMessageId = update.lastReadOutboxMessageId
+            is TdApi.UpdateMessageMentionRead -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
             is TdApi.UpdateChatUnreadMentionCount -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
             is TdApi.UpdateChatNotificationSettings -> chats[update.chatId]?.notificationSettings = update.notificationSettings
             is TdApi.UpdateUser -> {
@@ -304,7 +309,8 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 } else {
                     FileProgress(file.local.downloadedSize, maxOf(file.size, file.expectedSize), file.local.isDownloadingActive, file.local.isDownloadingCompleted)
                 }
-                if (file.local.isDownloadingCompleted) files[file.id] = file.local.path else files.remove(file.id)
+                if (!file.local.isDownloadingActive || file.local.isDownloadingCompleted) requested.remove(file.id)
+                if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) files[file.id] = file.local.path else files.remove(file.id)
             }
             is TdApi.UpdateChatFolders -> folders = update.chatFolders.map {
                 FolderInfo(it.id, it.name.text.text, it.icon?.name, it.colorId, it.isShareable, it.hasMyInviteLinks)
@@ -357,6 +363,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateOption -> when (update.name) {
                 "my_id" -> meId = (update.value as? TdApi.OptionValueInteger)?.value ?: 0
                 "gift_sell_period" -> (update.value as? TdApi.OptionValueInteger)?.value?.toInt()?.let { giftSellPeriod = it }
+                "message_reply_quote_length_max" -> (update.value as? TdApi.OptionValueInteger)?.value?.toInt()?.let { quoteLengthMax = it }
             }
             else -> return
         }
@@ -373,8 +380,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         localPhotos.clear()
         users.keys.forEach { id -> localPhoto(id)?.let { localPhotos[id] = it } }
         val lists = HashMap<String, MutableList<ChatRow>>()
+        val protectedChats = mutableSetOf<Long>()
         val hiddenChats = hiddenIds.value
         for (chat in chats.values) {
+            if (chat.hasProtectedContent) protectedChats.add(chat.id)
             if (chat.id in hiddenChats) continue
             val privateUser = (chat.type as? TdApi.ChatTypePrivate)?.userId
             if (privateUser != null && users[privateUser]?.usernames?.activeUsernames?.any { it.equals(ServiceBot, ignoreCase = true) } == true) continue
@@ -399,7 +408,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             val communityId = supergroupCommunity[supergroupId] ?: continue
             if (communityId != 0L) chatCommunities[chat.id] = communityId
         }
-        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() })
+        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() }, protectedChats)
         for (community in communityInfos.values) if (community.photoFileId != 0) requestFile(community.photoFileId)
         for (owner in storyRow.take(20)) chats[owner.chatId]?.photo?.small?.id?.let { requestFile(it) }
         val wanted = sorted[LIST_MAIN].orEmpty().take(60).mapNotNull { it.photoFileId.takeIf { id -> id != 0 } }
@@ -466,7 +475,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         if (fileId == 0 || fileId in files || !requested.add(fileId)) return
         scope.launch(worker) {
             val file = runCatching { td.send(TdApi.DownloadFile(fileId, priority, 0, 0, false)) }.getOrNull()
-            if (file == null) requested.remove(fileId)
+            if (file == null || !file.local.isDownloadingActive || file.local.isDownloadingCompleted) requested.remove(fileId)
             if (file != null && file.local.isDownloadingCompleted && file.local.path.isNotEmpty()) {
                 files[file.id] = file.local.path
                 touch()

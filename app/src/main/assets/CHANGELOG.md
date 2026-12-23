@@ -1,7 +1,20 @@
 # Changelog
 
+## 0.2.353
+
+- Select part of a message or caption to copy it or quote it in a Telegram reply.
+- Create polls and quizzes with media, descriptions, timers and voting options. Hold an answer to see its author, voters and available actions.
+- Jump to pins, search results and the start of a chat. Browse more than 100 pins and see unread counts on forum topics.
+- Select forums alongside other chats, edit folder membership and manage notifications, storage and chat history from the menus.
+- Customize the chat list title, keep the wallpaper still when typing and show snow behind messages. Keep drafts when returning to the chat list.
+- See photos above bot buttons, play video notes at a larger size and control inline video sound from the timer. Start video notes with the rear camera when available.
+- Edit individual album photos, send HEIC images as JPEG, save GIFs and see album art and the mini player in chats.
+- Improve sticker playback, reply labels, typing avatars, reaction emoji, folder icons, launcher recovery and tab scrolling.
+- Check for new releases at startup and download the matching APK from the update dialog.
+
 ## 0.2.316
 
+- Choose the Beatblock or Glitch app icon in pixelGram settings alongside the Google one.
 - Change your profile banner from your phone, preview the framing and remove it when you want.
 - Close the chat bubble with Back and reduce extra space around message reactions.
 - Open any username in a colored card with a patterned background and Copy link. Collectible usernames also show their purchase date and price.

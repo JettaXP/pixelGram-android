@@ -181,7 +181,9 @@ fun FoldersSection(graph: AppGraph) {
     var links by remember { mutableStateOf<FolderInfo?>(null) }
     val folders = snapshot.folders
     val byId = folders.associateBy { it.id }
-    val order = FolderPrefs.arrange(FolderPrefs.all(folders))
+    val order = FolderPrefs.arrange(FolderPrefs.all(folders)).distinct().filter { id ->
+        (id != FolderPrefs.UnreadId || FolderPrefs.unread) && (id != FolderPrefs.MentionsId || FolderPrefs.mentions)
+    }
     var dragged by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var rowHeight by remember { mutableIntStateOf(1) }
@@ -253,7 +255,7 @@ fun FoldersSection(graph: AppGraph) {
                     position = segmentPosition(index, order.size),
                     icon = if (icon == "Airplane") null else folderIcon(icon, true),
                     painter = if (icon == "Airplane") androidx.compose.ui.res.painterResource(com.pixelgram.android.R.drawable.ic_pixelgram) else null,
-                    iconBackground = if (icon == "Airplane") androidx.compose.ui.graphics.Color.Transparent else (tint ?: MaterialTheme.colorScheme.secondaryContainer),
+                    iconBackground = if (icon == "Airplane") androidx.compose.ui.graphics.Color.Transparent else (tint?.copy(alpha = 0.15f) ?: MaterialTheme.colorScheme.secondaryContainer),
                     iconTint = tint ?: MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = when (id) {
                         0 -> ({ graph.appearance.update { it.copy(hideAllChats = !it.hideAllChats) } })
@@ -286,7 +288,7 @@ fun FoldersSection(graph: AppGraph) {
         }
     }
     val recommended by produceState(emptyList<TdApi.RecommendedChatFolder>(), folders.size) {
-        value = runCatching { graph.td.send(TdApi.GetRecommendedChatFolders()).chatFolders.toList() }.getOrDefault(emptyList())
+        value = runCatching { graph.td.send(TdApi.GetRecommendedChatFolders()).chatFolders.filterNot { it.folder.icon?.name in setOf("Unread", "Mention") } }.getOrDefault(emptyList())
     }
     val local = buildList {
         if (!FolderPrefs.unread) add(FolderPrefs.UnreadId)
@@ -347,7 +349,7 @@ private val EditorIcons = listOf(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Unit, onDismiss: () -> Unit) {
+internal fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Unit, initialChats: List<Long> = emptyList(), onSaved: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snapshot by graph.store.snapshot.collectAsState()
     var loaded by remember { mutableStateOf<TdApi.ChatFolder?>(null) }
@@ -355,7 +357,7 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
     var icon by remember { mutableStateOf<String?>(null) }
     var color by remember { mutableIntStateOf(-1) }
     val flags = remember { mutableStateListOf(false, false, false, false, false, false, false, false) }
-    val included = remember { mutableStateListOf<Long>() }
+    val included = remember { mutableStateListOf<Long>().apply { addAll(initialChats) } }
     val excluded = remember { mutableStateListOf<Long>() }
     var picking by remember { mutableStateOf<Boolean?>(null) }
     var iconPicker by remember { mutableStateOf(false) }
@@ -372,8 +374,10 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
             excluded.addAll(it.excludedChatIds.toList())
         }
     }
-    val valid = name.isNotBlank() && (flags.take(5).any { it } || included.isNotEmpty())
-    val save = {
+    var saving by remember { mutableStateOf(false) }
+    val error = stringResource(R.string.pg_error)
+    val valid = !saving && (id == null || loaded != null) && name.isNotBlank() && (flags.take(5).any { it } || included.isNotEmpty())
+    val save: () -> Unit = {
         val folder = TdApi.ChatFolder().apply {
             this.name = TdApi.ChatFolderName(TdApi.FormattedText(name.trim(), emptyArray()), false)
             this.icon = icon?.let { TdApi.ChatFolderIcon(it) }
@@ -391,10 +395,17 @@ private fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Uni
             excludeRead = flags[6]
             excludeArchived = flags[7]
         }
-        scope.launch { runCatching { if (id == null) graph.td.send(TdApi.CreateChatFolder(folder)) else graph.td.send(TdApi.EditChatFolder(id, folder)) } }
-        onDismiss()
+        saving = true
+        scope.launch {
+            try {
+                if (id == null) graph.td.send(TdApi.CreateChatFolder(folder)) else graph.td.send(TdApi.EditChatFolder(id, folder))
+                (onSaved ?: onDismiss)()
+            } catch (e: com.pixelgram.android.td.TdException) {
+                com.pixelgram.android.ui.components.Notice.show(error)
+            } finally { saving = false }
+        }
     }
-    com.pixelgram.android.feature.security.FullDialog(stringResource(if (id == null) R.string.folders_create else R.string.folders_edit), onDismiss, fab = {
+    com.pixelgram.android.feature.security.FullDialog(stringResource(if (id == null) R.string.folders_create else R.string.folders_edit), onDismiss, predictive = true, fab = {
         if (valid) FloatingActionButton(onClick = save) { Icon(Icons.Rounded.Check, stringResource(R.string.action_save)) }
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

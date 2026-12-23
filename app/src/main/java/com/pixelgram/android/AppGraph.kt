@@ -45,6 +45,7 @@ class AppGraph(context: Context, private val offline: Boolean = false) {
         com.pixelgram.android.ui.components.Notice.show(if (reason.isNullOrBlank()) message else "$message · $reason")
     }
 
+    internal val drafts = mutableMapOf<Triple<Long, Int, Long>, com.pixelgram.android.feature.chat.RichDraft>()
     val store = TdStore(td, scope, context.applicationContext)
     val appearance = AppearanceStore(context.applicationContext, scope)
     private val appContext = context.applicationContext

@@ -44,7 +44,7 @@ object EmojiRenderer {
         var animators = 0
         var duration = 1L
         @Volatile var loading = false
-        @Volatile var failed = false
+        var failed by mutableStateOf(false)
         @Volatile var released = false
         val started = SystemClock.uptimeMillis()
     }
@@ -147,7 +147,7 @@ object EmojiRenderer {
             entry.front = entry.next
             entry.next = (entry.next + 1) % Buffers
             true
-        }.getOrDefault(false)
+        }.getOrElse { entry.failed = true; false }
     }
 
     private fun render(entry: Entry, now: Long): Boolean = synchronized(entry) {
@@ -219,7 +219,7 @@ object EmojiRenderer {
     private fun bucket(px: Int): Int = Sizes.firstOrNull { it >= px } ?: Sizes.last()
 
     @Composable
-    fun Frame(path: String, modifier: Modifier, tint: Color?, maxPx: Int = Int.MAX_VALUE, animate: Boolean = true) {
+    fun Frame(path: String, modifier: Modifier, tint: Color?, maxPx: Int = Int.MAX_VALUE, animate: Boolean = true, fallback: (@Composable () -> Unit)? = null) {
         var size by remember { mutableStateOf(IntSize.Zero) }
         val px = if (size.width > 0 && size.height > 0) bucket(minOf(maxOf(size.width, size.height), maxPx)) else 0
         var entry by remember { mutableStateOf<Entry?>(null) }
@@ -232,7 +232,7 @@ object EmojiRenderer {
                 }
             }
             val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-            if (animate && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            if (animate && entry?.failed != true && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 DisposableEffect(path, px) {
                     setAnimating(path, px, true)
                     onDispose { setAnimating(path, px, false) }
@@ -240,6 +240,7 @@ object EmojiRenderer {
             }
         }
         val filter = remember(tint) { tint?.let { ColorFilter.tint(it, BlendMode.SrcIn) } }
+        if (entry?.failed == true) fallback?.invoke()
         Spacer(
             modifier.onSizeChanged { size = it }.drawBehind {
                 tick.intValue

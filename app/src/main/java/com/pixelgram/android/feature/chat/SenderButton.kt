@@ -129,7 +129,7 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
             }
             picking = !picking
         }) {
-            AnimatedContent(picking, label = "posting") { expanded ->
+            AnimatedContent(picking, contentAlignment = androidx.compose.ui.Alignment.Center, modifier = Modifier.size(32.dp), label = "posting") { expanded ->
                 if (expanded) Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
                 else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 30.dp,
                     onNeedFile = { displayed.fileId?.let(graph.store::requestFileAsync) })

@@ -596,7 +596,11 @@ object PhotoRenderer {
     }
 
     fun export(context: android.content.Context, path: String, edit: PhotoEdit, hd: Boolean): String {
-        if (edit.untouched && !hd) return path
+        if (edit.untouched && !hd) {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outMimeType !in setOf("image/heic", "image/heif", "image/avif")) return path
+        }
         val bitmap = render(path, edit, if (hd) HdSide else SdSide) ?: return path
         val target = File(context.cacheDir, "edited-${System.currentTimeMillis()}-${path.hashCode().toUInt()}.jpg")
         target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, if (hd) 95 else 87, it) }

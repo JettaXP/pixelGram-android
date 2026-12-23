@@ -67,10 +67,9 @@ class CustomIconPackTest {
                 val restored = AppearanceStore(context, scope)
                 val loaded = CustomIconPacks(context, scope, restored)
                 restored.state.first { it.customIconPack == id }
-                androidx.compose.runtime.snapshotFlow { loaded.installed[id] }.first { it != null }
-                assertEquals("First", loaded.installed[id]?.name)
                 val duplicate = loaded.install(Uri.fromFile(temp.iconPack("Updated"))) { error("Duplicate must skip preview") }
                 assertEquals(CustomIconPacks.Result.Duplicate, duplicate)
+                assertEquals("First", loaded.installed[id]?.name)
                 assertTrue(runCatching { loaded.install(Uri.fromFile(temp.iconPack("Invalid", 2))) { true } }.isFailure)
                 val original = loaded.installed.values.single()
                 assertEquals("First", original.name)

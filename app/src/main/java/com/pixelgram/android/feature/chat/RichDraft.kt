@@ -283,6 +283,7 @@ class DraftStyles(
     private val settled: IntRange? = null,
     private val settledColor: Color = Color.Unspecified,
     private val variables: List<VariableSpan> = emptyList(),
+    private val reserveEquals: Boolean = false,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val styled = buildAnnotatedString {
@@ -313,7 +314,10 @@ class DraftStyles(
                 val end = (range.last + 1).coerceIn(start, text.length)
                 if (start < end) addStyle(SpanStyle(color = settledColor), start, end)
             }
-            if (!ghost.isNullOrEmpty()) withStyle(SpanStyle(color = ghostColor)) { append(ghost) }
+            if (!ghost.isNullOrEmpty()) {
+                if (reserveEquals) withStyle(SpanStyle(color = Color.Transparent)) { append('=') }
+                withStyle(SpanStyle(color = ghostColor)) { append(ghost) }
+            }
         }
         if (ghost.isNullOrEmpty()) return TransformedText(styled, OffsetMapping.Identity)
         val length = text.length
@@ -327,7 +331,7 @@ class DraftStyles(
     }
 
     override fun equals(other: Any?): Boolean = other is DraftStyles && other.entities == entities && other.accent == accent && other.content == content &&
-        other.ghost == ghost && other.ghostColor == ghostColor && other.settled == settled && other.settledColor == settledColor && other.variables == variables
+        other.ghost == ghost && other.ghostColor == ghostColor && other.settled == settled && other.settledColor == settledColor && other.variables == variables && other.reserveEquals == reserveEquals
     override fun hashCode(): Int = (entities.hashCode() * 31 + accent.hashCode()) * 31 + ghost.hashCode()
 }
 

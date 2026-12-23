@@ -1,7 +1,10 @@
 package com.pixelgram.android.feature.chats
 
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.conflate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,17 +50,35 @@ import com.pixelgram.android.ui.theme.countLabel
 import com.pixelgram.android.util.messageTime
 import org.drinkless.tdlib.TdApi
 
-private val forumTopicsCache = java.util.concurrent.ConcurrentHashMap<Long, List<TdApi.ForumTopic>>()
+@Composable
+internal fun forumTopics(graph: AppGraph, chatId: Long, revision: Int = 0): List<TdApi.ForumTopic>? {
+    val topics by produceState<List<TdApi.ForumTopic>?>(null, graph, chatId, revision) {
+        suspend fun refresh() {
+            runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }
+                .onSuccess { value = it }.onFailure { if (value == null) value = emptyList() }
+        }
+        graph.td.updates.filter { update ->
+            when (update) {
+                is TdApi.UpdateForumTopic -> update.chatId == chatId
+                is TdApi.UpdateForumTopicInfo -> update.info.chatId == chatId
+                is TdApi.UpdateNewMessage -> update.message.chatId == chatId
+                is TdApi.UpdateChatReadInbox -> update.chatId == chatId
+                is TdApi.UpdateDeleteMessages -> update.chatId == chatId
+                else -> false
+            }
+        }.conflate().onStart { refresh() }.collect {
+            kotlinx.coroutines.delay(150)
+            refresh()
+        }
+    }
+    return topics
+}
 
 @Composable
-fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, count: Int, selected: Boolean, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier) {
+fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, count: Int, selected: Boolean, selecting: Boolean, toggle: () -> Unit, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier) {
     val snapshot by graph.store.snapshot.collectAsState()
     LaunchedEffect(row.id) { graph.store.ensureChatCommunity(row.id) }
-    val topics by produceState<List<TdApi.ForumTopic>?>(forumTopicsCache[row.id], row.id) {
-        forumTopicsCache[row.id]?.let { value = it; return@produceState }
-        value = runCatching { graph.td.send(TdApi.GetForumTopics(row.id, "", 0, 0, 0, 100)).topics.toList() }
-            .getOrDefault(emptyList()).also { forumTopicsCache[row.id] = it }
-    }
+    val topics = forumTopics(graph, row.id)
     val general = topics?.firstOrNull { it.info.isGeneral }
     val second = topics?.filterNot { it.info.isGeneral }?.maxByOrNull { it.lastMessage?.date ?: 0 }
     val preview = row.preview
@@ -72,7 +93,7 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
             .fillMaxWidth()
             .clip(segmentShape(segmentPosition(index, count)))
             .background(container)
-            .clickable { navigator.open(ForumKey(row.id)) }
+            .combinedClickable(onLongClick = toggle, onClick = { if (selecting) toggle() else navigator.open(ForumKey(row.id)) })
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -123,13 +144,14 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(pillBackground)
-                        .clickable {
-                            val topicId = preview?.topicId ?: 0
+                        .combinedClickable(onLongClick = toggle, onClick = {
+                    if (selecting) return@combinedClickable toggle()
+                    val topicId = preview?.topicId ?: 0
                             if (topicId != 0) {
                                 navigator.openAll(listOf(ForumKey(row.id), ChatKey(row.id, topicId)))
                                 PendingNav.jump = row.id to preview!!.messageId
                             } else navigator.open(ForumKey(row.id))
-                        }
+                })
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

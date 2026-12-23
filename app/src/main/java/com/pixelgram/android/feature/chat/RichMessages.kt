@@ -4,6 +4,37 @@ import org.drinkless.tdlib.TdApi
 
 internal fun richMessageText(content: TdApi.MessageRichMessage): String = pageBlocksText(content.message.blocks).take(4096)
 
+internal fun UiMessage.withPhoto(photo: TdApi.Photo, spoiler: Boolean): UiMessage? {
+    val size = photo.displaySize() ?: return null
+    return copy(content = TdApi.MessagePhoto(photo, null, TdApi.FormattedText("", emptyArray()), false, spoiler, false),
+        mediaFileId = size.photo.id, mediaThumb = photo.minithumbnail?.data, mediaWidth = size.width, mediaHeight = size.height,
+        localPath = size.photo.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path, parts = emptyList())
+}
+
+internal fun TdApi.Photo.displaySize(): TdApi.PhotoSize? {
+    val usable = sizes.orEmpty().filter { it.photo != null && it.photo.id != 0 }
+    return usable.filter { it.width <= 1280 }.maxByOrNull { it.width } ?: usable.minByOrNull { it.width }
+}
+
+internal fun UiMessage.richPhotos(): List<UiMessage> {
+    val rich = content as? TdApi.MessageRichMessage ?: return emptyList()
+    val photos = mutableListOf<UiMessage>()
+    fun add(block: TdApi.PageBlock) {
+        when (block) {
+            is TdApi.PageBlockPhoto -> block.photo?.let { withPhoto(it, block.hasSpoiler) }?.let(photos::add)
+            is TdApi.PageBlockCover -> add(block.cover)
+            is TdApi.PageBlockCollage -> block.blocks.forEach(::add)
+            is TdApi.PageBlockSlideshow -> block.blocks.forEach(::add)
+            is TdApi.PageBlockDetails -> block.blocks.forEach(::add)
+            is TdApi.PageBlockBlockQuote -> block.blocks.forEach(::add)
+            is TdApi.PageBlockEmbeddedPost -> block.blocks.forEach(::add)
+            is TdApi.PageBlockList -> block.items.forEach { it.blocks.forEach(::add) }
+        }
+    }
+    rich.message.blocks.forEach(::add)
+    return photos
+}
+
 private fun pageBlocksText(blocks: Array<TdApi.PageBlock>): String =
     blocks.mapNotNull { blockText(it) }.filter { it.isNotBlank() }.joinToString("\n\n")
 
@@ -19,7 +50,11 @@ private fun blockText(block: TdApi.PageBlock): String? = when (block) {
     is TdApi.PageBlockPreformatted -> richPlain(block.text)
     is TdApi.PageBlockPullQuote -> richPlain(block.text)
     is TdApi.PageBlockBlockQuote -> pageBlocksText(block.blocks)
-    is TdApi.PageBlockList -> block.items.joinToString("\n") { it.label }
+    is TdApi.PageBlockList -> block.items.joinToString("\n") { "${it.label} ${pageBlocksText(it.blocks)}".trim() }
+    is TdApi.PageBlockCover -> blockText(block.cover)
+    is TdApi.PageBlockSlideshow -> pageBlocksText(block.blocks) + "\n" + richPlain(block.caption?.text)
+    is TdApi.PageBlockCollage -> pageBlocksText(block.blocks) + "\n" + richPlain(block.caption?.text)
+    is TdApi.PageBlockEmbeddedPost -> pageBlocksText(block.blocks) + "\n" + richPlain(block.caption?.text)
     is TdApi.PageBlockDetails -> listOf(richPlain(block.header), pageBlocksText(block.blocks)).filter { it.isNotBlank() }.joinToString("\n\n")
     is TdApi.PageBlockPhoto -> richPlain(block.caption?.text)
     is TdApi.PageBlockVideo -> richPlain(block.caption?.text)

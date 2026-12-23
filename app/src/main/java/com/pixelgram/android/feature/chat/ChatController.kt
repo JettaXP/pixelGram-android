@@ -28,6 +28,9 @@ data class UiMessage(
     val content: TdApi.MessageContent,
     val replyToId: Long,
     val replyQuote: String = "",
+    val selectedQuote: TdApi.InputTextQuote? = null,
+    val pollOptionId: String = "",
+    val replyPollOptionId: String = "",
     val guestCallerId: Long = 0L,
     val senderTag: String = "",
     val pending: Boolean,
@@ -71,6 +74,7 @@ data class ChatUi(
     val messages: List<UiMessage> = emptyList(),
     val loading: Boolean = true,
     val reachedEnd: Boolean = false,
+    val detached: Boolean = false,
     val replyTo: UiMessage? = null,
     val editing: UiMessage? = null,
     val replies: Map<Long, UiMessage> = emptyMap(),
@@ -82,6 +86,7 @@ data class ChatUi(
     val members: Int = 0,
     val online: Int = 0,
     val channel: Boolean = false,
+    val directMessages: Boolean = false,
     val pinned: UiMessage? = null,
     val pins: List<UiMessage> = emptyList(),
     val linkedChatId: Long = 0,
@@ -140,6 +145,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private val replies = HashMap<Long, TdApi.Message>()
     private val loadingReplies = HashSet<Long>()
     private var loadingHistoryPage = false
+    private var generation = 0
     internal val posting = androidx.compose.runtime.mutableStateOf<PostingProfile?>(null)
 
     private fun postMessage(reply: UiMessage?, action: suspend com.pixelgram.android.td.TdClient.(PostingProfile?) -> Unit) {
@@ -196,10 +202,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val forum = runCatching { graph.td.send(TdApi.GetForumTopic(chatId, topicId)) }.getOrNull()
             if (forum != null) {
                 readOutbox = forum.lastReadOutboxMessageId
-                ui.value = ui.value.copy(title = forum.info.name, topicInfo = forum.info)
+                ui.value = ui.value.copy(title = forum.info.name, topicInfo = forum.info).readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
             }
             if (forum != null && forum.unreadCount > 0 && forum.lastReadInboxMessageId != 0L) {
-                loadAround(forum.lastReadInboxMessageId, forum.unreadCount.coerceAtMost(59))
+                loadAround(forum.lastReadInboxMessageId, forum.unreadCount)
             } else loadMore()
         }
         scope.launch(worker) { graph.td.updates.collect(::onUpdate) }
@@ -248,6 +254,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 val discussion = !type.isChannel && full?.linkedChatId?.let { it != 0L } == true && group?.joinToSendMessages == false
                 ui.value = ui.value.copy(
                     writeAllowed = canPost,
+                    directMessages = group?.isDirectMessagesGroup == true,
                     manageTopics = status is TdApi.ChatMemberStatusCreator || (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canManageTopics == true,
                     needsJoin = outside && !discussion,
                     moderator = type.isChannel && canPost || !type.isChannel && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator),
@@ -287,7 +294,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             readOutbox = info.replyInfo?.lastReadOutboxMessageId ?: 0L
             ui.value = ui.value.copy(commentCount = info.replyInfo?.replyCount ?: 0, threadRoots = setOf(threadId))
             val anchor = info.replyInfo?.lastReadInboxMessageId ?: 0L
-            if (info.unreadMessageCount > 0 && anchor != 0L) loadAround(anchor, info.unreadMessageCount.coerceAtMost(59)) else loadMore()
+            if (info.unreadMessageCount > 0 && anchor != 0L) loadAround(anchor, info.unreadMessageCount) else loadMore()
         }
     }
 
@@ -298,26 +305,21 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     private fun loadAround(anchor: Long, unread: Int) {
+        val version = generation
         ui.value = ui.value.copy(unreadAnchor = anchor, lastReadInbox = anchor, unreadCount = unread, loading = true)
         scope.launch(worker) {
             val page = runCatching {
-                history(anchor, -unread, 60)
+                history(anchor, -unread.coerceAtMost(59), 60)
             }.getOrNull()
+            if (generation != version) return@launch
             val list = page?.messages.orEmpty()
             for (message in list) messages[message.id] = message
-            ui.value = ui.value.copy(loading = false)
+            ui.value = ui.value.copy(loading = false, detached = list.isNotEmpty())
             if (list.isEmpty()) {
                 loadMore()
             } else {
                 publish()
                 if (list.size <= unread) loadMore()
-                val newest = runCatching {
-                    history(0, 0, 60)
-                }.getOrNull()?.messages.orEmpty()
-                if (newest.isNotEmpty()) {
-                    for (message in newest) messages[message.id] = message
-                    publish()
-                }
             }
         }
     }
@@ -334,23 +336,63 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
+    private var pinLoad: Job? = null
+
     private fun loadPinned() {
         if (topicId != 0 || threadId != 0L) return
-        scope.launch(worker) {
-            val message = runCatching { graph.td.send(TdApi.GetChatPinnedMessage(chatId)) }.getOrNull()
-            val all = runCatching { graph.td.send(TdApi.SearchChatMessages(chatId, null, "", null, 0, 0, 100, TdApi.SearchMessagesFilterPinned())).messages.toList() }.getOrDefault(emptyList())
-            val pins = (all.ifEmpty { listOfNotNull(message) }).sortedByDescending { it.id }.map { it.toUi(readOutbox) }
-            ui.value = ui.value.copy(pinned = message?.toUi(readOutbox), pins = pins)
+        pinLoad?.cancel()
+        pinLoad = scope.launch(worker) {
+            val pins = linkedMapOf<Long, UiMessage>()
+            val cursors = mutableSetOf<Long>()
+            var cursor = 0L
+            do {
+                val page = try {
+                    graph.td.send(TdApi.SearchChatMessages(chatId, null, "", null, cursor, 0, 100, TdApi.SearchMessagesFilterPinned()))
+                } catch (failure: TdException) {
+                    if (ui.value.pins.isNotEmpty()) return@launch
+                    if (pins.isEmpty()) runCatching { graph.td.send(TdApi.GetChatPinnedMessage(chatId)) }.getOrNull()?.let { pins[it.id] = it.toUi(readOutbox) }
+                    break
+                }
+                page.messages.filterNotNull().forEach { pins[it.id] = it.toUi(readOutbox) }
+                if (cursor == 0L && ui.value.pins.isEmpty()) ui.value = ui.value.copy(pinned = pins.values.firstOrNull(), pins = pins.values.toList())
+                cursor = page.nextFromMessageId
+            } while (cursor != 0L && cursors.add(cursor))
+            if (coroutineContext[Job]?.isActive == true) ui.value = ui.value.copy(pinned = pins.values.firstOrNull(), pins = pins.values.toList())
+        }
+    }
+
+    private var topicRefresh: Job? = null
+
+    private fun refreshTopicCount() {
+        if (topicId == 0) return
+        topicRefresh?.cancel()
+        topicRefresh = scope.launch(worker) {
+            delay(150)
+            val forum = try {
+                graph.td.send(TdApi.GetForumTopic(chatId, topicId))
+            } catch (_: TdException) { return@launch }
+            if (forum.lastReadInboxMessageId >= ui.value.lastReadInbox) {
+                ui.value = ui.value.readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
+            }
         }
     }
 
     private fun onUpdate(update: TdApi.Object) {
         when (update) {
+            is TdApi.UpdateChatHasProtectedContent -> {
+                if (update.chatId == chatId && update.hasProtectedContent && ui.value.replyTo?.selectedQuote != null) reply(null)
+                return
+            }
             is TdApi.UpdateMessageIsPinned -> if (update.chatId == chatId) loadPinned()
             is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId && update.message.schedulingState != null) {
                 loadScheduled()
                 return
             } else if (update.message.chatId == chatId && inTopic(update.message)) {
+                if (!update.message.isOutgoing) refreshTopicCount()
+                if (ui.value.detached) {
+                    if (update.message.isOutgoing) scope.launch(worker) { latest() }
+                    return
+                }
                 messages[update.message.id] = update.message
                 if (update.message.effectId != 0L && update.message.sendingState == null) {
                     ui.value = ui.value.copy(effectMessages = ui.value.effectMessages + update.message.id)
@@ -358,6 +400,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 if (update.message.isOutgoing) graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId && inTopic(update.message)) {
+                if (ui.value.detached && update.oldMessageId !in messages) return
                 messages.remove(update.oldMessageId)
                 messages[update.message.id] = update.message
                 if (update.message.effectId != 0L) {
@@ -371,6 +414,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else return
             is TdApi.UpdateDeleteMessages -> if (update.chatId == chatId && update.isPermanent) {
                 update.messageIds.forEach { messages.remove(it) }
+                refreshTopicCount()
             } else return
             is TdApi.UpdateMessageContent -> if (update.chatId == chatId) {
                 messages[update.messageId]?.content = update.newContent
@@ -401,6 +445,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             is TdApi.UpdateForumTopic -> if (topicId != 0 && update.chatId == chatId && update.forumTopicId == topicId) {
                 readOutbox = update.lastReadOutboxMessageId
                 ui.value = ui.value.readThrough(update.lastReadInboxMessageId)
+                refreshTopicCount()
             } else return
             is TdApi.UpdateChatReadInbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
                 ui.value = ui.value.readThrough(update.lastReadInboxMessageId, update.unreadCount)
@@ -445,6 +490,19 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         for (id in wanted) loadReply(id)
     }
 
+    suspend fun loadFullMessage(message: UiMessage) = kotlinx.coroutines.withContext(worker) {
+        val preview = message.content as? TdApi.MessageRichMessage ?: return@withContext
+        val original = messages[message.id] ?: threadMessages[message.id] ?: return@withContext
+        if (preview.message.isFull || original.content !== preview) return@withContext
+        val full = try {
+            graph.td.send(TdApi.GetFullRichMessage(chatId, message.id))
+        } catch (_: TdException) { return@withContext }
+        if (full.isFull && original.content === preview && (messages[message.id] ?: threadMessages[message.id]) === original) {
+            original.content = TdApi.MessageRichMessage(full)
+            publish()
+        }
+    }
+
     private fun loadReply(id: Long) {
         if (!loadingReplies.add(id)) return
         val source = messages.values.firstOrNull { (it.replyTo as? TdApi.MessageReplyToMessage)?.messageId == id } ?: return
@@ -458,26 +516,59 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     suspend fun reveal(id: Long): Boolean = kotlinx.coroutines.withContext(worker) {
-        var pages = 0
-        while (messages.keys.none { it == id } && pages < RevealPages) {
-            val from = messages.keys.minOrNull() ?: 0L
-            val page = runCatching {
-                history(from, 0, 100)
-            }.getOrNull()
-            val list = page?.messages.orEmpty()
-            if (list.isEmpty()) break
-            for (message in list) messages[message.id] = message
-            pages++
+        if (id in messages) return@withContext true
+        val version = generation
+        val around = runCatching { history(id, -20, 60) }.getOrNull()?.messages.orEmpty().filterNotNull()
+        val page = if (around.any { it.id == id }) around else {
+            val target = runCatching { graph.td.send(TdApi.GetMessage(chatId, id)) }.getOrNull()?.takeIf(::inTopic) ?: return@withContext false
+            listOf(target)
         }
-        if (id !in messages) {
-            val around = runCatching {
-                history(id, -20, 60)
-            }.getOrNull()?.messages.orEmpty()
-            for (message in around) messages[message.id] = message
-            if (id !in messages) runCatching { graph.td.send(TdApi.GetMessage(chatId, id)) }.getOrNull()?.takeIf(::inTopic)?.let { messages[it.id] = it }
+        if (version != generation) return@withContext false
+        replaceHistory(page, true)
+        true
+    }
+
+    private fun replaceHistory(page: List<TdApi.Message>, detached: Boolean) {
+        generation++
+        loadingHistoryPage = false
+        messages.clear()
+        page.associateByTo(messages) { it.id }
+        ui.value = ui.value.copy(detached = detached, unreadAnchor = 0)
+        publish(loading = false, reachedEnd = false)
+    }
+
+    suspend fun beginning(): Long? = kotlinx.coroutines.withContext(worker) {
+        val version = generation
+        val page = history(1, -59, 60).messages.filterNotNull()
+        if (version != generation) return@withContext null
+        if (page.isNotEmpty()) replaceHistory(page, true)
+        page.minOfOrNull { it.id }
+    }
+
+    suspend fun latest() = kotlinx.coroutines.withContext(worker) {
+        val version = generation
+        val page = runCatching { history(0, 0, 60) }.getOrNull() ?: return@withContext false
+        if (version != generation) return@withContext false
+        replaceHistory(page.messages.filterNotNull(), false)
+        true
+    }
+
+    suspend fun loadNewer() = kotlinx.coroutines.withContext(worker) {
+        if (!ui.value.detached) return@withContext
+        val version = generation
+        val from = messages.keys.maxOrNull() ?: return@withContext
+        val page = runCatching { history(from, -49, 50) }.getOrNull() ?: return@withContext
+        if (version != generation) return@withContext
+        val newer = page.messages.filterNotNull().filter { it.id > from }
+        if (newer.isEmpty()) ui.value = ui.value.copy(detached = false)
+        else {
+            newer.associateByTo(messages) { it.id }
+            publish()
         }
-        publish()
-        id in messages
+    }
+
+    suspend fun search(query: String, cursor: Long): TdApi.FoundChatMessages {
+        return graph.td.send(TdApi.SearchChatMessages(chatId, topic, query, null, cursor, 0, 50, null))
     }
 
     fun view(ids: List<Long>) {
@@ -490,12 +581,14 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         scope.launch(worker) {
             if (loadingHistoryPage || ui.value.reachedEnd || cursor != ui.value.messages.lastOrNull()?.id) return@launch
             loadingHistoryPage = true
+            val version = generation
             var reachedEnd = false
             var continueHistory = false
             try {
                 ui.value = ui.value.copy(loading = true)
                 val from = messages.keys.minOrNull() ?: 0L
                 val page = loadHistoryPage(from)
+                if (version != generation) return@launch
                 if (threadId != 0L) ui.value = ui.value.copy(threadFailed = page == null)
                 val list = page?.messages.orEmpty().filterNotNull()
                 val advanced = list.any { from == 0L || it.id < from }
@@ -506,8 +599,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 reachedEnd = page != null && !advanced
                 continueHistory = from == 0L && list.size in 1..9
             } finally {
-                loadingHistoryPage = false
-                publish(loading = false, reachedEnd = reachedEnd)
+                if (version == generation) {
+                    loadingHistoryPage = false
+                    publish(loading = false, reachedEnd = reachedEnd)
+                }
             }
             if (continueHistory) loadMore()
         }
@@ -529,6 +624,28 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
         }
         return null
+    }
+
+    internal val quoteLengthMax get() = graph.store.quoteLengthMax
+
+    fun quote(message: UiMessage, start: Int, end: Int) {
+        val chat = graph.store.chat(chatId)
+        if (chat?.type is TdApi.ChatTypeSecret || chat?.hasProtectedContent == true || end - start > quoteLengthMax) return
+        val source = message.quoteSource() ?: return
+        if (start < 0 || end > source.text.length || start >= end || source.text.substring(start, end).isBlank()) return
+        val entities = source.content.messageBody()?.entities.orEmpty().mapNotNull {
+            val from = maxOf(start, it.offset)
+            val to = minOf(end, it.offset + it.length)
+            if (from >= to) return@mapNotNull null
+            when (it.type) {
+                is TdApi.TextEntityTypeBold, is TdApi.TextEntityTypeItalic, is TdApi.TextEntityTypeUnderline,
+                is TdApi.TextEntityTypeStrikethrough, is TdApi.TextEntityTypeSpoiler, is TdApi.TextEntityTypeCustomEmoji, is TdApi.TextEntityTypeDateTime ->
+                    TdApi.TextEntity(from - start, to - from, it.type)
+                else -> null
+            }
+        }
+        val text = TdApi.FormattedText(source.text.substring(start, end), entities.toTypedArray())
+        reply(source.copy(selectedQuote = TdApi.InputTextQuote(text, emptyArray(), start)))
     }
 
     fun reply(message: UiMessage?) {
@@ -592,7 +709,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 graph.td.send(TdApi.SendInlineQueryResultMessage().apply {
                     chatId = this@ChatController.chatId
                     topicId = topic
-                    replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+                    replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
                     this.queryId = queryId
                     this.resultId = resultId
                 })
@@ -672,7 +789,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }.getOrNull()
 
     fun vote(message: UiMessage, options: IntArray) {
-        scope.launch { runCatching { graph.td.send(TdApi.SetPollAnswer(chatId, message.id, options)) } }
+        scope.launch {
+            try { graph.td.send(TdApi.SetPollAnswer(chatId, message.id, options)) }
+            catch (e: TdException) { com.pixelgram.android.ui.components.Notice.show(e.error.message) }
+        }
     }
 
     fun pin(message: UiMessage) {
@@ -767,7 +887,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
         }
         postMessage(reply) { _ ->
-            val replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+            val replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
             if (contents.size == 1) {
                 this.send(TdApi.SendMessage().apply {
                     chatId = this@ChatController.chatId
@@ -800,7 +920,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             this.send(TdApi.SendMessage().apply {
                 chatId = this@ChatController.chatId
                 topicId = topic
-                replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+                replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
                 this.options = options
                 inputMessageContent = TdApi.InputMessageText().apply {
                     val premium = profile?.premium ?: (graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true)
@@ -820,7 +940,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             this.send(TdApi.SendMessage().apply {
                 chatId = this@ChatController.chatId
                 topicId = topic
-                replyTo = reply?.let { TdApi.InputMessageReplyToMessage().apply { messageId = it.id } }
+                replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
                 this.options = options
                 inputMessageContent = content
             })
@@ -933,18 +1053,6 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    fun sendPoll(question: String, options: List<String>, anonymous: Boolean, multiple: Boolean) {
-        sendContent(TdApi.InputMessagePoll().apply {
-            this.question = TdApi.FormattedText(question.trim(), emptyArray())
-            this.options = options.map { TdApi.InputPollOption().apply { text = TdApi.FormattedText(it.trim(), emptyArray()) } }.toTypedArray()
-            isAnonymous = anonymous
-            allowsMultipleAnswers = multiple
-            allowsRevoting = true
-            countryCodes = emptyArray()
-            type = TdApi.InputPollTypeRegular()
-        })
-    }
-
     fun sendContact(user: com.pixelgram.android.td.UserInfo) {
         sendContent(TdApi.InputMessageContact(TdApi.Contact(user.phone, user.firstName, user.lastName, "", user.id)))
     }
@@ -956,22 +1064,31 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 }
 
+private fun TdApi.MessageContent.messageBody(): TdApi.FormattedText? = when (this) {
+    is TdApi.MessageText -> text
+    is TdApi.MessagePhoto -> caption
+    is TdApi.MessageVideo -> caption
+    is TdApi.MessageAnimation -> caption
+    is TdApi.MessagePaidMedia -> caption
+    is TdApi.MessageDocument -> caption
+    is TdApi.MessageVoiceNote -> caption
+    is TdApi.MessageAudio -> caption
+    else -> null
+}
+
+internal fun UiMessage.quoteSource(): UiMessage? {
+    val source = parts.firstOrNull { it.text == text } ?: this
+    return source.takeIf { it.id > 0 && !it.service && !it.pending && !it.failed && text.isNotBlank() && it.content.messageBody()?.text == text }
+}
+
 internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
-    val (text, entities) = when (val c = content) {
-        is TdApi.MessageText -> c.text.text to c.text.entities.toList()
-        is TdApi.MessagePhoto -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessageVideo -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessageAnimation -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessagePaidMedia -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessageDocument -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessageVoiceNote -> c.caption.text to c.caption.entities.toList()
-        is TdApi.MessageAudio -> c.caption.text to c.caption.entities.toList()
+    val (text, entities) = content.messageBody()?.let { it.text to it.entities.toList() } ?: when (val c = content) {
         is TdApi.MessageVideoNote, is TdApi.MessageSticker -> "" to emptyList()
         is TdApi.MessageRichMessage -> richMessageText(c) to emptyList()
         else -> (if (isRichContent(content) || isService(content)) "" else contentPreview(content).second) to emptyList()
     }
     val photo = (content as? TdApi.MessagePhoto)?.photo
-    val size = photo?.sizes?.lastOrNull { it.width <= 1280 } ?: photo?.sizes?.lastOrNull()
+    val size = photo?.displaySize()
     val video = (content as? TdApi.MessageVideo)?.video
     val mediaFile = size?.photo ?: video?.thumbnail?.file
     val sticker = (content as? TdApi.MessageSticker)?.sticker
@@ -989,6 +1106,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         entities = com.pixelgram.android.td.LocalPremiumEmoji.incoming(text, entities),
         content = content,
         replyToId = (replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0,
+        replyPollOptionId = (replyTo as? TdApi.MessageReplyToMessage)?.pollOptionId.orEmpty(),
         replyQuote = (replyTo as? TdApi.MessageReplyToMessage)?.quote?.text?.text.orEmpty(),
         senderTag = senderTag.orEmpty(),
         guestCallerId = when (val caller = guestBotCallerId) {
@@ -1062,7 +1180,6 @@ private fun isService(content: TdApi.MessageContent): Boolean = when (content) {
 }
 
 private const val AlbumLimit = 10
-private const val RevealPages = 30
 
 object ChatUiMapper {
     fun TdApi.Message.ui(): UiMessage = toUi(Long.MAX_VALUE).copy(chatId = chatId)

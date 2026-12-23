@@ -1,7 +1,14 @@
 package com.pixelgram.android.update
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.pixelgram.android.BuildConfig
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -12,36 +19,52 @@ import com.pixelgram.android.ui.components.Icon
 
 @Composable
 internal fun UpdateButton(graph: AppGraph) {
-    val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
     val state = Updater.state
-    androidx.compose.animation.AnimatedVisibility(state is UpdateState.Available) {
+    if (state is UpdateState.Available || state is UpdateState.Ready || state is UpdateState.Downloading) {
+        var open by remember { mutableStateOf(false) }
         FilledTonalIconButton(onClick = { open = true }) {
-            Icon(Icons.Rounded.SystemUpdate, stringResource(R.string.pixel_updates))
+            Icon(Icons.Outlined.SystemUpdate, stringResource(R.string.pixel_updates))
+        }
+        if (open) UpdateDialog(graph, state) { open = false }
+    }
+}
+
+@Composable
+private fun UpdateDialog(graph: AppGraph, state: UpdateState, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.SystemUpdate, null) },
+        title = { Text(stringResource(R.string.pixel_updates)) },
+        text = { UpdatePanel(state) },
+        confirmButton = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { UpdateActions(graph, state) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UpdatePanel(state: UpdateState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val build = stringResource(R.string.update_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        Text(stringResource(R.string.pg_installed, build), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when (state) {
+            is UpdateState.Available -> Text(stringResource(R.string.update_available, state.version), style = MaterialTheme.typography.titleMedium)
+            is UpdateState.Downloading -> {
+                Text(stringResource(R.string.update_downloading, state.version) + "… ${(state.progress * 100).toInt()}%")
+                LinearWavyProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+            }
+            is UpdateState.Ready -> Text(stringResource(R.string.pg_downloaded, state.file.name))
+            else -> Unit
         }
     }
-    if (!open) return
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.pixel_updates)) },
-        text = {
-            when (state) {
-                is UpdateState.Available -> Text(stringResource(R.string.update_available, state.version))
-                is UpdateState.Ready -> Text(stringResource(R.string.update_ready, state.version))
-                is UpdateState.Downloading -> LinearProgressIndicator(progress = { state.progress })
-                is UpdateState.Failed -> Text(stringResource(R.string.update_failed))
-                UpdateState.Latest -> Text(stringResource(R.string.update_latest))
-                else -> LinearProgressIndicator()
-            }
-        },
-        confirmButton = {
-            when (state) {
-                is UpdateState.Available -> Button(onClick = { Updater.download(context, graph.scope) }) { Text(stringResource(R.string.update_download)) }
-                is UpdateState.Ready -> Button(onClick = { Updater.install(context, state.file) }) { Text(stringResource(R.string.update_install)) }
-                is UpdateState.Failed -> TextButton(onClick = { Updater.check(graph.scope) }) { Text(stringResource(R.string.update_check)) }
-                else -> Unit
-            }
-        },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_close)) } },
-    )
+}
+
+@Composable
+private fun UpdateActions(graph: AppGraph, state: UpdateState) {
+    val context = LocalContext.current
+    when (state) {
+        is UpdateState.Available -> Button(onClick = { Updater.download(context, graph.scope) }) { Text(stringResource(R.string.update_download)) }
+        is UpdateState.Ready -> Button(onClick = { Updater.install(context, state.file) }) { Text(stringResource(R.string.update_install)) }
+        else -> Unit
+    }
 }

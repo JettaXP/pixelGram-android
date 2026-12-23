@@ -247,24 +247,11 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = pager,
                     key = { order[it].name },
-                    beyondViewportPageCount = 0,
+                    beyondViewportPageCount = 1,
                     userScrollEnabled = !(openDrawer != null && tab == MainTab.Chats && pager.settledPage == order.indexOf(MainTab.Chats)) && !drawerMoving,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val current = order[page]
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val fraction = (((pager.currentPage - page) + pager.currentPageOffsetFraction)).coerceIn(-1f, 1f)
-                            val offset = kotlin.math.abs(fraction)
-                            if (offset < 1f) {
-                                translationX = fraction * size.width * 0.12f * (1f - offset)
-                                alpha = 1f - offset * 0.45f
-                                val scale = 1f - offset * 0.04f
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                        },
-                    ) {
                     when (current) {
                         MainTab.Chats -> Box(Modifier.nestedScroll(drawerPull)) { ChatsTab(graph, navigator, list, onOpenDrawer = openDrawer, onCloseArchive = { list = LIST_MAIN }, onOpenArchive = { list = LIST_ARCHIVE }) }
                         MainTab.Contacts -> ContactsTab(graph, navigator, onOpenDrawer = openDrawer)
@@ -273,7 +260,6 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                             ProfileScreen(graph, me.meId, 0L, navigator, onOpenDrawer = openDrawer, onOpenSettings = { navigator.open(com.pixelgram.android.nav.SettingsKey) })
                         }
                         MainTab.Settings -> SettingsTab(graph, navigator, onOpenDrawer = openDrawer)
-                    }
                     }
                 }
         }

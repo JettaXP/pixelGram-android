@@ -12,6 +12,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.feature.chat.MessageBubble
+import com.pixelgram.android.feature.chat.MessageBotExtras
+import com.pixelgram.android.feature.chat.toUi
 import com.pixelgram.android.feature.chat.ReactionUi
 import com.pixelgram.android.feature.chat.UiMessage
 import com.pixelgram.android.nav.AppNavigation
@@ -43,6 +45,58 @@ class MessagePreviewTest {
         File(dir, "$name.png").outputStream().use {
             rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+
+    @Test fun botPhotoAppearsBetweenReplyAndCaptionAboveInlineButtons() {
+        val graph = AppGraph(context, offline = true)
+        val file = File(context.cacheDir, "bot-photo.png")
+        val bitmap = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GREEN) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val photo = TdApi.Photo(false, null, arrayOf(
+            TdApi.PhotoSize("m", TdApi.File().apply { id = 51 }, 160, 200, intArrayOf()),
+            TdApi.PhotoSize("x", TdApi.File(), 800, 1000, intArrayOf()),
+        ))
+        val caption = "You received a card"
+        val button = TdApi.InlineKeyboardButton("Bonus", 0, null, TdApi.InlineKeyboardButtonTypeUrl("https://example.org"))
+        val source = TdApi.Message().apply {
+            id = 21
+            chatId = 500
+            senderId = TdApi.MessageSenderUser(42)
+            content = TdApi.MessagePhoto(photo, null, TdApi.FormattedText(caption, emptyArray()), false, false, false)
+            replyMarkup = TdApi.ReplyMarkupInlineKeyboard(arrayOf(arrayOf(button)), false)
+        }
+        val message = mutableStateOf(source.toUi(0))
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    val post = message.value
+                    MessageBubble(message = post, joinsAbove = false, joinsBelow = false, files = mapOf(51 to file.path),
+                        onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = post.copy(id = 20, text = "Request"), replySender = "Sam",
+                        extras = { MessageBotExtras(post, post.chatId, false, embedded = true, onOpenUrl = {}, onComments = {}) })
+                }
+            }
+        }
+        fun checkLayout() {
+            val image = rule.onNodeWithContentDescription(context.getString(R.string.preview_photo), useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(image.height > 0 && image.top >= bounds("Request").bottom)
+            assertTrue(image.bottom <= bounds(caption).top)
+            assertTrue(bounds(caption).bottom <= bounds("Bonus").top)
+            rule.waitUntil(timeoutMillis = 5000) {
+                val frame = rule.onRoot().captureToImage().asAndroidBitmap()
+                val pixel = frame.getPixel(image.center.x.toInt(), image.center.y.toInt())
+                android.graphics.Color.green(pixel) > 240 && android.graphics.Color.red(pixel) < 15
+            }
+        }
+        checkLayout()
+        rule.runOnIdle {
+            val block = TdApi.PageBlockPhoto(photo, TdApi.PageBlockCaption(TdApi.RichTextPlain(caption), null), "", false)
+            source.content = TdApi.MessageRichMessage(TdApi.RichMessage(arrayOf(block), false, true))
+            message.value = source.toUi(0)
+        }
+        checkLayout()
+        capture("bot-photo-inline")
     }
 
     @Test fun wideChannelPostKeepsViewsAndTimeAtTheTrailingEdge() {
@@ -318,7 +372,7 @@ class MessagePreviewTest {
         }
     }
 
-    @Test fun launcherRecoveryOnlyRunsWhenAllAliasesAreDisabled() {
+    @Test fun launcherRecoveryKeepsOneActiveAliasAndRepairsMissingOrDuplicateAliases() {
         val pm = context.packageManager
         val aliases = listOf("LauncherDefault", "LauncherDynamic") + com.pixelgram.android.settings.LauncherIcon.entries.map { it.alias }
         fun component(alias: String) = android.content.ComponentName(context, "com.pixelgram.android.$alias")
@@ -336,6 +390,10 @@ class MessagePreviewTest {
         set("LauncherDefault", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         restore()
         assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(component("LauncherGoogle")))
+        set("LauncherDefault", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        restore()
+        assertEquals(listOf("LauncherGoogle"), aliases.filter { pm.getComponentEnabledSetting(component(it)) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED })
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, pm.getComponentEnabledSetting(component("LauncherDefault")))
     }
 
     @Test fun emojiFallbackDoesNotReplaceSystemNumbersAndSpaces() {

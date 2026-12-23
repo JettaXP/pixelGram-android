@@ -214,7 +214,7 @@ private fun MainPage(
     val bitmap = rememberRendered(path, edit)
     Box(Modifier.fillMaxSize()) {
         val canMove = caption.isNotBlank() && onPositionChange != null
-        FittedImage(bitmap, Modifier.fillMaxSize().padding(bottom = if (canMove) 204.dp else 140.dp))
+        FittedImage(bitmap, Modifier.fillMaxSize().statusBarsPadding().padding(bottom = if (canMove) 204.dp else 140.dp))
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White)
         }
@@ -310,7 +310,7 @@ private fun CropPage(path: String, initial: PhotoEdit, onCancel: () -> Unit, onD
     var edit by remember { mutableStateOf(initial) }
     val base = rememberRendered(path, edit.copy(crop = RectF(0f, 0f, 1f, 1f), paint = emptyList()))
     var crop by remember { mutableStateOf(RectF(initial.crop)) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         FittedImage(base, Modifier.weight(1f).fillMaxWidth().padding(24.dp)) { size ->
             val latest by rememberUpdatedState(crop)
             val extra = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }

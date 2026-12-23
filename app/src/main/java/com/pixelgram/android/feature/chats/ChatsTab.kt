@@ -299,6 +299,8 @@ fun ChatsTab(
                         if (line != null) Text(line, style = MaterialTheme.typography.titleLargeEmphasized) else Text(
                             when {
                                 archive -> stringResource(R.string.drawer_archive)
+                                appearance.chatHeader == "user" -> snapshot.users[snapshot.meId]?.let { it.username?.takeIf(String::isNotBlank)?.let { name -> "@$name" } ?: it.name } ?: stringResource(R.string.app_name)
+                                appearance.chatHeader.startsWith("text:") -> appearance.chatHeader.removePrefix("text:")
                                 appearance.folderTitle == FolderTitle.Icons && folder != 0 -> tabs.firstOrNull { it.id == folder }?.title ?: stringResource(R.string.app_name)
                                 else -> stringResource(R.string.app_name)
                             },
@@ -579,6 +581,11 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
                         index = if (inPinned) index else index - pinnedCount,
                         count = if (inPinned) pinnedCount else rows.size - pinnedCount,
                         selected = row.id in selection,
+                        selecting = selecting,
+                        toggle = {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            if (row.id in selection) selection.remove(row.id) else selection.add(row.id)
+                        },
                         onNeedPhoto = { graph.store.requestFileAsync(row.photoFileId) },
                         modifier = Modifier.animateItem().onGloballyPositioned { itemBounds = it.boundsInWindow() },
                     )
@@ -613,7 +620,7 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
             }
         }
         }
-        ChatSelectionBars(graph, rows.filter { it.id in selection }, onClear = { selection.clear() })
+        ChatSelectionBars(graph, navigator, rows.filter { it.id in selection }, onClear = { selection.clear() })
         unlockChat?.let { lockedId ->
             com.pixelgram.android.feature.security.ChatUnlockSheet(
                 lockedId,
@@ -626,7 +633,7 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph: AppGraph, chosen: List<ChatRow>, onClear: () -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph: AppGraph, navigator: Navigator, chosen: List<ChatRow>, onClear: () -> Unit) {
     val scope = rememberCoroutineScope()
     var last by remember { mutableStateOf(chosen) }
     if (chosen.isNotEmpty()) last = chosen
@@ -681,6 +688,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
                     val label = if (leaving) R.string.chat_leave else if (rows.any { it.kind.canLeave }) R.string.chat_remove_mixed else R.string.action_delete
                     Icon(if (leaving) Icons.AutoMirrored.Rounded.Logout else Icons.Rounded.Delete, stringResource(label), tint = MaterialTheme.colorScheme.error)
                 }
+                ChatListMenu(graph, navigator, rows, onClear, { confirmDelete = true })
             }
         }
     }
@@ -896,7 +904,6 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
         else if (preview?.sender != null) append(preview.sender).append(": ")
         if (forward) append("\u21AA ")
         if (fileIcon) append("\u25A4 ")
-        if (audioIcon) append("\u266A ")
         if (hasThumb) {
             repeat(thumbs.size) { append("\u2B1B") }
             append(" ")
@@ -934,12 +941,6 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             Icon(Icons.Rounded.InsertDriveFile, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
         }
     }
-    if (audioIcon) {
-        val at = body.indexOf('\u266A')
-        if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
-            Icon(Icons.Rounded.MusicNote, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
-        }
-    }
     if (hasThumb) {
         val first = body.indexOf('\u2B1B')
         thumbs.forEachIndexed { i, t ->
@@ -956,18 +957,21 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             }
         }
     }
-    com.pixelgram.android.ui.components.OverlayEmojiText(
-        annotated,
-        com.pixelgram.android.ui.components.customEmojiSlots(shifted, body, clickable = false) + slots,
-        style = style,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        softWrap = lines > 1,
-        maxLines = lines,
-        overflow = TextOverflow.Clip,
-        modifier = modifier
-            .height(with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() * lines })
-            .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
-    )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (audioIcon) Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        com.pixelgram.android.ui.components.OverlayEmojiText(
+            annotated,
+            com.pixelgram.android.ui.components.customEmojiSlots(shifted, body, clickable = false) + slots,
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            softWrap = lines > 1,
+            maxLines = lines,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.weight(1f)
+                .height(with(androidx.compose.ui.platform.LocalDensity.current) { style.lineHeight.toDp() * lines })
+                .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+        )
+    }
 }
 
 @Composable

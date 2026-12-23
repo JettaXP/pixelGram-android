@@ -72,9 +72,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
         revision++
         navigator.open(ChatKey(chatId, id))
     }
-    val topics by produceState<List<TdApi.ForumTopic>?>(null, chatId, revision) {
-        value = runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }.getOrDefault(emptyList())
-    }
+    val topics = com.pixelgram.android.feature.chats.forumTopics(graph, chatId, revision)
     val tabs = topics.orEmpty()
     val useTabs = com.pixelgram.android.ui.theme.LocalAppearance.current.forumTabs
     if (initialTopic != 0 && (!useTabs || topics != null && tabs.none { it.info.forumTopicId == initialTopic })) {
@@ -93,7 +91,12 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
             PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 8.dp, modifier = Modifier.statusBarsPadding()) {
                 tabs.forEachIndexed { i, topic ->
                     Tab(selected = index == i, onClick = { picked = topic.info.forumTopicId },
-                        text = { Text(topic.info.name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(topic.info.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (topic.unreadCount > 0) Badge { Text(topic.unreadCount.toString()) }
+                            }
+                        })
                 }
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) {

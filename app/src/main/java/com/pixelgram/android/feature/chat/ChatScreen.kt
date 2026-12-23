@@ -1,5 +1,9 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lock
 import com.pixelgram.android.util.chatListTime
@@ -113,6 +117,7 @@ import org.drinkless.tdlib.TdApi
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Settings
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material3.FilledTonalIconButton
@@ -262,7 +267,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
     val narrow = windowWidth < with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.roundToPx() }
     val scheduleInMenu = narrow && scheduled.isNotEmpty()
-    var scheduledMenu by remember(controller) { mutableStateOf(false) }
     var scheduledOpen by remember(controller) { mutableStateOf(false) }
     if (scheduledOpen) ScheduledMessagesScreen(controller) { scheduledOpen = false }
     val profileKey = when {
@@ -319,6 +323,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var listBottom by remember { mutableStateOf(0f) }
     com.pixelgram.android.nav.BackHandler(enabled = selected.isNotEmpty()) { selected = emptyList() }
     var selecting by remember { mutableStateOf<UiMessage?>(null) }
+    LaunchedEffect(chatId, chatId in snapshot.protectedChats) {
+        if (chatId in snapshot.protectedChats) selecting = null
+    }
     var forwarding by remember { mutableStateOf<UiMessage?>(null) }
     var deleting by remember { mutableStateOf<List<UiMessage>?>(null) }
     var pinning by remember { mutableStateOf<UiMessage?>(null) }
@@ -361,30 +368,42 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var highlighted by remember { mutableStateOf<Long?>(null) }
     var jumping by remember { mutableStateOf(false) }
     val jumpMissing = stringResource(R.string.chat_jump_missing)
+    var jumpJob by remember(controller) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val jumpTo: (Long) -> Unit = { id ->
-        jumpScope.launch {
+        jumpJob?.cancel()
+        jumpJob = jumpScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            highlighted = null
             jumping = true
             try {
-            fun position() = ui.messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
-            if (position() < 0) controller.reveal(id)
-            fun target() = controller.state.value.messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
-            val shift = if (appearance.typingBubble) 1 else 0
-            kotlinx.coroutines.withTimeoutOrNull(JumpWaitMs) {
-                while (target() < 0 || listState.layoutInfo.totalItemsCount <= target() + shift) androidx.compose.runtime.withFrameNanos { }
-            }
-            val index = target()
-            if (index < 0) com.pixelgram.android.ui.components.Notice.show(jumpMissing)
-            if (index >= 0) {
-                if (kotlin.math.abs(listState.firstVisibleItemIndex - index) > 30) listState.scrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
-                listState.animateScrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 3)
-                highlighted = controller.state.value.messages.getOrNull(index)?.id
+                fun position(messages: List<UiMessage>) = messages.indexOfFirst { it.id == id || it.parts.any { p -> p.id == id } }
+                if (position(ui.messages) < 0 && !controller.reveal(id)) {
+                    com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                    return@launch
+                }
+                val shift = if (appearance.typingBubble) 1 else 0
+                val index = kotlinx.coroutines.withTimeoutOrNull(JumpWaitMs) {
+                    androidx.compose.runtime.snapshotFlow {
+                        val current = position(ui.messages)
+                        if (current + shift < listState.layoutInfo.totalItemsCount) current else -1
+                    }.first { it >= 0 }
+                }
+                if (index == null) {
+                    com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                    return@launch
+                }
+                val offset = -listState.layoutInfo.viewportSize.height / 3
+                if (kotlin.math.abs(listState.firstVisibleItemIndex - index) > 6) listState.scrollToItem(index + shift, offset)
+                else listState.animateScrollToItem(index + shift, offset)
+                highlighted = ui.messages.getOrNull(position(ui.messages))?.id
                 kotlinx.coroutines.delay(HighlightMs)
-                highlighted = null
-            }
             } finally {
-                jumping = false
+                if (jumpJob == coroutineContext[kotlinx.coroutines.Job]) {
+                    highlighted = null
+                    jumping = false
+                }
             }
         }
+        jumpJob?.start()
     }
     LaunchedEffect(com.pixelgram.android.nav.PendingNav.jump) {
         val (target, message) = com.pixelgram.android.nav.PendingNav.jump ?: return@LaunchedEffect
@@ -402,13 +421,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 val start = day.atStartOfDay(zone).toEpochSecond().toInt()
                 val found = runCatching { graph.td.send(TdApi.GetChatMessageByDate(chatId, start + 86_399)) }.getOrNull() ?: return@launch
                 jumpTo(found.id)
-                kotlinx.coroutines.delay(400)
-                val list = controller.state.value.messages
-                val index = list.indexOfLast { it.date >= start && it.date < start + 86_400 }
-                if (index >= 0) {
-                    val shift = if (appearance.typingBubble) 1 else 0
-                    listState.animateScrollToItem(index + shift, -listState.layoutInfo.viewportSize.height / 2)
-                }
             }
         }
     }
@@ -417,6 +429,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         if (nearTop && !ui.reachedEnd && ui.messages.isNotEmpty()) controller.loadMore()
     }
     val newest = ui.messages.firstOrNull()?.id
+    val nearLatest by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex < 8 } }
+    LaunchedEffect(controller, nearLatest, newest, ui.detached, jumping) {
+        if (nearLatest && ui.detached && !jumping) controller.loadNewer()
+    }
     var seenNewest by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(newest) {
         if (newest == null) return@LaunchedEffect
@@ -424,7 +440,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         seenNewest = newest
         val own = ui.messages.firstOrNull()?.let { it.outgoing && it.pending } == true
         val atBottom = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        if (!first && !listState.isScrollInProgress && (own || atBottom && ui.unreadAnchor == 0L)) {
+        if (!first && !jumping && !ui.detached && !listState.isScrollInProgress && (own || atBottom && ui.unreadAnchor == 0L)) {
             if (own && listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
@@ -457,9 +473,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             onShowInChat = { m -> jumpTo(m.id) },
         ),
     )
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri, LocalOpenVideo provides openVideo, LocalBotCommand provides sendCommand) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri, LocalOpenVideo provides openVideo, LocalBotCommand provides sendCommand, LocalPollController provides controller) {
     Scaffold(
         topBar = {
+            Column {
             if (selected.isNotEmpty()) {
                 SelectionTopBar(
                     count = selected.size,
@@ -531,14 +548,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                 },
                 actions = {
-                    if (scheduleInMenu) Box {
-                        IconButton(onClick = { scheduledMenu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
-                        com.pixelgram.android.ui.components.ExpressiveMenu(scheduledMenu, { scheduledMenu = false },
-                            com.pixelgram.android.ui.components.MenuEntry(Icons.Rounded.Schedule, stringResource(R.string.scheduled_title)) {
-                                scheduledOpen = true
-                            },
-                        )
-                    }
                     IconButton(onClick = { navigator.open(profileKey) }, modifier = Modifier.size(48.dp), shape = androidx.compose.ui.graphics.RectangleShape) {
                         val info = ui.topicInfo
                         if (info != null) TopicIcon(info, 40.dp) else Avatar(
@@ -559,11 +568,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 is TdApi.ChatTypeBasicGroup -> com.pixelgram.android.td.ChatKind.Group
                                 else -> null
                             },
-                            official = graph.store.isOfficial(chatId),
-                        )
-                    }
+                    official = graph.store.isOfficial(chatId),
+                )
+                }
+                if (chat != null) ChatHeaderMenu(graph, controller, chat, navigator, saved, jumpTo, scheduleInMenu) { scheduledOpen = true }
                 },
             )
+            com.pixelgram.android.ui.components.MiniPlayer()
+            }
         },
         bottomBar = {
             androidx.compose.animation.AnimatedContent(
@@ -663,10 +675,21 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            val overlap = if (ui.canSend && selected.isEmpty() && !repliesChat) 24.dp else 0.dp
+            Box(Modifier.matchParentSize().padding(bottom = (padding.calculateBottomPadding() - overlap).coerceAtLeast(0.dp))) {
             key(graph.store.backgroundVersion.collectAsState().value) {
-                TelegramWallpaper(graph, chat, snapshot.files, Modifier.matchParentSize())
+                if (appearance.fixedWallpaper) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val height = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } - padding.calculateTopPadding()
+                    Box(Modifier.matchParentSize().clipToBounds()) {
+                        TelegramWallpaper(graph, chat, snapshot.files, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).requiredHeight(height.coerceAtLeast(1.dp)))
+                    }
+                } else TelegramWallpaper(graph, chat, snapshot.files, Modifier.matchParentSize())
+                if (appearance.backgroundSnow) com.pixelgram.android.ui.components.Snowfall(appearance.snow, Modifier.matchParentSize())
             }
+            }
+            Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val edge = with(density) { 96.dp.toPx() }
             LaunchedEffect(dragY != null) {
@@ -715,7 +738,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             enter = androidx.compose.animation.expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)) + fadeIn(),
                             exit = androidx.compose.animation.shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + androidx.compose.animation.scaleOut(targetScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)) + fadeOut(),
                         ) {
-                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                            val senderId = (activity?.senderId as? TdApi.MessageSenderUser)?.userId
+                            if (privateUserId == 0L && senderId != null) {
+                                val user = snapshot.users[senderId]
+                                Avatar(title = user?.name.orEmpty(), seed = senderId, path = user?.localPhoto ?: snapshot.files[user?.photoFileId], minithumb = user?.minithumb, size = 34.dp, onNeedFile = { user?.photoFileId?.let(graph.store::requestFileAsync) })
+                                Spacer(Modifier.width(6.dp))
+                            }
                                 Surface(
                                     shape = RoundedCornerShape(appearance.bubbleRadius.dp, appearance.bubbleRadius.dp, appearance.bubbleRadius.dp, appearance.bubbleTailRadius.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -731,6 +760,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     val visible by remember(listState, message.id) { derivedStateOf {
                         listState.layoutInfo.visibleItemsInfo.any { it.key == message.id }
                     } }
+                    if (visible && (message.content as? TdApi.MessageRichMessage)?.message?.isFull == false) {
+                        LaunchedEffect(controller, message.id, message.content) { controller.loadFullMessage(message) }
+                    }
                     val older = ui.messages.getOrNull(index + 1)
                     val newer = ui.messages.getOrNull(index - 1)
                     val joinsAbove = !ui.channel && older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
@@ -862,7 +894,12 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                         }
                                     },
                                     onLongPress = {
-                                        if (deletedUser) {
+                                    if (!deletedUser && selected.isEmpty() && message.text.isNotBlank() && message.content !is TdApi.MessageRichMessage && chat?.hasProtectedContent == false) {
+                                        jumpScope.launch {
+                                            val source = message.parts.firstOrNull { it.text == message.text } ?: message
+                                            if (controller.properties(source)?.canBeSaved == true) selecting = source else toggleSelected(message)
+                                        }
+                                    } else if (deletedUser) {
                                             menuAnchor = androidx.compose.ui.geometry.Rect.Zero
                                             menuFor = message
                                         } else {
@@ -1004,18 +1041,21 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     scrolledToRead = true
                     return@LaunchedEffect
                 }
-                val anchorIndex = ui.messages.indexOfFirst { it.id <= ui.unreadAnchor && !it.service }
-                if (anchorIndex <= 0 || listState.layoutInfo.totalItemsCount <= anchorIndex) return@LaunchedEffect
+                val firstUnread = ui.messages.indexOfLast { it.id > ui.unreadAnchor && !it.outgoing && !it.service }
+                if (firstUnread < 0) {
+                    if (!ui.loading && ui.messages.isNotEmpty()) scrolledToRead = true
+                    return@LaunchedEffect
+                }
                 val shift = if (appearance.typingBubble) 1 else 0
-                listState.scrollToItem((anchorIndex - 1) + shift)
+                listState.scrollToItem(firstUnread + shift)
                 scrolledToRead = true
             }
             val unreadBadge by remember { derivedStateOf {
                 val anchor = ui.lastReadInbox
-                if (topicId == 0 && threadId == 0L) ui.unreadCount
+                if (threadId == 0L) ui.unreadCount
                 else if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
             } }
-            val showDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
+            val showDown by remember { derivedStateOf { ui.detached || listState.firstVisibleItemIndex > 2 } }
             AnimatedVisibility(
                 visible = showDown,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.6f),
@@ -1024,7 +1064,17 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             ) {
                 androidx.compose.foundation.layout.Box {
                     androidx.compose.material3.SmallFloatingActionButton(
-                        onClick = { jumpScope.launch { listState.animateScrollToItem(0) } },
+                        onClick = {
+                            jumpJob?.cancel()
+                            jumping = false
+                            highlighted = null
+                            jumpJob = jumpScope.launch {
+                                if (ui.detached) {
+                                    if (controller.latest()) listState.requestScrollToItem(0)
+                                    else com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                } else if (listState.firstVisibleItemIndex > 6) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                            }
+                        },
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         shape = CircleShape,
                     ) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.chat_scroll_down)) }
@@ -1058,7 +1108,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     },
                     dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
                 )
-                var pinIndex by remember(ui.pins) { mutableStateOf(0) }
+                var pinIndex by remember(pinKey) { mutableStateOf(0) }
                 val pinHold = remember { longArrayOf(0L) }
                 val latestPins by androidx.compose.runtime.rememberUpdatedState(ui.pins)
                 LaunchedEffect(Unit) {
@@ -1067,7 +1117,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         val visible = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { it.key as? Long }
                         val found = if (pins.isEmpty() || visible == null) null else pins.indexOfFirst { pin -> pin.id <= visible || pin.parts.any { it.id <= visible } }.let { if (it < 0) pins.lastIndex else it }
                         visible to found
-                    }.collect { (_, found) -> if (found != null && android.os.SystemClock.uptimeMillis() > pinHold[0]) pinIndex = found }
+                    }.collect { (_, found) -> if (!jumping && found != null && android.os.SystemClock.uptimeMillis() > pinHold[0]) pinIndex = found }
                 }
                 val index = pinIndex.coerceIn(0, ui.pins.lastIndex)
                 PinnedBar(ui.pins, index, onHide = { confirm = true }) {
@@ -1075,6 +1125,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     jumpTo(ui.pins[index].id)
                     pinIndex = (index + 1) % ui.pins.size
                 }
+            }
             }
             }
         }
@@ -1120,7 +1171,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             onReaction = { react(message, it) },
         )
     }
-    selecting?.let { message -> SelectTextDialog(message) { selecting = null } }
+    selecting?.takeIf { chat?.hasProtectedContent == false }?.let { message ->
+        val canQuote = ui.canSend && chat != null && chat.type !is TdApi.ChatTypeSecret && translations.mode == TranslationMode.Original
+        SelectTextDialog(message, controller, canQuote) { selecting = null }
+    }
     pinning?.let { message ->
         PinDialog(graph, chatId, onDismiss = { pinning = null }) { notify, onlyForSelf ->
             pinning = null
@@ -1572,7 +1626,7 @@ internal fun MessageBubble(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (senderAvatar != null && !message.outgoing) {
-                Box(Modifier.size(34.dp)) { senderAvatar() }
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { senderAvatar() }
                 Spacer(Modifier.width(6.dp))
             }
             BubbleWithExtras(extras, message.outgoing) {
@@ -1590,7 +1644,7 @@ internal fun MessageBubble(
                     ,
             ) {
                 WidestColumn(Modifier.padding(4.dp)) {
-                    if (senderName != null) {
+                    if (senderName != null && message.content !is TdApi.MessageSticker) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
                         Text(
                             senderName,
@@ -1653,7 +1707,7 @@ internal fun MessageBubble(
                     }
                     val sticker = message.content is TdApi.MessageSticker
                     if (reply != null) Box(Modifier.layoutId(FillWidth).then(if (sticker) Modifier.widthIn(max = StickerSize + 8.dp) else Modifier)) {
-                        ReplyQuote(reply, replySender.orEmpty(), files, onReplyClick, Modifier.fillMaxWidth(), quote = message.replyQuote, compact = sticker)
+                        ReplyQuote(reply, replySender.orEmpty(), files, onReplyClick, Modifier.fillMaxWidth(), quote = message.replyQuote.ifEmpty { reply.pollOptionText(message.replyPollOptionId) }, compact = sticker)
                     }
                     val meta: @Composable (Color) -> Unit = { tint ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1680,7 +1734,12 @@ internal fun MessageBubble(
                             }
                         }
                     }
-                    val photos = if (message.parts.isNotEmpty()) message.parts else listOf(message).filter { it.mediaFileId != 0 && it.content is TdApi.MessagePhoto }
+                val photos = when {
+                    message.parts.isNotEmpty() -> message.parts
+                    message.content is TdApi.MessageRichMessage -> remember(message) { message.richPhotos() }
+                    message.content is TdApi.MessagePhoto -> listOf(message)
+                    else -> emptyList()
+                }
                     val linkPreview = (message.content as? TdApi.MessageText)?.linkPreview
                     val previewBelow = message.text.isNotBlank() && if (linkPreview != null) !prefs.previewsAboveText else message.content.captionAbove
                     var reactionGhosts by remember(message.id) { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
@@ -1854,7 +1913,7 @@ internal fun MessageBubble(
             }
             if (senderAvatar != null && message.outgoing) {
                 Spacer(Modifier.width(6.dp))
-                Box(Modifier.size(34.dp)) { senderAvatar() }
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { senderAvatar() }
             }
         }
         if (selecting) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { latestTap(rowBounds, 0L) })
@@ -1866,7 +1925,11 @@ internal fun MessageBubble(
 private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) {
     val graph = com.pixelgram.android.LocalGraph.current
     val music = graph.music
-    val transfer = graph.store.snapshot.collectAsState().value.progress[audio.audio.id]
+    val snapshot by graph.store.snapshot.collectAsState()
+    val transfer = snapshot.progress[audio.audio.id]
+    val cover = audio.albumCoverThumbnail?.file
+    val coverPath = cover?.let { snapshot.files[it.id] ?: it.local.path.takeIf(String::isNotBlank) }
+    LaunchedEffect(cover?.id) { if (cover != null && coverPath == null) graph.store.requestFileAsync(cover.id) }
     val bytes = transfer?.total?.takeIf { it > 0 } ?: maxOf(audio.audio.size, audio.audio.expectedSize)
     val state by music.state.collectAsState()
     val current = state.track?.fileId == audio.audio.id
@@ -1875,9 +1938,11 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 220.dp),
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 220.dp, max = 284.dp).fillMaxWidth(),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+            val art = coverPath ?: state.track?.takeIf { current }?.cover
+            if (art != null || audio.albumCoverMinithumbnail != null) AsyncImage(art?.let(::File) ?: audio.albumCoverMinithumbnail?.data, null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             if (current && state.loading) {
                 val tint = if (outgoing) scheme.onPrimaryContainer else scheme.primary
                 if (transfer?.active == true && bytes > 0) {
@@ -2203,7 +2268,7 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
             .padding(horizontal = if (compact) 4.dp else 10.dp).padding(top = 6.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .background(main.copy(alpha = 0.14f))
+            .background(if (compact) main.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface) else main.copy(alpha = 0.14f))
             .drawBehind {
                 val bar = 3.dp.toPx()
                 if (palette.size == 1) {
@@ -2252,17 +2317,8 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
                 if (quote.isNotBlank()) Text(quote, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 else if (reply.text.isNotBlank()) ReplyPreviewText(reply.text, reply.entities, maxLines = 1)
                 else Text(
-                    when (val c = reply.content) {
-                        is TdApi.MessageSticker -> stringResource(R.string.preview_sticker) + " " + c.sticker.emoji
-                        is TdApi.MessageVideo -> stringResource(R.string.preview_video)
-                        is TdApi.MessageAnimation -> stringResource(R.string.preview_gif)
-                        is TdApi.MessageVoiceNote -> stringResource(R.string.preview_voice)
-                        is TdApi.MessageVideoNote -> stringResource(R.string.preview_video_note)
-                        is TdApi.MessageDocument -> c.document.fileName
-                        is TdApi.MessageAudio -> stringResource(R.string.preview_audio)
-                        else -> if (thumb != null) stringResource(R.string.preview_photo) else stringResource(R.string.preview_service)
-                    },
-                    maxLines = 1,
+                    com.pixelgram.android.td.contentPreviewLabel(reply.content),
+            maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -2280,7 +2336,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
         if (part.content is TdApi.MessageVideo) openVideo(part)
         else {
             val images = photos.filter { it.content !is TdApi.MessageVideo }
-            onOpen(images, images.indexOfFirst { it.id == part.id }.coerceAtLeast(0))
+            onOpen(images, images.indexOfFirst { it === part }.coerceAtLeast(0))
         }
     }
     if (photos.size > 1 && onPick == null && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
@@ -2387,7 +2443,7 @@ private fun androidx.compose.foundation.layout.BoxScope.AlbumVideoBadge(seconds:
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+internal fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val file = animation.animation
     val path = files[file.id] ?: file.local.path.takeIf { file.local.isDownloadingCompleted && it.isNotEmpty() }
     if (path == null) LaunchedEffect(file.id) { onNeedFile(file.id) }
@@ -2574,7 +2630,16 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
     val forward = ForwardDrafts.map[controller.chatId].takeIf { editing == null }
     var forwardMenu by remember { mutableStateOf(false) }
     var forwardPick by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf(RichDraft()) }
+    val drafts = com.pixelgram.android.LocalGraph.current.drafts
+    val draftKey = Triple(controller.chatId, controller.topicId, controller.threadId)
+    var draft by remember(draftKey, editing?.id) { mutableStateOf(if (editing == null) drafts[draftKey] ?: RichDraft() else RichDraft.of(editing.text, editing.entities)) }
+    if (editing == null) {
+        fun saveDraft() {
+            if (draft.text.isEmpty()) drafts.remove(draftKey) else drafts[draftKey] = draft
+        }
+        androidx.compose.runtime.SideEffect { saveDraft() }
+        androidx.compose.runtime.DisposableEffect(draftKey) { onDispose { saveDraft() } }
+    }
     val text = draft.text
     val paidGraph = com.pixelgram.android.LocalGraph.current
     val paidPrices by com.pixelgram.android.td.PaidMessages.known.collectAsState()
@@ -2784,8 +2849,10 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     },
                     headlineContent = {
                         val targetMessage = target
-                        if (targetMessage != null && targetMessage.text.isNotBlank()) ReplyPreviewText(targetMessage.text, targetMessage.entities, maxLines = 1)
-                        else Text(targetMessage?.text.orEmpty().ifBlank { stringResource(R.string.preview_photo) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val quote = targetMessage?.selectedQuote?.text
+                        if (quote != null) ReplyPreviewText(quote.text, quote.entities.toList(), maxLines = 1)
+                        else if (targetMessage != null && targetMessage.text.isNotBlank()) ReplyPreviewText(targetMessage.text, targetMessage.entities, maxLines = 1)
+                        else Text(targetMessage?.let { com.pixelgram.android.td.contentPreviewLabel(it.content) }.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     trailingContent = {
                         IconButton(onClick = {
@@ -2823,7 +2890,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                             val first = shown.messages.first()
                             val snapshot by LocalGraph.current.store.snapshot.collectAsState()
                             val who = snapshot.users[first.senderId]?.name
-                            val body = first.text.ifBlank { stringResource(R.string.preview_photo) }
+                            val body = first.text.ifBlank { com.pixelgram.android.td.contentPreviewLabel(first.content) }
                             Text(if (shown.hideSender || who == null) body else "$who: $body", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
                         trailingContent = {
@@ -3013,7 +3080,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         var previousAnswer by remember(controller) { mutableStateOf<Pair<String, String>?>(null) }
                         val ghost = mathAnswer ?: previousAnswer?.takeIf { it.first == draft.text }?.second
                         LaunchedEffect(mathAnswer, draft.text) {
-                            if (mathAnswer != null) previousAnswer = draft.text.dropLast(1) to mathAnswer
+                            if (mathAnswer != null && draft.text.endsWith('=')) previousAnswer = draft.text.dropLast(1) to mathAnswer
                             ghostFade.animateTo(if (mathAnswer == null) 0f else 1f, androidx.compose.animation.core.tween(GhostFadeMs))
                             if (mathAnswer == null) previousAnswer = null
                         }
@@ -3049,6 +3116,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                                 settled,
                                 androidx.compose.ui.graphics.lerp(ghostColor, onSurface, settle.value),
                                 draft.variables,
+                                reserveEquals = mathAnswer == null && ghost != null,
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -3484,14 +3552,10 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
-                                if (carouselState.currentItem == index) {
-                                    if (video) editingVideo = path else editing = path
-                                } else {
-                                    scope.launch { carouselState.animateScrollToItem(index) }
-                                }
-                            },
-                    ) {
-                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
+                                if (video) editingVideo = path else editing = path
+                                    },
+                            ) {
+                                SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
                             val removed = items.indexOf(path)
                             if (removed >= 0) {
                                 val current = carouselState.currentItem
@@ -3840,8 +3904,9 @@ internal fun MessageMenu(
                     }
                     val primary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
                         if (!restrict && props?.canBeReplied != false) add(Triple(Icons.AutoMirrored.Rounded.Reply, context.getString(R.string.action_reply)) { close { controller.reply(message) } })
-                        if (message.text.isNotBlank()) {
-                            add(Triple(Icons.Rounded.ContentCopy, context.getString(R.string.action_copy)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text)) } })
+                        if (message.text.isNotBlank() && props?.canBeSaved == true && graphHere.store.chat(controller.chatId)?.hasProtectedContent != true) {
+                        if (message.content !is TdApi.MessageRichMessage) add(Triple(Icons.Rounded.SelectAll, context.getString(R.string.action_select_text)) { close(onSelect) })
+                        add(Triple(Icons.Rounded.ContentCopy, context.getString(R.string.action_copy)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text)) } })
                             add(Triple(Icons.Rounded.Translate, context.getString(R.string.action_translate)) { close { MessageTranslation.ask(message, controller, context) } })
                         }
                         if (!restrict) link?.let { url -> add(Triple(Icons.Rounded.Link, context.getString(R.string.action_copy_link)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(url)) } }) }
@@ -3856,11 +3921,15 @@ internal fun MessageMenu(
                                 }
                             })
                         }
-                        if (!restrict && sticker != null) {
+                        val gif = message.content as? TdApi.MessageAnimation
+        if (!restrict && gif != null && props?.canBeSaved == true) add(Triple(Icons.Rounded.Star, context.getString(R.string.pg_save_gif)) {
+            close { graphHere.td.fire(TdApi.AddSavedAnimation(TdApi.InputFileId(gif.animation.animation.id))) }
+        })
+        if (!restrict && sticker != null) {
                             add(Triple(Icons.Rounded.Star, context.getString(if (faved) R.string.sticker_unfave else R.string.sticker_fave)) { close { controller.faveSticker(sticker, !faved) } })
                             if (sticker.setId != 0L) add(Triple(Icons.Rounded.GridView, context.getString(R.string.sticker_view_set)) { close { EmojiPreview.pack = sticker.setId } })
                         }
-                        if (photo != null) add(Triple(Icons.Rounded.Image, context.getString(R.string.viewer_save)) { close(savePic) })
+        if (photo != null && props?.canBeSaved == true && graphHere.store.chat(controller.chatId)?.hasProtectedContent == false) add(Triple(Icons.Rounded.Image, context.getString(R.string.viewer_save)) { close(savePic) })
                         if (message.content is TdApi.MessageVoiceNote && props?.canBeSaved == true) {
                             add(Triple(Icons.Rounded.Download, context.getString(R.string.action_save)) { close(onSaveVoice) })
                         }
@@ -3997,16 +4066,34 @@ private fun MenuEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun SelectTextDialog(message: UiMessage, onDismiss: () -> Unit) {
+private fun SelectTextDialog(message: UiMessage, controller: ChatController, canSend: Boolean, onDismiss: () -> Unit) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var field by remember(message.id) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(message.text, androidx.compose.ui.text.TextRange(0, message.text.length))) }
+    val range = field.selection
+    val source = message.quoteSource()
+    val allowed by androidx.compose.runtime.produceState(false, source?.id, canSend) {
+        value = canSend && source != null && controller.properties(source)?.let { it.canBeReplied && it.canBeSaved } == true
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.action_select_text)) },
         text = {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.verticalScroll(rememberScrollState()))
-            }
+            androidx.compose.material3.OutlinedTextField(field, { field = it }, readOnly = true, maxLines = 12, modifier = Modifier.fillMaxWidth().focusRequester(focus))
+            LaunchedEffect(message.id) { focus.requestFocus() }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) } },
+        confirmButton = {
+            if (canSend && allowed) androidx.compose.material3.TextButton(enabled = !range.collapsed && range.length <= controller.quoteLengthMax && message.text.substring(range.min, range.max).isNotBlank(), onClick = {
+                controller.quote(message, range.min, range.max)
+                onDismiss()
+            }) { Text(stringResource(R.string.format_quote)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(enabled = !range.collapsed, onClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text.substring(range.min, range.max)))
+                onDismiss()
+            }) { Text(stringResource(R.string.action_copy)) }
+        },
     )
 }
 
@@ -4665,11 +4752,7 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
         onDismiss()
     }
     if (poll) {
-        PollDialog(onDismiss = { poll = false; onDismiss() }) { question, options, anonymous, multiple ->
-            controller.sendPoll(question, options, anonymous, multiple)
-            poll = false
-            onDismiss()
-        }
+        PollDialog(controller) { poll = false; onDismiss() }
         return
     }
     if (contact) {
@@ -4705,14 +4788,22 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 28.dp),
         ) {
-            val perms = controller.state.value.permissions
+            val state by controller.state.collectAsState()
+            val perms = state.permissions
+            val graph = com.pixelgram.android.LocalGraph.current
+            val snapshot by graph.store.snapshot.collectAsState()
+            val pollsAllowed = when (val type = graph.store.chat(controller.chatId)?.type) {
+                is TdApi.ChatTypePrivate -> type.userId == snapshot.meId || snapshot.users[type.userId]?.bot == true
+                is TdApi.ChatTypeSecret -> false
+                else -> !state.directMessages
+            }
             val allowed = listOf(
                 perms == null || perms.canSendPhotos || perms.canSendVideos,
                 perms == null || perms.canSendPhotos,
                 perms == null || perms.canSendDocuments,
                 perms == null || perms.canSendBasicMessages,
                 perms == null || perms.canSendBasicMessages,
-                perms == null || perms.canSendPolls,
+                pollsAllowed && (perms == null || perms.canSendPolls),
                 perms == null || perms.canSendBasicMessages,
             )
             val restrictedText = stringResource(R.string.restricted_media)
@@ -4768,46 +4859,6 @@ private fun LivePeriodDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
-@Composable
-private fun PollDialog(onDismiss: () -> Unit, onSend: (String, List<String>, Boolean, Boolean) -> Unit) {
-    var question by remember { mutableStateOf("") }
-    val options = remember { androidx.compose.runtime.mutableStateListOf("", "") }
-    var anonymous by remember { mutableStateOf(true) }
-    var multiple by remember { mutableStateOf(false) }
-    val filled = options.map { it.trim() }.filter { it.isNotEmpty() }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.attach_poll)) },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedTextField(question, { question = it.take(255) }, label = { Text(stringResource(R.string.poll_question)) }, modifier = Modifier.fillMaxWidth())
-                options.forEachIndexed { index, value ->
-                    androidx.compose.material3.OutlinedTextField(
-                        value,
-                        {
-                            options[index] = it.take(100)
-                            if (index == options.lastIndex && it.isNotBlank() && options.size < 10) options.add("")
-                        },
-                        label = { Text(stringResource(R.string.poll_option, index + 1)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.poll_anonymous), Modifier.weight(1f))
-                    com.pixelgram.android.ui.components.PixelSwitch(anonymous, { anonymous = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.poll_multiple), Modifier.weight(1f))
-                    com.pixelgram.android.ui.components.PixelSwitch(multiple, { multiple = it })
-                }
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(enabled = question.isNotBlank() && filled.size >= 2, onClick = { onSend(question, filled, anonymous, multiple) }) { Text(stringResource(R.string.action_send)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -4949,16 +5000,32 @@ private fun PinnedBar(pins: List<UiMessage>, index: Int, modifier: Modifier = Mo
                     label = "pin",
                 ) { id ->
                     val shown = pins.firstOrNull { it.id == id } ?: message
-                    val text = shown.text.replace('\n', ' ').ifBlank { com.pixelgram.android.td.contentPreviewLabel(shown.content) }
-                    com.pixelgram.android.ui.components.OverlayEmojiText(
+                val text = shown.text.replace('\n', ' ').ifBlank { com.pixelgram.android.td.contentPreviewLabel(shown.content) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (shown.content !is TdApi.MessageText) {
+                        val icon = when (shown.content) {
+                            is TdApi.MessagePhoto -> Icons.Rounded.Image
+                            is TdApi.MessageVideo, is TdApi.MessageVideoNote -> Icons.Rounded.Videocam
+                            is TdApi.MessageAnimation -> Icons.Rounded.GifBox
+                            is TdApi.MessagePoll -> Icons.Rounded.Poll
+                            is TdApi.MessageSticker, is TdApi.MessageAnimatedEmoji -> Icons.Rounded.EmojiEmotions
+                            is TdApi.MessageVoiceNote, is TdApi.MessageAudio -> Icons.AutoMirrored.Rounded.VolumeUp
+                            is TdApi.MessageContact -> Icons.Rounded.Person
+                            is TdApi.MessageLocation, is TdApi.MessageVenue -> Icons.Rounded.Place
+                            else -> Icons.Rounded.AttachFile
+                        }
+                        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                com.pixelgram.android.ui.components.OverlayEmojiText(
                         androidx.compose.ui.text.AnnotatedString(text),
                         com.pixelgram.android.ui.components.customEmojiSlots(shown.entities, text),
                         style = MaterialTheme.typography.bodyMedium,
                         softWrap = false,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
-                        modifier = Modifier.fillMaxWidth().fadeEnd(),
-                    )
+                    modifier = Modifier.weight(1f).fadeEnd(),
+                )
+                }
                 }
             }
             androidx.compose.material3.IconButton(onClick = onHide) {
@@ -5245,6 +5312,7 @@ internal fun ReactionGlyph(key: String, size: androidx.compose.ui.unit.Dp) {
         fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.85f).toSp() },
         lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { size.toSp() },
         style = androidx.compose.ui.text.TextStyle(
+            fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
                 alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,

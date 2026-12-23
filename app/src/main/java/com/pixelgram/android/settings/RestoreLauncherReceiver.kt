@@ -26,9 +26,18 @@ class RestoreLauncherReceiver : BroadcastReceiver() {
         val pm = context.packageManager
         val aliases = listOf("LauncherDefault", "LauncherDynamic") + LauncherIcon.entries.map { it.alias }
         fun component(alias: String) = ComponentName(context, "com.pixelgram.android.$alias")
-        if (aliases.all { pm.getComponentEnabledSetting(component(it)) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED }) {
-            val preferred = runCatching { appearance.savedLauncherAlias() }.getOrDefault("LauncherDefault")
-            pm.setComponentEnabledSetting(component(preferred), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        val active = aliases.count {
+            when (pm.getComponentEnabledSetting(component(it))) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> it == "LauncherDefault"
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                else -> false
+            }
+        }
+        if (active == 1) return
+        val preferred = runCatching { appearance.savedLauncherAlias() }.getOrDefault("LauncherDefault")
+        for (alias in listOf(preferred) + (aliases - preferred)) {
+            val state = if (alias == preferred) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            if (pm.getComponentEnabledSetting(component(alias)) != state) pm.setComponentEnabledSetting(component(alias), state, PackageManager.DONT_KILL_APP)
         }
     }
 }

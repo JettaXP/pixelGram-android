@@ -18,6 +18,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -151,8 +152,13 @@ class VideoAutoplayTest {
         rule.runOnIdle { files[7] = firstPath }
         advanceAutoplay()
 
-        rule.onNode(muteButton).assertIsDisplayed()
-        activePlayer(firstPath)
+        val pill = rule.onNode(muteButton).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(pill.center.x < preview.center.x && pill.center.y < preview.center.y)
+        val player = activePlayer(firstPath)
+        rule.runOnIdle { assertEquals(0f, player.volume, 0f) }
+        rule.onNode(muteButton).performClick()
+        advanceAutoplay()
+        rule.runOnIdle { assertEquals(1f, player.volume, 0f) }
         assertEquals(preview, rule.onAllNodes(hasClickAction()).assertCountEquals(2)[0].fetchSemanticsNode().boundsInRoot)
     }
 
@@ -161,6 +167,9 @@ class VideoAutoplayTest {
         showVideo()
         rule.onNode(muteButton).assertIsDisplayed()
         val firstPlayer = activePlayer(firstPath)
+        rule.onNode(muteButton).performClick()
+        advanceAutoplay()
+        rule.runOnIdle { assertEquals(1f, firstPlayer.volume, 0f) }
         val playing = rule.onAllNodes(hasClickAction()).assertCountEquals(2)[0].fetchSemanticsNode().boundsInRoot
 
         rule.runOnIdle { files[7] = secondPath }
@@ -168,6 +177,7 @@ class VideoAutoplayTest {
 
         rule.onNode(muteButton).assertIsDisplayed()
         val secondPlayer = activePlayer(secondPath)
+        rule.runOnIdle { assertEquals(0f, secondPlayer.volume, 0f) }
         assertNotSame(firstPlayer, secondPlayer)
         rule.runOnIdle { assertTrue("The replaced player must be released", firstPlayer.isReleased) }
         assertEquals(playing, rule.onAllNodes(hasClickAction()).assertCountEquals(2)[0].fetchSemanticsNode().boundsInRoot)

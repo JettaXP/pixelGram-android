@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.security
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.animateContentSize
@@ -323,9 +324,25 @@ private fun <T> ChoiceDialog(title: String, options: List<T>, selected: T, label
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FullDialog(title: String, onDismiss: () -> Unit, fab: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+internal fun FullDialog(title: String, onDismiss: () -> Unit, fab: (@Composable () -> Unit)? = null, predictive: Boolean = false, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = !predictive)) {
+        val back = remember { androidx.compose.animation.core.Animatable(0f) }
+        if (predictive) androidx.activity.compose.PredictiveBackHandler { events ->
+            try {
+                events.collect { back.snapTo(it.progress) }
+                back.animateTo(1f, androidx.compose.animation.core.tween(110))
+                onDismiss()
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                back.animateTo(0f)
+            }
+        }
         Scaffold(
+            modifier = Modifier.graphicsLayer {
+                translationX = size.width * back.value * 0.28f
+                scaleX = 1f - back.value * 0.08f
+                scaleY = scaleX
+                alpha = 1f - back.value * back.value
+            },
             topBar = {
                 TopAppBar(
                     title = { Text(title) },

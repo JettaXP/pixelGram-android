@@ -1,5 +1,9 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
@@ -135,7 +139,7 @@ internal fun RichContent(
         is TdApi.MessageLiveLocation -> PlaceCard(message, c.location.location, content, live = c)
         is TdApi.MessageVenue -> PlaceCard(message, c.venue.location, content, venue = c.venue)
         is TdApi.MessageContact -> ContactCard(c.contact, content, onOpenUser)
-        is TdApi.MessagePoll -> PollView(c.poll, content, onVote)
+        is TdApi.MessagePoll -> PollView(message, c, content, files, onNeedFile, onVote)
         is TdApi.MessageDice -> DiceView(c.emoji, c.value, content)
         is TdApi.MessageGame -> InfoCard(Icons.Rounded.SportsEsports, c.game.title, c.game.description, content)
         is TdApi.MessageInvoice -> InfoCard(Icons.Rounded.ShoppingBag, c.productInfo.title, (if (c.currency == "XTR") "⭐ ${c.totalAmount}" else price(c.totalAmount, c.currency)) + " · " + c.productInfo.description.text, content, onClick = if (c.receiptMessageId == 0L) onPay else null)
@@ -185,7 +189,7 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val open = LocalOpenVideo.current
     val thumb = localPath(video.thumbnail?.file, files)
     video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { onNeedFile(it.id) } }
@@ -258,13 +262,13 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    var muted by remember { mutableStateOf(true) }
+    var muted by remember(player) { mutableStateOf(true) }
     androidx.lifecycle.compose.LifecycleStartEffect(player) {
         player.play()
         onStopOrDispose { player.pause() }
     }
-    LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
-    var remaining by remember { mutableStateOf(video.duration) }
+    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    var remaining by remember(player) { mutableStateOf(video.duration) }
     LaunchedEffect(player) {
         while (true) {
             val total = player.duration.takeIf { it > 0 } ?: (video.duration * 1000L).toLong()
@@ -293,29 +297,20 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
             .clickable { muted = true; open(message) },
     ) {
         PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
-        Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+        Surface(onClick = { muted = !muted }, shape = CircleShape, color = Color.Black.copy(alpha = 0.45f),
+            contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).semantics { role = androidx.compose.ui.semantics.Role.Button }) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                Icon(if (muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, modifier = Modifier.size(14.dp))
+                Icon(if (muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                    stringResource(if (muted) R.string.chat_unmute else R.string.chat_mute), Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(duration(remaining), style = MaterialTheme.typography.labelSmall)
             }
-        }
-        androidx.compose.material3.IconButton(
-            onClick = { muted = !muted },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(32.dp),
-        ) {
-            Icon(
-                if (muted) Icons.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }
 
 @Composable
-internal fun VideoPlayer(path: String, muted: Boolean, loop: Boolean, controls: Boolean, modifier: Modifier) {
+internal fun VideoPlayer(path: String, muted: Boolean, loop: Boolean, controls: Boolean, modifier: Modifier, placeholder: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
@@ -327,10 +322,19 @@ internal fun VideoPlayer(path: String, muted: Boolean, loop: Boolean, controls: 
         }
     }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
-    DisposableEffect(player) { onDispose { player.release() } }
+    var rendered by remember(player) { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { rendered = true }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { rendered = false }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
     var playing by remember { mutableStateOf(true) }
     Box(modifier.then(if (controls) Modifier.clickable { playing = !playing; player.playWhenReady = playing; if (player.playbackState == Player.STATE_ENDED) player.seekTo(0) } else Modifier)) {
         PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
+        if (!rendered) placeholder?.invoke()
         if (controls && !playing) {
             Box(Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(40.dp))
@@ -559,10 +563,17 @@ internal fun VideoNoteView(note: TdApi.VideoNote, files: Map<Int, String>, onNee
             else -> mode = NoteMode.Paused
         }
     }
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val enlarged = active && config.screenHeightDp > config.screenWidthDp && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0
+    val diameter by androidx.compose.animation.core.animateDpAsState(
+        if (enlarged) (config.screenWidthDp - 76).coerceIn(220, 302).dp else VideoNoteSize,
+        animationSpec = androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
+        label = "video-note-size",
+    )
     Box(
         Modifier
             .padding(4.dp)
-            .size(VideoNoteSize)
+            .size(diameter)
             .clip(CircleShape)
             .clickable(interactionSource = null, indication = null, enabled = player != null,
                 role = androidx.compose.ui.semantics.Role.Button,
@@ -832,19 +843,25 @@ private fun StickerViewContent(
 ) {
     if (path == null) LaunchedEffect(sticker.sticker.id) { onNeedFile(sticker.sticker.id) }
     val rasterThumb = isRasterThumbnail(sticker)
+    val placeholder: @Composable () -> Unit = {
+        if (thumb != null) AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
+        else {
+            if (rasterThumb) LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
+            Text(sticker.emoji, fontSize = 32.sp)
+        }
+    }
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
             still && thumb != null -> AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-            path != null && sticker.format is TdApi.StickerFormatTgs -> com.pixelgram.android.ui.components.EmojiRenderer.Frame(path, Modifier.fillMaxSize(), null, maxPx, animate = !still)
+            path != null && sticker.format is TdApi.StickerFormatTgs -> com.pixelgram.android.ui.components.EmojiRenderer.Frame(path, Modifier.fillMaxSize(), null, maxPx, animate = !still, fallback = placeholder)
             still && sticker.format !is TdApi.StickerFormatWebp && rasterThumb -> LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
             path != null && sticker.format is TdApi.StickerFormatWebm && !video -> {
                 if (thumb != null) AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
                 else if (rasterThumb) LaunchedEffect(sticker.thumbnail?.file?.id) { sticker.thumbnail?.file?.id?.let(onNeedFile) }
             }
-            path != null && sticker.format is TdApi.StickerFormatWebm -> VideoPlayer(path, muted = true, loop = true, controls = false, modifier = Modifier.fillMaxSize())
+            path != null && sticker.format is TdApi.StickerFormatWebm -> VideoPlayer(path, muted = true, loop = true, controls = false, modifier = Modifier.fillMaxSize(), placeholder = placeholder)
             path != null -> AsyncImage(model = File(path), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-            thumb != null -> AsyncImage(model = File(thumb), contentDescription = sticker.emoji, modifier = Modifier.fillMaxSize())
-            else -> Text(sticker.emoji, fontSize = 64.sp)
+            else -> placeholder()
         }
     }
 }
@@ -982,62 +999,6 @@ private fun ContactCard(contact: TdApi.Contact, content: Color, onOpenUser: (Lon
     val name = listOf(contact.firstName, contact.lastName).filter { it.isNotBlank() }.joinToString(" ")
     InfoCard(Icons.Rounded.Person, name.ifBlank { contact.phoneNumber }, contact.phoneNumber.takeIf { it.isNotBlank() }?.let { if (it.startsWith("+")) it else "+$it" }, content) {
         if (contact.userId != 0L) onOpenUser(contact.userId)
-    }
-}
-
-@Composable
-private fun PollView(poll: TdApi.Poll, content: Color, onVote: (IntArray) -> Unit) {
-    val voted = poll.options.any { it.isChosen }
-    val results = voted || poll.isClosed
-    var picked by remember(poll.id) { mutableStateOf(setOf<Int>()) }
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).widthIn(min = 240.dp, max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(poll.question.text, style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(
-                when {
-                    poll.isClosed -> R.string.content_poll_closed
-                    poll.type is TdApi.PollTypeQuiz -> R.string.content_quiz
-                    poll.isAnonymous -> R.string.content_poll_anonymous
-                    else -> R.string.content_poll_public
-                },
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = content.copy(alpha = 0.7f),
-        )
-        poll.options.forEachIndexed { index, option ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !results) {
-                        if (poll.allowsMultipleAnswers) picked = if (index in picked) picked - index else picked + index
-                        else onVote(intArrayOf(index))
-                    }
-                    .padding(vertical = 4.dp, horizontal = 2.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (results) {
-                        Text("${option.votePercentage}%", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.width(40.dp))
-                    } else {
-                        Icon(if (index in picked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    }
-                    Text(option.text.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    if (option.isChosen) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                }
-                if (results) {
-                    LinearProgressIndicator(
-                        progress = { option.votePercentage / 100f },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 48.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = content.copy(alpha = 0.12f),
-                    )
-                }
-            }
-        }
-        if (poll.allowsMultipleAnswers && !results) {
-            androidx.compose.material3.TextButton(onClick = { onVote(picked.sorted().toIntArray()) }, enabled = picked.isNotEmpty()) { Text(stringResource(R.string.content_poll_vote)) }
-        }
-        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.content_poll_votes, poll.totalVoterCount, poll.totalVoterCount), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f))
     }
 }
 

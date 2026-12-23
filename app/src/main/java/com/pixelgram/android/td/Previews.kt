@@ -1,5 +1,6 @@
 package com.pixelgram.android.td
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Immutable
 import com.pixelgram.android.R
 import org.drinkless.tdlib.TdApi
@@ -91,5 +92,20 @@ internal fun contentPreview(content: TdApi.MessageContent): Pair<PreviewKind, St
 internal fun contentPreviewLabel(content: TdApi.MessageContent): String = when (content) {
     is TdApi.MessageLocation -> androidx.compose.ui.res.stringResource(R.string.preview_location)
     is TdApi.MessageLiveLocation -> androidx.compose.ui.res.stringResource(R.string.attach_live_location)
-    else -> contentPreview(content).second
+    is TdApi.MessageAnimatedEmoji -> content.emoji
+    is TdApi.MessagePoll -> stringResource(R.string.preview_poll) + ": " + content.poll.question.text
+    is TdApi.MessageSticker -> stringResource(R.string.preview_sticker) + " " + content.sticker.emoji
+    else -> contentPreview(content).second.ifBlank {
+        stringResource(when (content) {
+            is TdApi.MessagePhoto -> R.string.preview_photo
+            is TdApi.MessageVideo -> R.string.preview_video
+            is TdApi.MessageVoiceNote -> R.string.preview_voice
+            is TdApi.MessageVideoNote -> R.string.preview_video_note
+            is TdApi.MessageAnimation -> R.string.preview_gif
+            is TdApi.MessageAudio -> R.string.preview_audio
+            is TdApi.MessageDocument -> R.string.preview_file
+            is TdApi.MessageContact -> R.string.preview_contact
+            else -> R.string.preview_service
+        })
+    }
 }
