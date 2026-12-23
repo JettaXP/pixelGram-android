@@ -145,7 +145,7 @@ fun SettingsSectionScreen(graph: AppGraph, section: String, navigator: Navigator
             }
             when (current) {
                 SettingsSection.Language -> LanguageSection()
-                SettingsSection.Folders -> FoldersSection(graph)
+                SettingsSection.Folders -> FoldersSection(graph, navigator)
                 SettingsSection.Chats -> ChatSettings(graph, navigator)
                 else -> ComingSoon(current.icon, current.tone)
             }

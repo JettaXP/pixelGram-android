@@ -204,7 +204,7 @@ fun ChatsTab(
     newChat?.let { channel -> NewChatDialog(graph, navigator, channel) { newChat = null } }
     Scaffold(
         floatingActionButton = {
-            val visible = !appearance.hideFab && !archive && !tracker.hidden && !ChatSelection.active
+            val visible = !archive && !tracker.hidden && !ChatSelection.active
             var pencil by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             var frame by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             val gap = with(density) { CameraGap.roundToPx() }
@@ -281,52 +281,49 @@ fun ChatsTab(
         topBar = {
             Column {
                 TopAppBar(
-                    subtitle = {},
-                    titleHorizontalAlignment = if (appearance.centerTitle) Alignment.CenterHorizontally else Alignment.Start,
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
                         val connection by graph.store.connection.collectAsState()
-                        val status = if (appearance.hideStatus) null else when (connection) {
+                        val title = when (connection) {
                             is TdApi.ConnectionStateWaitingForNetwork -> stringResource(R.string.connection_waiting)
                             is TdApi.ConnectionStateConnecting, is TdApi.ConnectionStateConnectingToProxy -> stringResource(R.string.connection_connecting)
                             is TdApi.ConnectionStateUpdating -> stringResource(R.string.connection_updating)
-                            else -> null
-                        }
-                        androidx.compose.animation.AnimatedContent(
-                            status,
-                            transitionSpec = {
-                                (androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
-                                    (androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 })
-                            },
-                            label = "connection-title",
-                        ) { line ->
-                        if (line != null) Text(line, style = MaterialTheme.typography.titleLargeEmphasized) else Text(
-                            when {
+                            else -> when {
                                 archive -> stringResource(R.string.drawer_archive)
                                 appearance.folderTitle == FolderTitle.Icons && folder != 0 -> tabs.firstOrNull { it.id == folder }?.title ?: stringResource(R.string.app_name)
                                 else -> chatListTitle(
                                     appearance.chatHeader, snapshot.users[snapshot.meId]?.firstName, snapshot.users[snapshot.meId]?.username,
                                     stringResource(R.string.app_name), stringResource(R.string.tab_chats),
                                 )
-                            },
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            }
+                        }
+                        val alignment by androidx.compose.animation.core.animateFloatAsState(
+                            if (appearance.centerTitle) 0f else -1f,
+                            MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            label = "title alignment",
                         )
-                        }
-                        if (storyOwners.isNotEmpty() && !appearance.hideStories) {
-                            com.pixelgram.android.feature.stories.StoryStack(
-                                graph,
-                                storyOwners,
-                                Modifier
-                                    .padding(start = 10.dp)
-                                    .graphicsLayer {
-                                        val hidden = (stories.progress * 2f).coerceIn(0f, 1f)
-                                        alpha = 1f - hidden
-                                        scaleX = 1f - hidden * 0.4f
-                                        scaleY = 1f - hidden * 0.4f
-                                    },
-                            ) { stories.expand() }
-                        }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.BiasAlignment(alignment, 0f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.animation.AnimatedContent(title, label = "chat title") { line ->
+                                    Text(
+                                        line, style = MaterialTheme.typography.titleLargeEmphasized,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (storyOwners.isNotEmpty() && !appearance.hideStories) {
+                                    com.pixelgram.android.feature.stories.StoryStack(
+                                        graph,
+                                        storyOwners,
+                                        Modifier
+                                            .padding(start = 10.dp)
+                                            .graphicsLayer {
+                                                val hidden = (stories.progress * 2f).coerceIn(0f, 1f)
+                                                alpha = 1f - hidden
+                                                scaleX = 1f - hidden * 0.4f
+                                                scaleY = 1f - hidden * 0.4f
+                                            },
+                                    ) { stories.expand() }
+                                }
+                            }
                         }
                     },
                     actions = {
@@ -905,11 +902,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val forward = preview?.forwarded == true
     val fileIcon = !hasThumb && preview?.kind == PreviewKind.File
     val audioIcon = !hasThumb && preview?.kind == PreviewKind.Audio
-    val sender = if (com.pixelgram.android.ui.theme.LocalAppearance.current.senderAvatars && !row.outgoing && preview?.sender != null) {
-        graph.store.snapshot.collectAsState().value.users[preview.senderId]
-    } else null
     val prefix = buildString {
-        if (sender != null) append("\uFFFC ")
         if (row.outgoing && row.kind != ChatKind.Saved) append(stringResource(R.string.preview_you)).append(": ")
         else if (preview?.sender != null) append(preview.sender).append(": ")
         if (forward) append("\u21AA ")
@@ -939,12 +932,6 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyMedium
     val round = preview?.round == true
     val slots = ArrayList<com.pixelgram.android.ui.components.OverlaySlot>()
-    if (sender != null) {
-        slots += com.pixelgram.android.ui.components.OverlaySlot(0, 1) { side ->
-            val snapshot by graph.store.snapshot.collectAsState()
-            Avatar(sender.name, sender.id, snapshot.files[sender.photoFileId], sender.minithumb, side, onNeedFile = { graph.store.requestFileAsync(sender.photoFileId) })
-        }
-    }
     if (forward) {
         val at = body.indexOf('\u21AA')
         if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->

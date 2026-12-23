@@ -386,6 +386,7 @@ private fun ChatThemePreview(graph: AppGraph, settings: AppearanceSettings, them
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSettings) -> AppearanceSettings) -> Unit) {
     SettingsSwitch(
         stringResource(R.string.pixel_snow),
@@ -396,7 +397,14 @@ internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSett
         Icons.Rounded.AcUnit,
         link = "pg://settings/chats",
     )
-    androidx.compose.animation.AnimatedVisibility(visible = settings.snow) {
+    val motion = MaterialTheme.motionScheme
+    androidx.compose.animation.AnimatedVisibility(
+        visible = settings.snow,
+        enter = androidx.compose.animation.expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Top) +
+            androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
+        exit = androidx.compose.animation.shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
+            androidx.compose.animation.fadeOut(motion.fastEffectsSpec()),
+    ) {
         SettingsSwitch(
             stringResource(R.string.pg_background_snow),
             settings.backgroundSnow,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.355
+
+- Keep one Unread suggestion and use the standard predictive back gesture in the folder editor.
+- Center the sender avatar in the message field. Close the sender menu by selecting a sender, tapping outside or pressing Back.
+- Animate title changes and reveal the background snow option vertically. Snow behind messages starts across the visible chat area.
+- Remove the extra connection status, floating button and sender mini avatar switches.
+
 ## 0.2.354
 
 - Turn on Snow to reveal an option to show snowflakes behind chat messages only.

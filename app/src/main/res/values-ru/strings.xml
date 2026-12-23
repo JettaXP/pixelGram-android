@@ -1855,9 +1855,6 @@
     <string name="poll_author">Вариант добавил</string>
     <string name="poll_voters">Проголосовали</string>
     <string name="poll_ends">Завершится %1$s</string>
-    <string name="list_hide_status">Скрыть статус подключения</string>
     <string name="list_center_title">Заголовок по центру</string>
-    <string name="list_hide_fab">Скрыть плавающую кнопку</string>
     <string name="list_hide_search">Скрыть кнопку поиска</string>
-    <string name="list_sender_avatars">Мини-аватары отправителей</string>
 </resources>

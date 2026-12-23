@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -165,19 +166,22 @@ object FolderPrefs {
     }
 }
 
-private sealed interface FolderEditTarget {
-    data class Server(val id: Int?, val preset: TdApi.ChatFolder? = null) : FolderEditTarget
+internal fun isLocalFolderSuggestion(folder: TdApi.ChatFolder, unread: String, mentions: String): Boolean {
+    val name = folder.name.text.text.trim()
+    val allUnread = folder.excludeRead && folder.includeContacts && folder.includeNonContacts &&
+        folder.includeGroups && folder.includeChannels && folder.includeBots
+    return allUnread || folder.icon?.name in setOf("Unread", "Mention") ||
+        listOf(unread, mentions, "Unread", "Mentions").any { name.equals(it, ignoreCase = true) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FoldersSection(graph: AppGraph) {
+fun FoldersSection(graph: AppGraph, navigator: com.pixelgram.android.nav.Navigator) {
     val context = LocalContext.current
     FolderPrefs.init(context)
     val snapshot by graph.store.snapshot.collectAsState()
     val appearance by graph.appearance.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<FolderEditTarget?>(null) }
     var deleting by remember { mutableStateOf<Int?>(null) }
     var links by remember { mutableStateOf<FolderInfo?>(null) }
     val folders = snapshot.folders
@@ -262,7 +266,7 @@ fun FoldersSection(graph: AppGraph) {
                         0 -> ({ graph.appearance.update { it.copy(hideAllChats = !it.hideAllChats) } })
                         FolderPrefs.UnreadId -> ({ FolderPrefs.toggleUnread(!FolderPrefs.unread) })
                         FolderPrefs.MentionsId -> ({ FolderPrefs.toggleMentions(!FolderPrefs.mentions) })
-                        else -> ({ editing = FolderEditTarget.Server(id) })
+                        else -> ({ navigator.open(com.pixelgram.android.nav.FolderEditorKey(id)) })
                     },
                 ) {
                     when (id) {
@@ -282,14 +286,16 @@ fun FoldersSection(graph: AppGraph) {
         }
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        FilledTonalButton(onClick = { editing = FolderEditTarget.Server(null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        FilledTonalButton(onClick = { navigator.open(com.pixelgram.android.nav.FolderEditorKey(null)) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.folders_create))
         }
     }
-    val recommended by produceState(emptyList<TdApi.RecommendedChatFolder>(), folders.size) {
-        value = runCatching { graph.td.send(TdApi.GetRecommendedChatFolders()).chatFolders.filterNot { it.folder.icon?.name in setOf("Unread", "Mention") } }.getOrDefault(emptyList())
+    val unread = stringResource(R.string.folders_unread)
+    val mentions = stringResource(R.string.folders_mentions)
+    val recommended by produceState(emptyList<TdApi.RecommendedChatFolder>(), folders.size, unread, mentions) {
+        value = runCatching { graph.td.send(TdApi.GetRecommendedChatFolders()).chatFolders.filterNot { isLocalFolderSuggestion(it.folder, unread, mentions) } }.getOrDefault(emptyList())
     }
     val local = buildList {
         if (!FolderPrefs.unread) add(FolderPrefs.UnreadId)
@@ -323,9 +329,6 @@ fun FoldersSection(graph: AppGraph) {
         }
     }
     Spacer(Modifier.height(24.dp))
-    editing?.let { target ->
-        if (target is FolderEditTarget.Server) FolderEditor(graph, target.id, onLinks = { info -> editing = null; links = info }) { editing = null }
-    }
     links?.let { info -> FolderLinksSheet(graph, info) { links = null } }
     deleting?.let { id ->
         AlertDialog(
@@ -350,7 +353,11 @@ private val EditorIcons = listOf(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Unit, initialChats: List<Long> = emptyList(), onSaved: (() -> Unit)? = null, onDismiss: () -> Unit) {
+internal fun FolderEditor(graph: AppGraph, key: com.pixelgram.android.nav.FolderEditorKey, navigator: com.pixelgram.android.nav.Navigator) {
+    val id = key.id
+    val initialChats = key.chatIds
+    var links by remember { mutableStateOf<FolderInfo?>(null) }
+    links?.let { info -> FolderLinksSheet(graph, info) { links = null } }
     val scope = rememberCoroutineScope()
     val snapshot by graph.store.snapshot.collectAsState()
     var loaded by remember { mutableStateOf<TdApi.ChatFolder?>(null) }
@@ -400,16 +407,28 @@ internal fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Un
         scope.launch {
             try {
                 if (id == null) graph.td.send(TdApi.CreateChatFolder(folder)) else graph.td.send(TdApi.EditChatFolder(id, folder))
-                (onSaved ?: onDismiss)()
+                navigator.back()
             } catch (e: com.pixelgram.android.td.TdException) {
                 com.pixelgram.android.ui.components.Notice.show(error)
             } finally { saving = false }
         }
     }
-    com.pixelgram.android.feature.security.FullDialog(stringResource(if (id == null) R.string.folders_create else R.string.folders_edit), onDismiss, predictive = true, fab = {
-        if (valid) FloatingActionButton(onClick = save) { Icon(Icons.Rounded.Check, stringResource(R.string.action_save)) }
-    }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    androidx.compose.material3.Scaffold(
+        topBar = {
+            androidx.compose.material3.TopAppBar(
+                title = { Text(stringResource(if (id == null) R.string.folders_create else R.string.folders_edit)) },
+                navigationIcon = {
+                    IconButton(onClick = navigator::back) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (valid) FloatingActionButton(onClick = save) { Icon(Icons.Rounded.Check, stringResource(R.string.action_save)) }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Surface(onClick = { iconPicker = true }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(64.dp)) {
                     Box(contentAlignment = Alignment.Center) { com.pixelgram.android.ui.components.FolderIconView(icon ?: "Custom", true, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(if ((icon ?: "Custom") == "Airplane") 34.dp else 26.dp)) }
@@ -472,7 +491,7 @@ internal fun FolderEditor(graph: AppGraph, id: Int?, onLinks: (FolderInfo) -> Un
                         segmentPosition(0, 1),
                         subtitle = stringResource(R.string.folders_share_sub),
                         icon = Icons.Rounded.Link,
-                        onClick = { onLinks(snapshot.folders.firstOrNull { it.id == id } ?: FolderInfo(id, name, icon)) },
+                        onClick = { links = snapshot.folders.firstOrNull { it.id == id } ?: FolderInfo(id, name, icon) },
                     )
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsNode
@@ -115,6 +116,40 @@ class ChatLayoutTest {
             val root = if (descendant == null) rule.onRoot() else rule.onNode(isRoot() and hasAnyDescendant(descendant))
             root.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+    }
+
+    @Test fun senderMenuClosesAfterChoosingActiveAccount() {
+        fillDemoAndWait()
+        val group = TdApi.Chat().apply {
+            id = -883
+            title = "Group"
+            type = TdApi.ChatTypeSupergroup(883, false)
+            positions = emptyArray()
+            permissions = TdApi.ChatPermissions()
+            notificationSettings = TdApi.ChatNotificationSettings()
+        }
+        graph.td.emit(TdApi.UpdateNewChat(group))
+        rule.waitUntil(5000) { graph.store.chat(group.id) != null }
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetChat -> group
+                is TdApi.GetChatAvailableMessageSenders -> TdApi.ChatMessageSenders(arrayOf(
+                    TdApi.ChatMessageSender(TdApi.MessageSenderUser(1), false),
+                    TdApi.ChatMessageSender(TdApi.MessageSenderChat(group.id), true),
+                ))
+                else -> null
+            }
+        }
+        val controller = ChatController(graph, group.id)
+        show {
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomStart) {
+                SenderButton(graph, controller, true, 56.dp)
+            }
+        }
+        rule.waitUntil(5000) { rule.onAllNodesWithContentDescription("Send message as…").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Send message as…").performClick()
+        rule.onNodeWithText("Personal account").performClick()
+        rule.onAllNodesWithText("Send message as…").assertCountEquals(0)
     }
 
     @Test fun senderMenuTouchesAnchorAndStaysInsideWindow() {

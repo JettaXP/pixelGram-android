@@ -539,7 +539,7 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
-    Header(R.string.pg_header, R.string.list_hide_status, R.string.list_center_title, R.string.list_hide_fab, R.string.list_hide_search, R.string.list_sender_avatars),
+    Header(R.string.pg_header, R.string.list_center_title, R.string.list_hide_search, R.string.pixel_snow, R.string.pg_background_snow),
     Folders(R.string.section_folders, R.string.pixel_hide_all, R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
         R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
     Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
@@ -1789,18 +1789,23 @@ private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSet
     var editing by remember { mutableStateOf(false) }
     SettingsGroup(stringResource(R.string.pixel_chats)) {
         SettingsItem(stringResource(R.string.pg_header), SegmentPosition.Top, headlineContent = {
-            Text(
-                preview, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLargeEmphasized,
-                textAlign = if (settings.centerTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            val bias by androidx.compose.animation.core.animateFloatAsState(
+                if (settings.centerTitle) 0f else -1f,
+                MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "title preview alignment",
             )
+            Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.BiasAlignment(bias, 0f)) {
+                androidx.compose.animation.AnimatedContent(preview, label = "title preview") { title ->
+                    Text(
+                        title, style = MaterialTheme.typography.titleLargeEmphasized,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
         })
         com.pixelgram.android.feature.settings.SnowSettings(settings, update)
-        SettingsSwitch(stringResource(R.string.list_hide_status), settings.hideStatus, { v -> update { it.copy(hideStatus = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_center_title), settings.centerTitle, { v -> update { it.copy(centerTitle = v) } }, SegmentPosition.Middle)
-        SettingsSwitch(stringResource(R.string.list_hide_fab), settings.hideFab, { v -> update { it.copy(hideFab = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_hide_search), settings.hideSearch, { v -> update { it.copy(hideSearch = v) } }, SegmentPosition.Middle)
-        SettingsSwitch(stringResource(R.string.list_sender_avatars), settings.senderAvatars, { v -> update { it.copy(senderAvatars = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle)
 
         Box {

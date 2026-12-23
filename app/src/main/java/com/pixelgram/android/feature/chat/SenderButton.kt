@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +44,7 @@ private data class SenderRow(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: Boolean) {
+internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: Boolean, buttonSize: androidx.compose.ui.unit.Dp) {
     val context = LocalContext.current
     val chatId = controller.chatId
     val chat = graph.store.chat(chatId) ?: return
@@ -113,16 +115,20 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
         }.awaitAll().filterNotNull()
         loading = false
     }
+    LaunchedEffect(locked, enabled) {
+        if (locked || !enabled) picking = false
+    }
     if (locked || (!available && native.size < 2 && selected == null)) return
     fun row(profile: PostingProfile) = SenderRow(profile.userId, profile.name, saved.firstOrNull { it.userId == profile.userId }?.photo)
     val displayed = selected?.let(::row) ?: native.firstOrNull { it.id == current } ?: return
     val density = androidx.compose.ui.platform.LocalDensity.current
     val safeTop = WindowInsets.statusBars.getTop(density)
     var availableHeight by remember { mutableStateOf(440.dp) }
-    Box(Modifier.onGloballyPositioned { coordinates ->
+    Box(Modifier.size(buttonSize).onGloballyPositioned { coordinates ->
         availableHeight = with(density) { (coordinates.positionInWindow().y - safeTop).toDp().coerceIn(48.dp, 440.dp) }
-    }) {
-        IconButton(enabled = enabled, onClick = {
+    }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        val description = stringResource(if (picking) R.string.action_close else R.string.posting_as)
+        IconButton(modifier = Modifier.semantics { contentDescription = description }, enabled = enabled, onClick = {
             if (!picking) {
                 profiles = emptyList()
                 if (available && PasscodeLock.enabled(context) && PasscodeLock.lockOnSwitch(context)) PasscodeLock.lockNow(context)
@@ -130,83 +136,76 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
             picking = !picking
         }) {
             AnimatedContent(picking, contentAlignment = androidx.compose.ui.Alignment.Center, modifier = Modifier.size(32.dp), label = "posting") { expanded ->
-                if (expanded) Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
-                else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 30.dp,
+                if (expanded) Icon(Icons.Rounded.Close, null)
+                else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 32.dp,
                     onNeedFile = { displayed.fileId?.let(graph.store::requestFileAsync) })
             }
         }
-        com.pixelgram.android.nav.BackHandler(enabled = picking) { picking = false }
-        val transition = remember { androidx.compose.animation.core.MutableTransitionState(false) }
-        transition.targetState = picking
-        if (transition.currentState || transition.targetState || !transition.isIdle) androidx.compose.ui.window.Popup(
-            popupPositionProvider = remember { SenderPosition },
+        if (picking) androidx.compose.ui.window.Popup(
+            popupPositionProvider = SenderPosition,
             onDismissRequest = { picking = false },
-            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+            properties = androidx.compose.ui.window.PopupProperties(
+                focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true,
+            ),
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visibleState = transition,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = .9f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = .9f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
-            ) {
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.width(300.dp).heightIn(max = availableHeight).animateContentSize()
-                        .verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                        Text(stringResource(R.string.posting_as), Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        val accountOrder = listOf(snapshot.meId) + others.map { it.userId }
-                        val rows = orderedSenders(accountOrder, native + profiles.map(::row)) { it.owner }
-                        rows.forEachIndexed { index, item ->
-                            val checked = (selected?.userId ?: current) == item.id
-                            SegmentedListItem(
-                                shapes = ListItemDefaults.segmentedShapes(index, rows.size),
-                                colors = com.pixelgram.android.ui.components.segmentedColors(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                enabled = !item.locked,
-                                leadingContent = {
-                                    Surface(
-                                        color = androidx.compose.ui.graphics.Color.Transparent,
-                                        border = if (checked) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                                        shape = com.pixelgram.android.ui.theme.LocalAvatarShape.current,
-                                    ) {
-                                        Box(Modifier.padding(4.dp)) {
-                                            Avatar(item.title, item.id, item.photo ?: snapshot.files[item.fileId], null, 32.dp,
-                                                onNeedFile = { item.fileId?.let(graph.store::requestFileAsync) })
-                                        }
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.width(300.dp).heightIn(max = availableHeight).animateContentSize()
+                    .verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    Text(stringResource(R.string.posting_as), Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val accountOrder = listOf(snapshot.meId) + others.map { it.userId }
+                    val rows = orderedSenders(accountOrder, native + profiles.map(::row)) { it.owner }
+                    rows.forEachIndexed { index, item ->
+                        val checked = (selected?.userId ?: current) == item.id
+                        SegmentedListItem(
+                            shapes = ListItemDefaults.segmentedShapes(index, rows.size),
+                            colors = com.pixelgram.android.ui.components.segmentedColors(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            enabled = !item.locked,
+                            leadingContent = {
+                                Surface(
+                                    color = androidx.compose.ui.graphics.Color.Transparent,
+                                    border = if (checked) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                                    shape = com.pixelgram.android.ui.theme.LocalAvatarShape.current,
+                                ) {
+                                    Box(Modifier.padding(4.dp)) {
+                                        Avatar(item.title, item.id, item.photo ?: snapshot.files[item.fileId], null, 32.dp,
+                                            onNeedFile = { item.fileId?.let(graph.store::requestFileAsync) })
                                     }
-                                },
-                                supportingContent = {
-                                    val members by produceState(0, item.supergroupId) {
-                                        item.supergroupId?.let { value = runCatching { graph.td.send(TdApi.GetSupergroup(it)).memberCount }.getOrDefault(0) }
-                                    }
-                                    Text(when {
-                                        item.owner != null -> stringResource(R.string.posting_personal)
-                                        members > 0 -> androidx.compose.ui.res.pluralStringResource(R.plurals.chat_subscribers, members, members)
-                                        else -> stringResource(R.string.posting_channel)
-                                    })
-                                },
-                                trailingContent = { if (item.locked) Icon(Icons.Rounded.Lock, "Premium", Modifier.size(16.dp)) },
-                                onClick = {
-                                    picking = false
-                                    if (item.sender == null) {
-                                        selected = profiles.first { it.userId == item.id }
-                                    } else if (item.id == current) {
-                                        selected = null
-                                    } else scope.launch {
-                                        runCatching {
-                                            if (item.sender is TdApi.MessageSenderChat && item.id != chatId) {
-                                                val status = runCatching { graph.td.send(TdApi.GetChatMember(chatId, item.sender)).status }.getOrNull()
-                                                if (status is TdApi.ChatMemberStatusBanned || status is TdApi.ChatMemberStatusRestricted && !status.permissions.canSendBasicMessages) {
-                                                    graph.postingError("USER_BANNED_IN_CHANNEL")
-                                                    return@launch
-                                                }
+                                }
+                            },
+                            supportingContent = {
+                                val members by produceState(0, item.supergroupId) {
+                                    item.supergroupId?.let { value = runCatching { graph.td.send(TdApi.GetSupergroup(it)).memberCount }.getOrDefault(0) }
+                                }
+                                Text(when {
+                                    item.owner != null -> stringResource(R.string.posting_personal)
+                                    members > 0 -> androidx.compose.ui.res.pluralStringResource(R.plurals.chat_subscribers, members, members)
+                                    else -> stringResource(R.string.posting_channel)
+                                })
+                            },
+                            trailingContent = { if (item.locked) Icon(Icons.Rounded.Lock, "Premium", Modifier.size(16.dp)) },
+                            onClick = {
+                                picking = false
+                                if (item.sender == null) {
+                                    selected = profiles.first { it.userId == item.id }
+                                } else if (item.id == current) {
+                                    selected = null
+                                } else scope.launch {
+                                    runCatching {
+                                        if (item.sender is TdApi.MessageSenderChat && item.id != chatId) {
+                                            val status = runCatching { graph.td.send(TdApi.GetChatMember(chatId, item.sender)).status }.getOrNull()
+                                            if (status is TdApi.ChatMemberStatusBanned || status is TdApi.ChatMemberStatusRestricted && !status.permissions.canSendBasicMessages) {
+                                                graph.postingError("USER_BANNED_IN_CHANNEL")
+                                                return@launch
                                             }
-                                            graph.td.send(TdApi.SetChatMessageSender(chatId, item.sender))
                                         }
-                                            .onSuccess { current = item.id; selected = null }
-                                            .onFailure { graph.postingError((it as? com.pixelgram.android.td.TdException)?.error?.message) }
+                                        graph.td.send(TdApi.SetChatMessageSender(chatId, item.sender))
                                     }
-                                },
-                            ) { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
+                                        .onSuccess { current = item.id; selected = null }
+                                        .onFailure { graph.postingError((it as? com.pixelgram.android.td.TdException)?.error?.message) }
+                                }
+                            },
+                        ) { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }

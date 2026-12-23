@@ -54,7 +54,7 @@ class Screens {
     private fun graph(): AppGraph {
         val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
         graph.appearance.update {
-            it.copy(themeMode = ThemeMode.Dark, dynamicColor = false, chatHeader = "", customHeader = "", centerTitle = false, senderAvatars = false, snow = false, backgroundSnow = false)
+            it.copy(themeMode = ThemeMode.Dark, dynamicColor = false, chatHeader = "", customHeader = "", centerTitle = false, snow = false, backgroundSnow = false)
         }
         DemoData.fill(graph)
         return graph
@@ -85,7 +85,7 @@ class Screens {
 
     @Test fun customTitle() {
         val graph = graph()
-        graph.appearance.update { it.copy(chatHeader = "text:Orbit", centerTitle = true, senderAvatars = true) }
+        graph.appearance.update { it.copy(chatHeader = "text:Orbit", centerTitle = true) }
         shoot("custom_title", graph)
         rule.onNode(androidx.compose.ui.test.hasText("Orbit")).assertIsDisplayed()
     }

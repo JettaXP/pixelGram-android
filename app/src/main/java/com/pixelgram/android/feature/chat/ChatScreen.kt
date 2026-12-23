@@ -688,10 +688,12 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         TelegramWallpaper(graph, chat, snapshot.files, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).requiredHeight(height.coerceAtLeast(1.dp)))
                     }
                 } else TelegramWallpaper(graph, chat, snapshot.files, Modifier.matchParentSize())
-                if (appearance.backgroundSnow) com.pixelgram.android.ui.components.Snowfall(appearance.snow, Modifier.matchParentSize())
             }
             }
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            if (appearance.backgroundSnow && appearance.snow) {
+                com.pixelgram.android.ui.components.Snowfall(true, Modifier.matchParentSize().clipToBounds(), background = true)
+            }
             val density = androidx.compose.ui.platform.LocalDensity.current
             val edge = with(density) { 96.dp.toPx() }
             LaunchedEffect(dragY != null) {
@@ -3037,7 +3039,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     Box {
                     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.graphicsLayer { alpha = if (voice.active) 0f else 1f }) {
                         val graphHere = com.pixelgram.android.LocalGraph.current
-                        if (editing == null) SenderButton(graphHere, controller, !voice.active)
+                        if (editing == null) SenderButton(graphHere, controller, !voice.active, baseButton)
                         val menuButton by androidx.compose.runtime.produceState<TdApi.BotMenuButton?>(null, controller.chatId) {
                             val bot = (graphHere.store.chat(controller.chatId)?.type as? TdApi.ChatTypePrivate)?.userId ?: return@produceState
                             if (graphHere.store.snapshot.value.users[bot]?.bot != true) return@produceState

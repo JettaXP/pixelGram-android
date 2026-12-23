@@ -36,7 +36,8 @@ private class SnowFlake(private val random: Random) {
 }
 
 @Composable
-fun Snowfall(enabled: Boolean, modifier: Modifier = Modifier) {
+fun Snowfall(enabled: Boolean, modifier: Modifier = Modifier, background: Boolean = false) {
+    val tint = if (background) androidx.compose.material3.MaterialTheme.colorScheme.onSurface else Color.White
     var snowing by remember { mutableStateOf(enabled) }
     val random = remember { Random(System.nanoTime()) }
     val flakes = remember { List(140) { SnowFlake(Random(System.nanoTime())) } }
@@ -44,7 +45,12 @@ fun Snowfall(enabled: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(enabled) {
         if (enabled) {
             snowing = true
-            flakes.forEach { if (!it.alive) it.spawn(1.1f) }
+            flakes.forEach {
+                if (!it.alive) {
+                    it.spawn(1.1f)
+                    if (background) it.y = random.nextFloat()
+                }
+            }
         } else {
             snowing = false
         }
@@ -75,18 +81,18 @@ fun Snowfall(enabled: Boolean, modifier: Modifier = Modifier) {
     }
     if (!snowing && flakes.none { it.alive }) return
     Canvas(modifier.fillMaxSize()) {
-        drawSnow(flakes, frame / 60f)
+        drawSnow(flakes, frame / 60f, tint)
     }
 }
 
-private fun DrawScope.drawSnow(flakes: List<SnowFlake>, time: Float) {
+private fun DrawScope.drawSnow(flakes: List<SnowFlake>, time: Float, tint: Color) {
     val w = size.width
     val h = size.height
     flakes.forEach { flake ->
         if (!flake.alive) return@forEach
         val sway = sin(time * flake.swaySpeed + flake.swayPhase) * flake.sway
         drawCircle(
-            Color.White.copy(alpha = flake.alpha),
+            tint.copy(alpha = flake.alpha),
             radius = flake.radius,
             center = Offset((flake.x + sway) * w, flake.y * h),
         )

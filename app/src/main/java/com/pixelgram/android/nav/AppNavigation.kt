@@ -59,6 +59,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object ChangeNumberKey : NavKey
 @Serializable data object AutomationKey : NavKey
 @Serializable data object BusinessKey : NavKey
+@Serializable data class FolderEditorKey(val id: Int?, val chatIds: List<Long> = emptyList()) : NavKey
 @Serializable data object SettingsKey : NavKey
 @Serializable data object SavedKey : NavKey
 @Serializable data object UsernameKey : NavKey
@@ -238,6 +239,7 @@ fun AppNavigation(
             entry<NowPlayingKey> { com.pixelgram.android.feature.settings.NowPlayingScreen(navigator) }
             entry<SearchKey> { com.pixelgram.android.feature.search.SearchScreen(graph, navigator) }
             entry<ProfilePhotosKey> { key -> com.pixelgram.android.feature.profile.ProfilePhotosScreen(graph, key.userId, navigator) }
+            entry<FolderEditorKey> { key -> com.pixelgram.android.feature.settings.FolderEditor(graph, key, navigator) }
             entry<SettingsSectionKey> { key -> com.pixelgram.android.feature.settings.SettingsSectionScreen(graph, key.section, navigator) }
             entry<PremiumKey> { com.pixelgram.android.feature.premium.PremiumScreen(graph, navigator) }
             entry<SettingsKey> { com.pixelgram.android.feature.settings.SettingsTab(graph, navigator, onOpenDrawer = null, onBack = { navigator.back() }) }

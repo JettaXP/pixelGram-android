@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
-import com.pixelgram.android.feature.settings.FolderEditor
+import com.pixelgram.android.nav.FolderEditorKey
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.nav.ProfileKey
 import com.pixelgram.android.td.*
@@ -77,7 +77,7 @@ internal fun ChatListMenu(graph: AppGraph, navigator: Navigator, rows: List<Chat
             MenuEntry(Icons.Rounded.Delete, stringResource(if (rows.all { it.kind.canLeave }) R.string.chat_leave else R.string.action_delete), true, delete),
         )))
     }
-    if (folders) FolderMembership(graph, ids, { folders = false }, clear)
+    if (folders) FolderMembership(graph, navigator, ids, { folders = false }, clear)
     if (confirm != 0) {
         val action = confirm
         ConfirmChatAction(action, rows.joinToString { it.title }, { confirm = 0 }) {
@@ -97,21 +97,20 @@ internal fun ChatListMenu(graph: AppGraph, navigator: Navigator, rows: List<Chat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolderMembership(graph: AppGraph, ids: List<Long>, close: () -> Unit, done: () -> Unit) {
+internal fun FolderMembership(graph: AppGraph, navigator: Navigator, ids: List<Long>, close: () -> Unit, done: () -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
-    var create by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val error = stringResource(R.string.pg_error)
-    if (create) {
-        FolderEditor(graph, null, {}, ids, onSaved = { close(); done() }) { create = false }
-        return
-    }
     ModalBottomSheet(onDismissRequest = close) {
         Text(stringResource(R.string.section_folders), Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
         LazyColumn {
             item {
-                TextButton(onClick = { create = true }, enabled = !saving) {
+                TextButton(onClick = {
+                    close()
+                    done()
+                    navigator.open(FolderEditorKey(null, ids.toList()))
+                }, enabled = !saving) {
                     Icon(Icons.Rounded.CreateNewFolder, null)
                     Text(stringResource(R.string.folders_create), Modifier.padding(start = 12.dp))
                 }
