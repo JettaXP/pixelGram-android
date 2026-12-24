@@ -141,7 +141,53 @@ class ChatLayoutTest {
         rule.waitUntil(5000) { rule.onAllNodesWithText(choosing).fetchSemanticsNodes().isEmpty() }
     }
 
-    @Test fun senderMenuClosesAfterChoosingActiveAccount() {
+    @Test fun recentStickerCanBeRemovedWithoutSendingIt() {
+        val sticker = TdApi.Sticker().apply {
+            id = 12
+            width = 512
+            height = 512
+            emoji = "⭐"
+            format = TdApi.StickerFormatWebp()
+            fullType = TdApi.StickerFullTypeRegular()
+            this.sticker = TdApi.File().apply {
+                id = 951
+                local = TdApi.LocalFile()
+                remote = TdApi.RemoteFile().apply { id = "recent-951" }
+            }
+        }
+        val removals = CopyOnWriteArrayList<TdApi.RemoveRecentSticker>()
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetRecentStickers -> TdApi.Stickers(if (removals.isEmpty()) arrayOf(sticker) else emptyArray())
+                is TdApi.RemoveRecentSticker -> TdApi.Ok().also { removals.add(request) }
+                else -> null
+            }
+        }
+        show {
+            StickersTab { fail("Unexpected send") }
+            EmojiPreviewHost()
+        }
+        val cell = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        rule.waitUntil(5000) { rule.onAllNodes(cell).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(cell).performTouchInput { longClick() }
+        rule.onNodeWithText("Remove from Recent").performClick()
+        rule.waitUntil(5000) { removals.isNotEmpty() && rule.onAllNodesWithText("Recently Used").fetchSemanticsNodes().isEmpty() }
+        assertFalse(removals.single().isAttached)
+        assertEquals("recent-951", (removals.single().sticker as TdApi.InputFileRemote).id)
+    }
+
+    @Test fun portraitVideoFitsChatWindow() {
+        show { Box(Modifier.fillMaxSize()) { Box(Modifier.inlineVideoSize(9f / 16f).testTag("video")) } }
+        val video = rule.onNodeWithTag("video").fetchSemanticsNode().boundsInRoot
+        assertTrue(video.height <= rule.onRoot().fetchSemanticsNode().boundsInRoot.height * 0.35f)
+        assertEquals(9f / 16f, video.width / video.height, 0.01f)
+    }
+
+    @Test fun senderMenuClosesAfterChoosingActiveAccount() = checkSender(1f)
+
+    @Test fun senderMenuCentersLargeText() = checkSender(1.4f)
+
+    private fun checkSender(scale: Float) {
         fillDemoAndWait()
         val group = TdApi.Chat().apply {
             id = -883
@@ -165,11 +211,21 @@ class ChatLayoutTest {
         }
         val controller = ChatController(graph, group.id)
         show {
-            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomStart) {
-                SenderButton(graph, controller, true, 56.dp)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomStart) {
+                    Composer(null, null, controller, onOpenChat = {})
+                }
             }
         }
         rule.waitUntil(5000) { rule.onAllNodesWithContentDescription("Send message as…").fetchSemanticsNodes().isNotEmpty() }
+        fun checkCenters() {
+            val avatar = rule.onNodeWithTag("sender-avatar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val hint = rule.onNodeWithText("Message", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals(hint.center.y, avatar.center.y, 1f)
+        }
+        checkCenters()
+        capture(if (scale == 1f) "sender-field" else "sender-large")
         rule.onNodeWithContentDescription("Send message as…").performClick()
         rule.onNodeWithText("Personal account").performClick()
         rule.onAllNodesWithText("Send message as…").assertCountEquals(0)

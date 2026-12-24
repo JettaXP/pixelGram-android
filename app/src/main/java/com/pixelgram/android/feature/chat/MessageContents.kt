@@ -216,8 +216,7 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
     Box(
         Modifier
             .padding(2.dp)
-            .fillMaxWidth()
-            .aspectRatio(ratio.coerceAtLeast(0.85f))
+            .inlineVideoSize(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { open(message) },
@@ -233,6 +232,15 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
         }
     }
     }
+}
+
+@Composable
+internal fun Modifier.inlineVideoSize(ratio: Float): Modifier {
+    val height = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val limit = (height * 0.34f).coerceIn(144.dp, 280.dp)
+    return widthIn(max = limit * ratio).fillMaxWidth().aspectRatio(ratio)
 }
 
 internal fun videoAspectRatio(width: Int, height: Int, pixelRatio: Float = 1f): Float =
@@ -293,8 +301,7 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
     Box(
         Modifier
             .padding(2.dp)
-            .fillMaxWidth()
-            .aspectRatio(ratio.coerceAtLeast(0.85f))
+            .inlineVideoSize(ratio)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { muted = true; open(message) },

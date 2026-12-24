@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.360
+
+- Limit tall inline videos to about a third of the window and preserve their aspect ratio.
+- Center the sender avatar in the message field.
+- Hold a recent sticker for a blurred preview and an option to remove it from Recent.
+
 ## 0.2.359
 
 - Show only the other person's activity under their name in private chats. Opening your own emoji, sticker or GIF panel no longer changes their status.

@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -225,7 +226,7 @@ private class StickerSection(val id: Long, val title: String, val stickers: List
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
+internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     val recentTitle = androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.stickers_recent)
@@ -233,12 +234,15 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
     val sets by produceState(emptyList<TdApi.StickerSetInfo>()) {
         value = runCatching { graph.td.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())).sets.toList() }.getOrDefault(emptyList())
     }
-    val sections by produceState(emptyList<StickerSection>(), sets) {
+    var recentVersion by remember { mutableIntStateOf(0) }
+    val recent by produceState(emptyList<TdApi.Sticker>(), recentVersion) {
+        runCatching { graph.td.send(TdApi.GetRecentStickers(false)).stickers.distinctBy { it.sticker.id } }
+            .onSuccess { value = it }
+    }
+    val packs by produceState(emptyList<StickerSection>(), sets) {
         val out = ArrayList<StickerSection>()
         val faves = runCatching { graph.td.send(TdApi.GetFavoriteStickers()).stickers.toList() }.getOrDefault(emptyList()).distinctBy { it.sticker.id }
         if (faves.isNotEmpty()) out += StickerSection(FavoritesId, favoritesTitle, faves)
-        val recent = runCatching { graph.td.send(TdApi.GetRecentStickers(false)).stickers.toList() }.getOrDefault(emptyList()).distinctBy { it.sticker.id }
-        if (recent.isNotEmpty()) out += StickerSection(RecentId, recentTitle, recent)
         value = out.toList()
         sets.forEach { info ->
             val stickers = runCatching { graph.td.send(TdApi.GetStickerSet(info.id)).stickers.toList() }.getOrDefault(emptyList())
@@ -246,6 +250,11 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                 out += StickerSection(info.id, info.title, stickers)
                 value = out.toList()
             }
+        }
+    }
+    val sections = remember(packs, recent, recentTitle) {
+        if (recent.isEmpty()) packs else packs.toMutableList().apply {
+            add(if (firstOrNull()?.id == FavoritesId) 1 else 0, StickerSection(RecentId, recentTitle, recent))
         }
     }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -277,7 +286,13 @@ private fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                 }
                 items(section.stickers, key = { "${section.id}:${it.sticker.id}" }, contentType = { "sticker" }) { sticker ->
                     Box(
-                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = { MediaPreview.sticker = sticker }) { onSticker(sticker) }.padding(5.dp),
+                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                            onLongClick = {
+                                MediaPreview.sticker = StickerPreview(sticker, if (section.id == RecentId) ({ recentVersion++ }) else null)
+                            },
+                            hapticFeedbackEnabled = true,
+                            onClick = { onSticker(sticker) },
+                        ).padding(5.dp),
                         contentAlignment = Alignment.Center,
                     ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = true) }
                 }

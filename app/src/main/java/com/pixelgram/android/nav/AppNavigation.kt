@@ -1,5 +1,6 @@
 package com.pixelgram.android.nav
 
+import androidx.compose.ui.draw.blur
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -183,7 +184,9 @@ fun AppNavigation(
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
-        androidx.compose.ui.Modifier.fillMaxSize().swipeBack(
+        androidx.compose.ui.Modifier.fillMaxSize()
+            .then(if (com.pixelgram.android.feature.chat.MediaPreview.sticker != null) androidx.compose.ui.Modifier.blur(18.dp) else androidx.compose.ui.Modifier)
+            .swipeBack(
             currentStack, swipe, predictive, WindowInsets.systemGestures,
             androidx.compose.ui.platform.LocalLayoutDirection.current,
             appearance.inAppBackGesture && dispatcher != null,

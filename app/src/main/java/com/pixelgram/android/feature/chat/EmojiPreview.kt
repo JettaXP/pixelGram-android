@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,8 +72,10 @@ import com.pixelgram.android.ui.components.Icon
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
+data class StickerPreview(val sticker: TdApi.Sticker, val onRecentRemoved: (() -> Unit)? = null)
+
 object MediaPreview {
-    var sticker by mutableStateOf<TdApi.Sticker?>(null)
+    var sticker by mutableStateOf<StickerPreview?>(null)
     var gif by mutableStateOf<TdApi.Animation?>(null)
     var scheduling by mutableStateOf<((TdApi.MessageSchedulingState) -> Unit)?>(null)
     var captioning by mutableStateOf<TdApi.Animation?>(null)
@@ -138,7 +142,8 @@ fun EmojiPreviewHost() {
         }
     }
     EmojiPreview.pack?.let { setId -> EmojiSetSheet(setId) { EmojiPreview.pack = null } }
-    val sticker = MediaPreview.sticker
+    val preview = MediaPreview.sticker
+    val sticker = preview?.sticker
     val gif = MediaPreview.gif
     if (sticker != null || gif != null) {
         val close = {
@@ -148,8 +153,13 @@ fun EmojiPreviewHost() {
         val snapshot by graph.store.snapshot.collectAsState()
         Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(interactionSource = null, indication = null, onClick = close), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp), modifier = Modifier.popIn()) {
-                    if (sticker != null) StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(240.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp), modifier = Modifier.padding(vertical = 12.dp).verticalScroll(rememberScrollState()).popIn()) {
+                    if (sticker != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (sticker.emoji.isNotBlank()) Text(sticker.emoji, style = MaterialTheme.typography.headlineSmall)
+                            StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(220.dp))
+                        }
+                    }
                     if (gif != null) {
                         val path = snapshot.files[gif.animation.id]
                         if (path == null) androidx.compose.runtime.LaunchedEffect(gif.animation.id) { graph.store.requestFileAsync(gif.animation.id) }
@@ -188,6 +198,23 @@ fun EmojiPreviewHost() {
                                 if (sticker.setId != 0L) PreviewAction(Icons.Rounded.GridView, stringResource(R.string.sticker_view_set)) {
                                     EmojiPreview.pack = sticker.setId
                                     close()
+                                }
+                                preview.onRecentRemoved?.let { removed ->
+                                    val error = stringResource(R.string.pg_error)
+                                    PreviewAction(Icons.Rounded.Delete, stringResource(R.string.sticker_remove_recent)) {
+                                        close()
+                                        scope.launch {
+                                            val file = sticker.sticker
+                                            val input = file.remote?.id?.takeIf { it.isNotBlank() }?.let { TdApi.InputFileRemote(it) }
+                                                ?: TdApi.InputFileId(file.id)
+                                            try {
+                                                graph.td.send(TdApi.RemoveRecentSticker(false, input))
+                                                removed()
+                                            } catch (_: com.pixelgram.android.td.TdException) {
+                                                com.pixelgram.android.ui.components.Notice.show(error)
+                                            }
+                                        }
+                                    }
                                 }
                                 val owned by androidx.compose.runtime.produceState(false, sticker.setId) {
                                     if (sticker.setId != 0L) value = runCatching { graph.td.send(TdApi.GetStickerSet(sticker.setId)).isOwned }.getOrDefault(false)
@@ -395,7 +422,7 @@ private fun EmojiSetSheet(setId: Long, onDismiss: () -> Unit) {
                         val id = (sticker.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L
                         Box(
                             Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).then(
-                                if (sendable) Modifier.combinedClickable(onLongClick = { MediaPreview.sticker = sticker }) {
+                                if (sendable) Modifier.combinedClickable(onLongClick = { MediaPreview.sticker = StickerPreview(sticker) }) {
                                     scope.launch { runCatching { graph.td.send(TdApi.SendMessage().apply { chatId = chat; inputMessageContent = stickerInput(sticker) }) } }
                                     onDismiss()
                                 } else Modifier,

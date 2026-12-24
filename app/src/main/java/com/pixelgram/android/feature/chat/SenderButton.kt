@@ -1,7 +1,7 @@
 package com.pixelgram.android.feature.chat
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -128,16 +128,17 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
         availableHeight = with(density) { (coordinates.positionInWindow().y - safeTop).toDp().coerceIn(48.dp, 440.dp) }
     }, contentAlignment = androidx.compose.ui.Alignment.Center) {
         val description = stringResource(if (picking) R.string.action_close else R.string.posting_as)
-        IconButton(modifier = Modifier.semantics { contentDescription = description }, enabled = enabled, onClick = {
+        IconButton(modifier = Modifier.size(buttonSize).semantics { contentDescription = description }, enabled = enabled, onClick = {
             if (!picking) {
                 profiles = emptyList()
                 if (available && PasscodeLock.enabled(context) && PasscodeLock.lockOnSwitch(context)) PasscodeLock.lockNow(context)
             }
             picking = !picking
         }) {
-            AnimatedContent(picking, contentAlignment = androidx.compose.ui.Alignment.Center, modifier = Modifier.size(32.dp), label = "posting") { expanded ->
-                if (expanded) Icon(Icons.Rounded.Close, null)
+            Box(Modifier.size(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                if (picking) Icon(Icons.Rounded.Close, null)
                 else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 32.dp,
+                    modifier = Modifier.testTag("sender-avatar"),
                     onNeedFile = { displayed.fileId?.let(graph.store::requestFileAsync) })
             }
         }

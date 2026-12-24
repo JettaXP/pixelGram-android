@@ -3124,7 +3124,11 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         },
                 ) {
                     Box {
-                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.graphicsLayer { alpha = if (voice.active) 0f else 1f }) {
+                    var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                    Row(
+                        verticalAlignment = if ((fieldLayout?.lineCount ?: 1) > 1) Alignment.Bottom else Alignment.CenterVertically,
+                        modifier = Modifier.graphicsLayer { alpha = if (voice.active) 0f else 1f },
+                    ) {
                         val graphHere = com.pixelgram.android.LocalGraph.current
                         if (editing == null) SenderButton(graphHere, controller, !voice.active, baseButton)
                         val menuButton by androidx.compose.runtime.produceState<TdApi.BotMenuButton?>(null, controller.chatId) {
@@ -3152,7 +3156,6 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         val onSurface = MaterialTheme.colorScheme.onSurface
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalTextToolbar provides toolbar) {
                         val caretPrefs = com.pixelgram.android.ui.theme.LocalAppearance.current
-                        var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                         var fieldFocused by remember { mutableStateOf(false) }
                         val fieldScroll = rememberScrollState()
                         val caretRequester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
