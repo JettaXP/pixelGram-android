@@ -1799,4 +1799,5 @@
     <string name="all_pins">Pinned messages</string>
     <string name="hide_pin_action">Hide pinned messages</string>
     <string name="replace_album_photo">Replace photo</string>
+    <string name="album_resize">Resize adjacent photos</string>
 </resources>

@@ -1860,4 +1860,5 @@
     <string name="all_pins">Закреплённые сообщения</string>
     <string name="hide_pin_action">Скрыть закреплённые сообщения</string>
     <string name="replace_album_photo">Заменить фото</string>
+    <string name="album_resize">Изменить ширину соседних фото</string>
 </resources>

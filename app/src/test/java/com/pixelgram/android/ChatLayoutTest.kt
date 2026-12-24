@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -239,12 +240,45 @@ class ChatLayoutTest {
         assertTrue(vote?.isEmpty() == true)
     }
 
-    @Test fun officialCarouselOpensTheSelectedPhoto() {
-        val image = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "carousel.png")
-        image.outputStream().use {
-            Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff4b7799.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+    @Test fun officialCarouselDividerTracksDragWithOnlyTwoPhotos() {
+        show {
+            AlbumCarousel(2, Modifier) { index ->
+                Surface(
+                    modifier = Modifier.fillMaxSize().testTag("side$index"),
+                    color = if (index == 0) androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer
+                        else androidx.compose.material3.MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = androidx.compose.material3.MaterialTheme.shapes.large,
+                ) {}
+            }
         }
+        fun width(index: Int) = rule.onNodeWithTag("side$index").fetchSemanticsNode().boundsInRoot.width
+        val before = width(0)
+        val total = before + width(1)
+        val handle = rule.onNodeWithContentDescription("Resize adjacent photos")
+        handle.performTouchInput {
+            val start = androidx.compose.ui.geometry.Offset(center.x, height * 0.2f)
+            down(start)
+            moveBy(androidx.compose.ui.geometry.Offset(-total * 0.1f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(-total * 0.2f, 0f))
+        }
+        rule.waitForIdle()
+        assertTrue(width(0) < before - total * 0.15f)
+        assertTrue(width(1) > width(0))
+        val dragged = width(0)
+        handle.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(dragged, width(0), 1f)
+        assertEquals(total, width(0) + width(1), 1f)
+    }
+
+    @Test fun officialCarouselOpensTheSelectedPhoto() {
         val photos = List(4) { index ->
+            val image = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "carousel-$index.png")
+            image.outputStream().use {
+                val bitmap = Bitmap.createBitmap(120, 90, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(if (index % 2 == 0) 0xff4b7799.toInt() else 0xffad6750.toInt())
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
             UiMessage(index + 1L, 1, false, 1, "", emptyList(), TdApi.MessagePhoto(), 0,
                 pending = false, failed = false, edited = false, read = true, service = false,
                 mediaFileId = index + 1, mediaThumb = null, mediaWidth = 120, mediaHeight = 90,
@@ -263,9 +297,31 @@ class ChatLayoutTest {
         rule.runOnIdle { picked = emptySet() }
         rule.onNodeWithContentDescription("Photo 1").performClick()
         assertEquals(0, selected)
-        rule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeLeft() }
+        fun width(index: Int) = rule.onNodeWithContentDescription("Photo $index").fetchSemanticsNode().boundsInRoot.width
+        fun capturePair(name: String) {
+            val carousel = rule.onAllNodes(hasScrollAction()).onFirst()
+            val dir = File("build/screens").apply { mkdirs() }
+            File(dir, "$name.png").outputStream().use {
+                carousel.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        capturePair("carousel-before")
+        val left = width(1)
+        val right = width(2)
+        val handle = rule.onNodeWithContentDescription("Resize adjacent photos")
+        handle.performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(left * 0.4f, 0f)) }
         rule.waitForIdle()
-        capture("official-carousel")
+        assertTrue(width(1) < left - 10f)
+        assertTrue(width(2) > right + 10f)
+        assertEquals(left + right, width(1) + width(2), 1f)
+        capturePair("official-carousel")
+        handle.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(left, 0f)) }
+        rule.waitForIdle()
+        assertTrue(width(1) > left)
+        assertTrue(width(2) > 0f)
+        rule.onNodeWithContentDescription("Photo 1").performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.05f) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Photo 3").assertIsDisplayed()
     }
 
     @Test fun fastScrollingKeepsLoadingOlderPages() {

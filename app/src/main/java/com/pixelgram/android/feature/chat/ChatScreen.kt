@@ -2446,25 +2446,16 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             photos.filter { it.content is TdApi.MessageVideo && it.localPath == null && it.mediaFileId != 0 }
                 .forEach { store.requestPreview(it.mediaFileId) }
         }
-        val state = androidx.compose.material3.carousel.rememberCarouselState { photos.size }
-        val scope = rememberCoroutineScope()
-        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
-            state = state,
-            preferredItemWidth = 186.dp,
-            modifier = width.fillMaxWidth().height(205.dp),
-            itemSpacing = 4.dp,
-            contentPadding = PaddingValues(0.dp),
-        ) { index ->
-            val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
+        AlbumCarousel(photos.size, width) { index ->
+            val photo = photos.getOrNull(index) ?: return@AlbumCarousel
             val path = photo.localPath ?: files[photo.mediaFileId]
             if (path == null && photo.mediaFileId != 0) RequestAlbumPreview(photo, onNeedFile)
             Box(
                 Modifier.height(205.dp).fillMaxWidth()
-                    .maskClip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(onLongClick = onPick?.let { pick -> { pick(photo) } }, onClick = {
                         if (selecting && onPick != null) onPick(photo)
-                        else if (state.currentItem == index) open(index)
-                        else scope.launch { state.animateScrollToItem(index) }
+                        else open(index)
                     }),
             ) {
                 AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -3635,36 +3626,15 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             if (items.size > 1 && photoCarousel) {
-                val carouselState = androidx.compose.material3.carousel.rememberCarouselState { items.size }
-                androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
-                    state = carouselState,
-                    preferredItemWidth = 186.dp,
-                    modifier = Modifier.fillMaxWidth().height(205.dp),
-                    itemSpacing = 8.dp,
-                    contentPadding = PaddingValues(0.dp),
-                ) { index ->
-                    val path = items.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
-                    val video = isVideoPath(path)
+                AlbumCarousel(items.size, Modifier) { index ->
+                    val path = items.getOrNull(index) ?: return@AlbumCarousel
                     Box(
-                        Modifier
-                            .height(205.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                if (video) editingVideo = path else editing = path
-                                    },
-                            ) {
-                                SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
-                            val removed = items.indexOf(path)
-                            if (removed >= 0) {
-                                val current = carouselState.currentItem
-                                items.removeAt(removed)
-                                if (items.isNotEmpty()) {
-                                    scope.launch {
-                                        carouselState.scrollToItem((if (removed < current) current - 1 else current).coerceAtMost(items.lastIndex))
-                                    }
-                                }
-                            }
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).clickable {
+                            if (isVideoPath(path)) editingVideo = path else editing = path
+                        },
+                    ) {
+                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
+                            items.remove(path)
                         }
                     }
                 }

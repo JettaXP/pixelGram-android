@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.357
+
+- Drag the divider between adjacent photos in the Material 3 carousel to resize both previews in chat and before sending. Swipe on a photo to browse the album.
+
 ## 0.2.356
 
 - Select an individual album photo by holding it. Replace or delete a single item while editing an album.
