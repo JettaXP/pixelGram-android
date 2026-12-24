@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.357
+## 0.2.358
 
-- Drag the divider between adjacent photos in the Material 3 carousel to resize both previews in chat and before sending. Swipe on a photo to browse the album.
+- Drag anywhere along the gap between adjacent photos in the Material 3 carousel to resize both previews in chat and before sending. Swipe on a photo to browse the album.
 
 ## 0.2.356
 
