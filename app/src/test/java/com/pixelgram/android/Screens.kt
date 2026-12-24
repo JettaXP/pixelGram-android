@@ -334,7 +334,7 @@ class Screens {
         }
         fun content(id: Long, out: Boolean, c: TdApi.MessageContent) = message(id, out, "").apply { content = c }
         val poll = TdApi.Poll().apply {
-            id = 1; question = TdApi.FormattedText("Best shape?", emptyArray()); totalVoterCount = 7; isAnonymous = true; type = TdApi.PollTypeRegular()
+            id = 1; question = TdApi.FormattedText("Best shape?", emptyArray()); totalVoterCount = 7; canSeeResults = true; isAnonymous = true; type = TdApi.PollTypeRegular()
             options = arrayOf(
                 TdApi.PollOption().apply { text = TdApi.FormattedText("Cookie", emptyArray()); voterCount = 5; votePercentage = 71; isChosen = true },
                 TdApi.PollOption().apply { text = TdApi.FormattedText("Pill", emptyArray()); voterCount = 2; votePercentage = 29 },

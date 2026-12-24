@@ -1,6 +1,7 @@
 package com.pixelgram.android.feature.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -87,8 +88,13 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
         var picked by androidx.compose.runtime.saveable.rememberSaveable(chatId, initialTopic) { mutableStateOf(initialTopic) }
         val index = tabs.indexOfFirst { it.info.forumTopicId == picked }.coerceAtLeast(0)
         val current = tabs[index].info.forumTopicId
+        val latestIndex by androidx.compose.runtime.rememberUpdatedState(index)
+        val latestTabs by androidx.compose.runtime.rememberUpdatedState(tabs)
+        var travel by remember { mutableStateOf(0f) }
+        val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
+        val drag = androidx.compose.foundation.gestures.rememberDraggableState { travel += it }
         androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-            PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 8.dp, modifier = Modifier.statusBarsPadding()) {
+            PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 8.dp, modifier = Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
                 tabs.forEachIndexed { i, topic ->
                     Tab(selected = index == i, onClick = { picked = topic.info.forumTopicId },
                         text = {
@@ -99,8 +105,15 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
                         })
                 }
             }
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) {
-                androidx.compose.runtime.key(current) { ChatScreen(graph, chatId, navigator, current) }
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)
+                .draggable(drag, androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    onDragStarted = { travel = 0f },
+                    onDragStopped = {
+                        if (kotlin.math.abs(travel) >= threshold) {
+                            latestTabs.getOrNull(latestIndex + if (travel < 0) 1 else -1)?.let { picked = it.info.forumTopicId }
+                        }
+                    })) {
+                androidx.compose.runtime.key(current) { ChatScreen(graph, chatId, navigator, current, forumTab = tabs[index]) }
             }
         }
         return

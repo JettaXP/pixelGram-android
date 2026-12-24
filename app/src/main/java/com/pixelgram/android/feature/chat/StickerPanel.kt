@@ -177,8 +177,11 @@ internal fun EmojiTab(onEmoji: (String) -> Unit, onCustomEmoji: (Long, String) -
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { context ->
                     val themed = android.view.ContextThemeWrapper(context, if (dark) com.google.android.material.R.style.Theme_Material3_Dark_NoActionBar else com.google.android.material.R.style.Theme_Material3_Light_NoActionBar)
+                    themed.applyOverrideConfiguration(android.content.res.Configuration().apply {
+                        fontScale = context.resources.configuration.fontScale.coerceAtLeast(1.25f)
+                    })
                     androidx.emoji2.emojipicker.EmojiPickerView(themed).apply {
-                        emojiGridColumns = 8
+                        emojiGridColumns = (context.resources.configuration.screenWidthDp / 42).coerceIn(8, 16)
                         setOnEmojiPickedListener { item -> onEmoji(item.emoji) }
                         if (emojiFace != null) {
                             com.pixelgram.android.ui.theme.AppFonts.applyToPicker(this, emojiFace)

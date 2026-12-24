@@ -35,6 +35,7 @@ data class ChatRow(
     val order: Long,
     val lastMessageId: Long = 0,
     val outbox: Int = 0,
+    val unreadReactions: Int = 0,
     val list: String = LIST_MAIN,
     val activity: TdApi.ChatAction? = null,
     val deleted: Boolean = false,
@@ -269,6 +270,8 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             }
             is TdApi.UpdateChatBusinessBotManageBar -> chats[update.chatId]?.businessBotManageBar = update.businessBotManageBar
             is TdApi.UpdateChatReadOutbox -> chats[update.chatId]?.lastReadOutboxMessageId = update.lastReadOutboxMessageId
+            is TdApi.UpdateChatUnreadReactionCount -> chats[update.chatId]?.unreadReactionCount = update.unreadReactionCount
+            is TdApi.UpdateMessageUnreadReactions -> chats[update.chatId]?.unreadReactionCount = update.unreadReactionCount
             is TdApi.UpdateMessageMentionRead -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
             is TdApi.UpdateChatUnreadMentionCount -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
             is TdApi.UpdateChatNotificationSettings -> chats[update.chatId]?.notificationSettings = update.notificationSettings
@@ -447,6 +450,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             outgoing = last?.isOutgoing == true && last.isChannelPost != true,
             unread = chat.unreadCount,
             mentions = chat.unreadMentionCount,
+            unreadReactions = chat.unreadReactionCount,
             pinned = position.isPinned,
             muted = chat.notificationSettings.muteFor > 0,
             verified = user?.verificationStatus?.isVerified == true || (type as? TdApi.ChatTypeSupergroup)?.let { supergroups[it.supergroupId]?.verificationStatus?.isVerified } == true,
@@ -492,6 +496,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         }
         val latest = updates.filterIsInstance<TdApi.UpdateEmojiChatThemes>().lastOrNull() ?: return
         chatThemesFlow.compareAndSet(emptyList(), latest.chatThemes.toList())
+    }
+
+    fun requestPreview(fileId: Int) {
+        scope.launch(worker) { requestFile(fileId, 32) }
     }
 
     fun requestFileAsync(fileId: Int) {

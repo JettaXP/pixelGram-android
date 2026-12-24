@@ -67,7 +67,7 @@ internal fun ComposerActivity(controller: ChatController, text: String, panel: P
         lifecycle != Lifecycle.State.RESUMED -> 0
         round -> R.string.own_round_record
         voice -> R.string.own_voice_record
-        panel == PanelTab.Emoji -> R.string.own_choose_emoji
+        panel == PanelTab.Emoji -> 0
         panel == PanelTab.Stickers -> R.string.own_choose_sticker
         panel == PanelTab.Gifs -> R.string.own_choose_gif
         typing -> R.string.chat_typing

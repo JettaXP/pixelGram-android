@@ -1796,4 +1796,7 @@
     <string name="poll_ends">Closes %1$s</string>
     <string name="list_center_title">Center title</string>
     <string name="list_hide_search">Hide search button</string>
+    <string name="all_pins">Pinned messages</string>
+    <string name="hide_pin_action">Hide pinned messages</string>
+    <string name="replace_album_photo">Replace photo</string>
 </resources>

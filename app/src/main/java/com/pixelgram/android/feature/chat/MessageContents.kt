@@ -192,7 +192,8 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
     val open = LocalOpenVideo.current
     val thumb = localPath(video.thumbnail?.file, files)
-    video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { onNeedFile(it.id) } }
+    val store = com.pixelgram.android.LocalGraph.current.store
+    video.thumbnail?.file?.takeIf { thumb == null }?.let { LaunchedEffect(it.id) { store.requestPreview(it.id) } }
     val path = localPath(video.video, files)
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -208,7 +209,7 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
     }
     Box(Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
     if (ready && path != null) {
-        InlineAutoplayVideo(message, video, path)
+        InlineAutoplayVideo(message, video, path, thumb)
         return@Box
     }
     val ratio = videoAspectRatio(video.width, video.height)
@@ -216,14 +217,14 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
         Modifier
             .padding(2.dp)
             .fillMaxWidth()
-            .aspectRatio(ratio)
+            .aspectRatio(ratio.coerceAtLeast(0.85f))
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { open(message) },
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(model = thumb?.let(::File) ?: video.minithumbnail?.data, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        TransferOverlay(video.video.id)
+        TransferOverlay(video.video.id, Modifier.padding(top = 28.dp))
         Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(32.dp))
         }
@@ -249,7 +250,7 @@ private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
 }
 
 @Composable
-private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String) {
+private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String, thumb: String?) {
     val open = LocalOpenVideo.current
     val context = LocalContext.current
     val player = remember(path) {
@@ -276,9 +277,11 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
             kotlinx.coroutines.delay(200)
         }
     }
+    var rendered by remember(player) { mutableStateOf(false) }
     var ratio by remember(player) { mutableStateOf(videoAspectRatio(video.width, video.height)) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { rendered = true }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) ratio = videoAspectRatio(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
             }
@@ -291,12 +294,13 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
         Modifier
             .padding(2.dp)
             .fillMaxWidth()
-            .aspectRatio(ratio)
+            .aspectRatio(ratio.coerceAtLeast(0.85f))
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { muted = true; open(message) },
     ) {
         PlayerSurface(player, Modifier.fillMaxSize(), surfaceType = androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW)
+        if (!rendered) AsyncImage(thumb?.let(::File) ?: video.minithumbnail?.data, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Surface(onClick = { muted = !muted }, shape = CircleShape, color = Color.Black.copy(alpha = 0.45f),
             contentColor = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).semantics { role = androidx.compose.ui.semantics.Role.Button }) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {

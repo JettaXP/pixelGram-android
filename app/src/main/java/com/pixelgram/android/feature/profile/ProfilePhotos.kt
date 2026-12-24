@@ -53,13 +53,28 @@ fun ProfilePhotosScreen(graph: AppGraph, userId: Long, navigator: Navigator) {
                 if (info == null) emptyList() else listOf(TdApi.ChatPhoto(info.small.id.toLong(), 0, info.minithumbnail, arrayOf(TdApi.PhotoSize("c", info.big, 640, 640, IntArray(0))), null, null, null))
             }
         } else {
-            runCatching { graph.td.send(TdApi.GetUserProfilePhotos(userId, 0, 100)).photos.toList() }.getOrDefault(emptyList())
+            runCatching { graph.td.send(TdApi.GetUserProfilePhotos(userId, 0, 100)).photos.toList() }.getOrDefault(emptyList()).ifEmpty {
+                val current = runCatching { graph.td.send(TdApi.GetUser(userId)).profilePhoto }.getOrNull()
+                val file = current?.big ?: graph.store.chat(userId)?.photo?.big
+                if (file == null) emptyList() else listOf(TdApi.ChatPhoto(current?.id ?: file.id.toLong(), 0, current?.minithumbnail,
+                    arrayOf(TdApi.PhotoSize("c", file, 640, 640, IntArray(0))), null, null, null))
+            }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val list = photos
         when {
             list == null -> LoadingIndicator(Modifier.align(Alignment.Center))
+            list.isEmpty() && snapshot.users[userId]?.let { it.localPhoto != null || it.bigPhotoFileId != 0 || it.photoFileId != 0 } == true -> {
+                val user = snapshot.users.getValue(userId)
+                val id = user.bigPhotoFileId.takeIf { it != 0 } ?: user.photoFileId
+                LaunchedEffect(id) { if (id != 0) graph.store.requestFileAsync(id) }
+                AsyncImage((user.localPhoto ?: snapshot.files[id] ?: snapshot.files[user.photoFileId])?.let { java.io.File(it) } ?: user.minithumb,
+                    null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                IconButton(onClick = navigator::back, modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White)
+                }
+            }
             list.isEmpty() -> Text(stringResource(R.string.profile_no_photos), color = Color.White, modifier = Modifier.align(Alignment.Center))
             else -> {
                 val pager = rememberPagerState { list.size }
@@ -85,7 +100,7 @@ fun ProfilePhotosScreen(graph: AppGraph, userId: Long, navigator: Navigator) {
                 ) {
                     IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back), tint = Color.White) }
                     Text(
-                        "${pager.currentPage + 1} / ${list.size} · ${fullDate(list[pager.currentPage].addedDate)}",
+                        "${pager.currentPage + 1} / ${list.size}" + list[pager.currentPage].addedDate.takeIf { it > 0 }?.let { " · ${fullDate(it)}" }.orEmpty(),
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                     )

@@ -194,6 +194,51 @@ class ChatLayoutTest {
         }
     }
 
+    @Test fun forumTotalIsIndependentOfPageLength() = kotlinx.coroutines.runBlocking {
+        graph.td.offlineReply = { request ->
+            if (request is TdApi.SearchChatMessages && request.chatId == 99L &&
+                (request.topicId as? TdApi.MessageTopicForum)?.forumTopicId == 17 && request.limit == 1) {
+                TdApi.FoundChatMessages(524, arrayOf(TdApi.Message()), 0)
+            } else null
+        }
+        assertEquals(524, topicCount(graph, 99L, 17))
+    }
+
+    @Test fun compactPollResults() {
+        val data = TdApi.MessagePoll().apply {
+            canAddOption = true
+            poll = TdApi.Poll().apply {
+                id = 1L
+                type = TdApi.PollTypeRegular()
+                question = TdApi.FormattedText("NetBSD Dreamcast", emptyArray())
+                canSeeResults = true
+                allowsRevoting = true
+                allowsMultipleAnswers = true
+                totalVoterCount = 15
+                canGetVoters = true
+                options = arrayOf("Yes", "No", "All platforms").mapIndexed { index, label ->
+                    TdApi.PollOption().apply {
+                        id = label
+                        text = TdApi.FormattedText(label, emptyArray())
+                        votePercentage = listOf(67, 40, 100)[index]
+                        voterCount = listOf(10, 6, 15)[index]
+                        isChosen = index != 1
+                    }
+                }.toTypedArray()
+            }
+        }
+        val message = UiMessage(11L, 1, false, 1, "", emptyList(), data, 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        var vote: IntArray? = null
+        show { PollView(message, data, androidx.compose.material3.MaterialTheme.colorScheme.onSurface, emptyMap(), {}) { vote = it } }
+        rule.onNodeWithText("100%").assertIsDisplayed()
+        rule.onNodeWithText("Vote").assertDoesNotExist()
+        capture("poll-results")
+        rule.onNodeWithContentDescription("Retract vote").performClick()
+        assertTrue(vote?.isEmpty() == true)
+    }
+
     @Test fun officialCarouselOpensTheSelectedPhoto() {
         val image = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "carousel.png")
         image.outputStream().use {
@@ -207,9 +252,15 @@ class ChatLayoutTest {
         }
         var selected = -1
         graph.appearance.update { it.copy(photoCarousel = true) }
-        show { Box(Modifier.fillMaxSize()) { PhotoGrid(photos, emptyMap(), {}, { _, index -> selected = index }) } }
+        var picked by mutableStateOf(emptySet<Long>())
+        show { Box(Modifier.fillMaxSize()) { PhotoGrid(photos, emptyMap(), {}, { _, index -> selected = index },
+            onPick = { picked = setOf(it.id) }, picked = picked, selecting = picked.isNotEmpty()) } }
         rule.onNodeWithContentDescription("Photo 1").assertIsDisplayed()
-        capture("carousel-start")
+        rule.onNodeWithContentDescription("Photo 1").performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals(setOf(1L), picked)
+        assertEquals(-1, selected)
+        rule.runOnIdle { picked = emptySet() }
         rule.onNodeWithContentDescription("Photo 1").performClick()
         assertEquals(0, selected)
         rule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeLeft() }

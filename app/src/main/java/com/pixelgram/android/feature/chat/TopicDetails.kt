@@ -93,9 +93,9 @@ internal fun TopicGreeting(info: TdApi.ForumTopicInfo, modifier: Modifier) {
     }
 }
 
-internal fun topicCount(page: TdApi.Messages): Int {
-    val messages = page.messages.orEmpty().filterNotNull()
-    return maxOf(messages.size, page.totalCount) - messages.count { it.content is TdApi.MessageForumTopicCreated }
+internal suspend fun topicCount(graph: AppGraph, chatId: Long, topicId: Int): Int? {
+    val result = graph.td.send(TdApi.SearchChatMessages(chatId, TdApi.MessageTopicForum(topicId), "", null, 0, 0, 1, TdApi.SearchMessagesFilterEmpty()))
+    return result.totalCount.takeIf { it >= 0 }
 }
 
 @Composable
@@ -115,7 +115,7 @@ internal fun TopicProfile(graph: AppGraph, navigator: Navigator, chatId: Long, t
         value = runCatching { graph.td.send(TdApi.GetForumTopicLink(chatId, topicId)).link }.getOrDefault("")
     }
     val count by produceState<Int?>(null, chatId, topicId) {
-        value = runCatching { topicCount(graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, 0, 0, 50))) }.getOrNull()
+        value = runCatching { topicCount(graph, chatId, topicId) }.getOrNull()
     }
     Scaffold(topBar = {
         TopAppBar(title = {}, navigationIcon = {

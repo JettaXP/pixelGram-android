@@ -593,9 +593,6 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 val list = page?.messages.orEmpty().filterNotNull()
                 val advanced = list.any { from == 0L || it.id < from }
                 for (message in list) messages.putIfAbsent(message.id, message)
-                if (from == 0L && list.isNotEmpty()) {
-                    graph.td.fire(TdApi.ViewMessages(chatId, list.map { it.id }.toLongArray(), readSource, true))
-                }
                 reachedEnd = page != null && !advanced
                 continueHistory = from == 0L && list.size in 1..9
             } finally {
@@ -653,7 +650,10 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     }
 
     fun startEdit(message: UiMessage?) {
-        ui.value = ui.value.copy(editing = message, replyTo = null)
+        val album = message?.takeIf { it.albumId != 0L }?.let { part ->
+            ui.value.messages.firstOrNull { it.albumId == part.albumId && it.parts.size > 1 }
+        }
+        ui.value = ui.value.copy(editing = album ?: message, replyTo = null)
     }
 
     fun submitEdit(formatted: TdApi.FormattedText) {

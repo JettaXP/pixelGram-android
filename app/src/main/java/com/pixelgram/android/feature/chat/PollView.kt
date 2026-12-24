@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +38,7 @@ internal fun UiMessage.pollOptionText(id: String): String = if (id.isBlank()) ""
 
 private fun pollTime(seconds: Int) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(seconds * 1000L))
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PollView(message: UiMessage, data: TdApi.MessagePoll, color: Color, files: Map<Int, String>, need: (Int) -> Unit, vote: (IntArray) -> Unit) {
     val poll = data.poll
@@ -46,6 +47,7 @@ internal fun PollView(message: UiMessage, data: TdApi.MessagePoll, color: Color,
     val chosen = poll.options.indices.filter { poll.options[it].isChosen }.toSet()
     var picked by remember(poll.id, chosen, poll.options.map { it.id }) { mutableStateOf(chosen) }
     var optionId by remember(poll.id) { mutableStateOf<String?>(null) }
+    var results by remember(poll.id) { mutableStateOf(false) }
     var adding by remember(poll.id) { mutableStateOf(false) }
     val canVote = !poll.isClosed && poll.voteRestrictionReason == null && (chosen.isEmpty() || poll.allowsRevoting) && poll.options.none { it.isBeingChosen }
     Column(Modifier.widthIn(max = 312.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -72,30 +74,65 @@ internal fun PollView(message: UiMessage, data: TdApi.MessagePoll, color: Color,
                 }).padding(vertical = 6.dp)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (poll.canSeeResults) Text("${option.votePercentage}%", Modifier.widthIn(min = 42.dp), style = MaterialTheme.typography.labelLarge, color = color)
-                        if (canVote || chosen.isNotEmpty()) {
+                        if (!poll.canSeeResults && (canVote || chosen.isNotEmpty())) {
                             if (poll.allowsMultipleAnswers) Checkbox(selected, null, enabled = canVote || selected)
                             else RadioButton(selected, null, enabled = canVote || selected)
                         }
+                        if (poll.canSeeResults && selected) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.action_select), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Text(option.text.text, Modifier.weight(1f), color = color, style = MaterialTheme.typography.bodyLarge)
                         if (quiz != null && index in quiz.correctOptionIds) Icon(Icons.Rounded.Check, stringResource(R.string.poll_correct), tint = color)
                     }
                     PollMedia(message, option.media, files, need, color)
-                    if (poll.canSeeResults) LinearProgressIndicator(progress = { option.votePercentage / 100f }, modifier = Modifier.fillMaxWidth(), color = color, trackColor = color.copy(alpha = 0.12f))
+                    if (poll.canSeeResults) LinearWavyProgressIndicator(
+                        progress = { option.votePercentage / 100f },
+                        modifier = Modifier.padding(start = 50.dp).fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = color.copy(alpha = 0.12f),
+                        amplitude = { if (option.votePercentage == 100) 0f else 1f },
+                        wavelength = 16.dp, waveSpeed = 0.dp, stopSize = 0.dp,
+                    )
                 }
             }
         }
-        if (canVote && poll.allowsMultipleAnswers) Button(onClick = {
-            vote(picked.sorted().toIntArray())
-        }, enabled = picked.isNotEmpty() && picked != chosen) { Text(stringResource(R.string.content_poll_vote)) }
-        if (canVote && chosen.isNotEmpty()) TextButton({ vote(intArrayOf()) }) { Text(stringResource(R.string.poll_withdraw)) }
-        if (data.canAddOption && !poll.isClosed) TextButton({ adding = true }) { Text(stringResource(R.string.poll_add)) }
         quiz?.explanation?.text?.takeIf { it.isNotBlank() }?.let { Text(it, color = color) }
         PollMedia(message, quiz?.explanationMedia, files, need, color)
         if (!poll.isClosed && poll.closeDate > 0) Text(stringResource(R.string.poll_ends, pollTime(poll.closeDate)), style = MaterialTheme.typography.labelSmall, color = color)
         val count = pluralStringResource(R.plurals.content_poll_votes, poll.totalVoterCount, poll.totalVoterCount)
-        if (poll.canGetVoters && poll.canSeeResults) TextButton({ optionId = order.firstOrNull { poll.options[it].voterCount > 0 }?.let { poll.options[it].id } }, enabled = poll.totalVoterCount > 0) { Text(count) }
-        else Text(count, style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.75f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (poll.canGetVoters && poll.canSeeResults && poll.totalVoterCount > 0) {
+                TextButton({ results = true }, Modifier.weight(1f)) { Text(count) }
+            } else Text(count, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = color)
+            if (canVote && chosen.isNotEmpty()) IconButton({ vote(intArrayOf()) }) {
+                Icon(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.poll_withdraw))
+            }
+            if (data.canAddOption && !poll.isClosed) IconButton({ adding = true }) {
+                Icon(Icons.Rounded.Add, stringResource(R.string.poll_add))
+            }
+            if (canVote && poll.allowsMultipleAnswers && picked.isNotEmpty() && picked != chosen) {
+                FilledIconButton({ vote(picked.sorted().toIntArray()) }) { Icon(Icons.Rounded.Check, stringResource(R.string.content_poll_vote)) }
+            }
+        }
     }
+    if (results) AlertDialog(
+        onDismissRequest = { results = false },
+        title = { Text(poll.question.text, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        text = {
+            LazyColumn {
+                items(order) { index ->
+                    val option = poll.options.getOrNull(index) ?: return@items
+                    TextButton(
+                        onClick = { results = false; optionId = option.id },
+                        enabled = option.voterCount > 0,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(option.text.text, Modifier.weight(1f))
+                        Text(option.voterCount.toString())
+                    }
+                }
+            }
+        },
+        confirmButton = { Button({ results = false }) { Text(stringResource(R.string.action_close)) } },
+    )
     if (adding) AddAnswer(message) { adding = false }
     val index = if (optionId.isNullOrEmpty()) -1 else poll.options.indexOfFirst { it.id == optionId }
     if (index >= 0) key(optionId) { OptionDetails(message, poll, index) { optionId = null } }

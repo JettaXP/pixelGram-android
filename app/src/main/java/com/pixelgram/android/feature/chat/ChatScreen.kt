@@ -1,5 +1,8 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.ime
@@ -243,7 +246,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int = 0, threadId: Long = 0) {
+fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int = 0, threadId: Long = 0, forumTab: TdApi.ForumTopic? = null) {
     val context = LocalContext.current
     val controller = remember(graph, chatId, topicId, threadId) { ChatController(graph, chatId, topicId, threadId) }
     DisposableEffect(controller) { onDispose { controller.close() } }
@@ -276,10 +279,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         saved -> com.pixelgram.android.nav.SavedKey
         else -> ProfileKey(privateUserId, chatId)
     }
-    val topicMessages by androidx.compose.runtime.produceState<Int?>(null, controller, ui.messages.firstOrNull()?.id, ui.messages.size) {
+    val topicMessages by androidx.compose.runtime.produceState<Int?>(null, controller, ui.messages.firstOrNull()?.id) {
         if (topicId != 0) {
             kotlinx.coroutines.delay(160)
-            value = runCatching { topicCount(graph.td.send(TdApi.GetForumTopicHistory(chatId, topicId, 0, 0, 50))) }.getOrNull()
+            value = runCatching { topicCount(graph, chatId, topicId) }.getOrNull()
         }
     }
     val deletedUser = !saved && privateUserId != 0L && snapshot.users[privateUserId]?.deleted == true
@@ -410,9 +413,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     LaunchedEffect(com.pixelgram.android.nav.PendingNav.jump) {
         val (target, message) = com.pixelgram.android.nav.PendingNav.jump ?: return@LaunchedEffect
         if (target != chatId) return@LaunchedEffect
-        com.pixelgram.android.nav.PendingNav.jump = null
-        kotlinx.coroutines.delay(300)
+        if (ui.loading && ui.messages.isEmpty()) kotlinx.coroutines.withTimeoutOrNull(JumpWaitMs) {
+            controller.state.first { !it.loading || it.messages.isNotEmpty() }
+        }
         jumpTo(message)
+        com.pixelgram.android.nav.PendingNav.jump = null
     }
     var datePicker by remember { mutableStateOf<Int?>(null) }
     datePicker?.let {
@@ -545,11 +550,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         )
                     }
                 },
-                titleHorizontalAlignment = Alignment.CenterHorizontally,
+                titleHorizontalAlignment = Alignment.Start,
                 navigationIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
-                },
-                actions = {
                     IconButton(onClick = { navigator.open(profileKey) }, modifier = Modifier.size(48.dp), shape = androidx.compose.ui.graphics.RectangleShape) {
                         val info = ui.topicInfo
                         if (info != null) TopicIcon(info, 40.dp) else Avatar(
@@ -573,6 +577,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     official = graph.store.isOfficial(chatId),
                 )
                 }
+                    }
+                },
+                actions = {
                 if (chat != null) ChatHeaderMenu(graph, controller, chat, navigator, saved, jumpTo, scheduleInMenu) { scheduledOpen = true }
                 },
             )
@@ -651,7 +658,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         modifier = Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
                     ) { Text(stringResource(if (ui.channel) R.string.profile_subscribe else R.string.profile_join), style = MaterialTheme.typography.titleMedium) }
                 }
-            } else if (!ui.canSend && !ui.channel) {
+            } else if (!ui.canSend && !ui.channel && ui.editing == null) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -669,10 +676,15 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         )
                     }
                 }
-            } else if (!ui.canSend || repliesChat) {
+            } else if ((!ui.canSend && ui.editing == null) || repliesChat) {
                 ChannelBar(graph, chatId, ui.linkedChatId) { navigator.open(ChatKey(it)) }
             } else {
-                Composer(ui.replyTo, ui.editing, controller, scheduleInMenu) { navigator.open(ChatKey(it)) }
+                Column {
+                    ui.editing?.takeIf { it.parts.size > 1 }?.let { edit ->
+                        AlbumEditor(controller, edit) { deleting = listOf(it) }
+                    }
+                    Composer(ui.replyTo, ui.editing, controller, scheduleInMenu) { navigator.open(ChatKey(it)) }
+                }
             }
             }
         },
@@ -778,11 +790,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             if (addedToCommunity != null && chat != null) {
                                 CommunityAddedCard(chat, message, addedToCommunity.communityId)
                             } else {
-                                ServiceMessage(message, senderName(snapshot, message.senderId, chat)) { id -> snapshot.users[id]?.name ?: "" }
+                                ServiceMessage(message, senderName(snapshot, message.senderId, chat), { menuAnchor = androidx.compose.ui.geometry.Rect.Zero; menuFor = message }, { react(message, it) }) { id -> snapshot.users[id]?.name ?: "" }
                             }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
-                            SwipeToReply(onReply = swipeReply, enabled = !deletedUser && (ui.canSend || ui.channel && appearance.channelSwipe == "forward" && chat?.hasProtectedContent != true)) {
+                            SwipeToReply(onReply = swipeReply, enabled = forumTab == null && !(appearance.photoCarousel && message.parts.size > 1) && !deletedUser && (ui.canSend || ui.channel && appearance.channelSwipe == "forward" && chat?.hasProtectedContent != true)) {
                                 val reply = message.replyToId.takeIf { it != 0L }?.let { id ->
                                     ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id]
                                 }
@@ -1028,9 +1040,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     if (!scrolledToRead && ui.unreadAnchor != 0L) emptyList() else {
                         val messages = ui.messages
                         val shift = if (appearance.typingBubble) 1 else 0
-                        listState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                            val message = messages.getOrNull(item.index - shift) ?: return@mapNotNull null
-                            message.id.takeIf { item.key == it && it > ui.lastReadInbox && !message.outgoing && !message.service }
+                        listState.layoutInfo.visibleItemsInfo.flatMap { item ->
+                            val message = messages.getOrNull(item.index - shift)
+                            if (message == null || item.key != message.id) emptyList()
+                            else message.parts.ifEmpty { listOf(message) }.filter { it.id > 0 && !it.pending }.map { it.id }
                         }
                     }
                 }.collect { controller.view(it) }
@@ -1060,6 +1073,29 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 else if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
             } }
             val showDown by remember { derivedStateOf { ui.detached || listState.firstVisibleItemIndex > 2 } }
+            if (threadId == 0L && (topicId == 0 || forumTab != null)) {
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (showDown) 72.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (mention in listOf(true, false)) {
+                        val count = if (mention) forumTab?.unreadMentionCount ?: chat?.unreadMentionCount ?: 0
+                            else forumTab?.unreadReactionCount ?: chat?.unreadReactionCount ?: 0
+                        if (count > 0) androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge { Text(count.toString()) } }) {
+                            androidx.compose.material3.SmallFloatingActionButton(onClick = {
+                                jumpScope.launch {
+                                    val filter = if (mention) TdApi.SearchMessagesFilterUnreadMention() else TdApi.SearchMessagesFilterUnreadReaction()
+                                    val topic = forumTab?.let { TdApi.MessageTopicForum(topicId) }
+                                    val result = runCatching { graph.td.send(TdApi.SearchChatMessages(chatId, topic, "", null, 0, 0, 100, filter)) }.getOrNull()
+                                    val target = result?.messages?.filterNotNull()?.minByOrNull { it.id }
+                                    if (target != null) jumpTo(target.id) else com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                }
+                            }, shape = CircleShape) {
+                                Icon(if (mention) Icons.Rounded.AlternateEmail else Icons.Rounded.Favorite,
+                                    stringResource(if (mention) R.string.folders_mentions else R.string.admin_reactions))
+                            }
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(
                 visible = showDown,
                 enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.6f),
@@ -1124,7 +1160,34 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     }.collect { (_, found) -> if (!jumping && found != null && android.os.SystemClock.uptimeMillis() > pinHold[0]) pinIndex = found }
                 }
                 val index = pinIndex.coerceIn(0, ui.pins.lastIndex)
-                PinnedBar(ui.pins, index, onHide = { confirm = true }) {
+                var listOpen by remember(pinKey) { mutableStateOf(false) }
+                var actionsOpen by remember(pinKey) { mutableStateOf(false) }
+                if (listOpen) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { listOpen = false }) {
+                    Text(stringResource(R.string.all_pins), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        itemsIndexed(ui.pins, key = { _, pin -> pin.id }) { _, pin ->
+                            androidx.compose.material3.ListItem(
+                                headlineContent = { Text(pin.text.ifBlank { com.pixelgram.android.td.contentPreviewLabel(pin.content) }, maxLines = 4, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = { Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pin.date * 1000L))) },
+                                leadingContent = {
+                                    if (pin.mediaFileId != 0) {
+                                        LaunchedEffect(pin.mediaFileId) { graph.store.requestPreview(pin.mediaFileId) }
+                                        AsyncImage((pin.localPath ?: snapshot.files[pin.mediaFileId])?.let(::File) ?: pin.mediaThumb, null, Modifier.size(56.dp), contentScale = ContentScale.Crop)
+                                    }
+                                },
+                                modifier = Modifier.clickable { listOpen = false; jumpTo(pin.id) },
+                            )
+                        }
+                    }
+                }
+                if (actionsOpen) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { actionsOpen = false }) {
+                    val pin = ui.pins[index]
+                    val canUnpin by androidx.compose.runtime.produceState(false, pin.id) { value = controller.properties(pin)?.canBePinned == true }
+                    androidx.compose.material3.ListItem(headlineContent = { Text(stringResource(R.string.all_pins)) }, modifier = Modifier.clickable { actionsOpen = false; listOpen = true })
+                    if (canUnpin) androidx.compose.material3.ListItem(headlineContent = { Text(stringResource(R.string.action_unpin)) }, modifier = Modifier.clickable { actionsOpen = false; controller.unpin(pin) })
+                    androidx.compose.material3.ListItem(headlineContent = { Text(stringResource(R.string.hide_pin_action)) }, modifier = Modifier.clickable { actionsOpen = false; confirm = true })
+                }
+                PinnedBar(ui.pins, index, onList = { listOpen = true }, onHold = { actionsOpen = true }) {
                     pinHold[0] = android.os.SystemClock.uptimeMillis() + PinJumpHoldMs
                     jumpTo(ui.pins[index].id)
                     pinIndex = (index + 1) % ui.pins.size
@@ -1164,7 +1227,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             onDismiss = { menuFor = null },
             onForward = { forwarding = message },
             onSaveVoice = { saveVoice(message) },
-            onDelete = { deleting = listOf(message) }.takeIf { (privateUserId != 0L || saved) || ui.moderator },
+            onDelete = { deleting = listOf(message) },
             restrict = deletedUser,
             onSelect = { selecting = message },
             onShot = { shooting = listOf(message) },
@@ -1204,7 +1267,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     deleting?.let { list ->
         DeleteDialog(list, controller, privateUserId, snapshot) { done ->
             deleting = null
-            if (done) selected = emptyList()
+            if (done) {
+                selected = emptyList()
+                if (ui.editing?.parts?.any { part -> list.any { it.id == part.id } } == true) controller.startEdit(null)
+            }
         }
     }
     forwardingAll?.let { list ->
@@ -1346,7 +1412,7 @@ private fun CommunityAddedCard(chat: TdApi.Chat, message: UiMessage, communityId
 }
 
 @Composable
-private fun ServiceMessage(message: UiMessage, sender: String, name: (Long) -> String) {
+private fun ServiceMessage(message: UiMessage, sender: String, onActions: () -> Unit, onReact: (String) -> Unit, name: (Long) -> String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val described = serviceLabel(message.content, message.senderId, sender) ?: serviceText(context, message.content, sender, message.senderId, name)
     val changePhoto = message.content as? TdApi.MessageChatChangePhoto
@@ -1364,7 +1430,7 @@ private fun ServiceMessage(message: UiMessage, sender: String, name: (Long) -> S
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WavyRow {
                 SuggestionChip(
-                    onClick = {},
+                    onClick = onActions,
                     label = { Text(described ?: message.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     border = null,
@@ -1373,6 +1439,16 @@ private fun ServiceMessage(message: UiMessage, sender: String, name: (Long) -> S
                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 )
+            }
+            if (message.reactions.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                message.reactions.forEach { reaction ->
+                    androidx.compose.material3.FilterChip(
+                        selected = reaction.chosen,
+                        onClick = { onReact(reaction.emoji) },
+                        leadingIcon = { ReactionGlyph(reaction.emoji, 18.dp) },
+                        label = { Text(reaction.count.toString()) },
+                    )
+                }
             }
             if (changePhoto != null) {
                 Box(
@@ -1755,10 +1831,10 @@ internal fun MessageBubble(
                     }
 
                     val showMeta = message.reactions.isEmpty()
-                    val photoMeta = photos.isNotEmpty() && (previewBelow || message.text.isBlank()) && showMeta
+                    val photoMeta = (photos.isNotEmpty() || message.content is TdApi.MessageVideo) && (previewBelow || message.text.isBlank()) && showMeta
                     val preview: @Composable () -> Unit = {
                         if (photos.isNotEmpty()) Box {
-                            PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (selecting && photos.size > 1) onTogglePart else null, selectedParts, forceSquare = squareMedia, wide = channelPost && prefs.wideChannelPosts)
+                            PhotoGrid(photos, files, onNeedFile, onOpenPhoto, if (message.parts.size > 1) onTogglePart else null, selectedParts, selecting = selecting, forceSquare = squareMedia, wide = channelPost && prefs.wideChannelPosts)
                             if (photoMeta) {
                                 Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                                     Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
@@ -1768,7 +1844,12 @@ internal fun MessageBubble(
                         if (linkPreview != null) LinkPreviewCard(linkPreview, files, onNeedFile, onContainer)
                         (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
                         if (photos.isEmpty() && (message.content is TdApi.MessageVideo || message.content is TdApi.MessagePaidMedia)) {
-                            RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = null)
+                            Box {
+                                RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = null)
+                                if (photoMeta) Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
+                                    Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
+                                }
+                            }
                         }
                     }
                     if (!previewBelow) preview()
@@ -2332,7 +2413,23 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
 }
 
 @Composable
-internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false, wide: Boolean = false) {
+private fun RequestAlbumPreview(photo: UiMessage, need: (Int) -> Unit) {
+    val graph = com.pixelgram.android.LocalGraph.current
+    LaunchedEffect(photo.mediaFileId) {
+        if (photo.content is TdApi.MessageVideo) graph.store.requestPreview(photo.mediaFileId)
+        else need(photo.mediaFileId)
+    }
+}
+
+@Composable
+private fun AlbumCheck(modifier: Modifier) {
+    Surface(modifier.padding(6.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+        Icon(Icons.Rounded.Check, stringResource(R.string.action_select), Modifier.size(24.dp).padding(3.dp))
+    }
+}
+
+@Composable
+internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedFile: (Int) -> Unit, onOpen: (List<UiMessage>, Int) -> Unit, onPick: ((UiMessage) -> Unit)? = null, picked: Set<Long> = emptySet(), forceSquare: Boolean = false, wide: Boolean = false, selecting: Boolean = false) {
     val width = if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 312.dp)
     val openVideo = LocalOpenVideo.current
     val open: (Int) -> Unit = { index ->
@@ -2343,7 +2440,12 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             onOpen(images, images.indexOfFirst { it === part }.coerceAtLeast(0))
         }
     }
-    if (photos.size > 1 && onPick == null && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
+    if (photos.size > 1 && com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel) {
+        val store = com.pixelgram.android.LocalGraph.current.store
+        LaunchedEffect(photos.map { it.mediaFileId }) {
+            photos.filter { it.content is TdApi.MessageVideo && it.localPath == null && it.mediaFileId != 0 }
+                .forEach { store.requestPreview(it.mediaFileId) }
+        }
         val state = androidx.compose.material3.carousel.rememberCarouselState { photos.size }
         val scope = rememberCoroutineScope()
         androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
@@ -2355,17 +2457,19 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
         ) { index ->
             val photo = photos.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val path = photo.localPath ?: files[photo.mediaFileId]
-            if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
+            if (path == null && photo.mediaFileId != 0) RequestAlbumPreview(photo, onNeedFile)
             Box(
                 Modifier.height(205.dp).fillMaxWidth()
                     .maskClip(RoundedCornerShape(16.dp))
-                    .clickable {
-                        if (state.currentItem == index) open(index)
+                    .combinedClickable(onLongClick = onPick?.let { pick -> { pick(photo) } }, onClick = {
+                        if (selecting && onPick != null) onPick(photo)
+                        else if (state.currentItem == index) open(index)
                         else scope.launch { state.animateScrollToItem(index) }
-                    },
+                    }),
             ) {
                 AsyncImage(path?.let(::File) ?: photo.mediaThumb, "${stringResource(R.string.preview_photo)} ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 TransferOverlay(photo.mediaFileId, Modifier.matchParentSize())
+                if (photo.id in picked) AlbumCheck(Modifier.align(Alignment.BottomStart))
                 (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }
             }
         }
@@ -2386,7 +2490,7 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 row.forEachIndexed { i, photo ->
                     val path = photo.localPath ?: files[photo.mediaFileId]
-                    if (path == null && photo.mediaFileId != 0) LaunchedEffect(photo.mediaFileId) { onNeedFile(photo.mediaFileId) }
+                    if (path == null && photo.mediaFileId != 0) RequestAlbumPreview(photo, onNeedFile)
                     val single = photos.size == 1
                     val ratio = if (single && photo.mediaWidth > 0 && photo.mediaHeight > 0) (photo.mediaWidth.toFloat() / photo.mediaHeight).coerceIn(0.8f, 1.8f) else 1f
                     val top = rowIndex == 0
@@ -2414,20 +2518,11 @@ internal fun PhotoGrid(photos: List<UiMessage>, files: Map<Int, String>, onNeedF
                                     ),
                                 )
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .clickable { if (onPick != null) onPick(photo) else open(start + i) },
+                                .combinedClickable(onLongClick = onPick?.let { pick -> { pick(photo) } }, onClick = { if (selecting && onPick != null) onPick(photo) else open(start + i) }),
                         )
                         com.pixelgram.android.feature.chat.TransferOverlay(photo.mediaFileId, Modifier.matchParentSize().padding(inset.coerceAtLeast(0.dp)))
                         (photo.content as? TdApi.MessageVideo)?.let { AlbumVideoBadge(it.video.duration) }
-                        if (onPick != null) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
-                                    .background(if (isPicked) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.25f))
-                                    .border(2.dp, Color.White, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (isPicked) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                            }
-                        }
+                        if (isPicked) AlbumCheck(Modifier.align(Alignment.BottomStart))
                     }
                 }
             }
@@ -4143,9 +4238,12 @@ private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, privateUserId: Long, snapshot: StoreSnapshot, onDone: (Boolean) -> Unit) {
     val channel by controller.state.collectAsState()
     val channelPost = channel.channel
-    val canEveryone by androidx.compose.runtime.produceState(false, messages.map { it.id }) {
-        value = messages.isNotEmpty() && messages.all { controller.canDeleteForEveryone(it) }
+    val rights by androidx.compose.runtime.produceState<List<TdApi.MessageProperties>?>(null, messages.map { it.id }) {
+        value = messages.flatMap { it.parts.ifEmpty { listOf(it) } }.mapNotNull { controller.properties(it) }
     }
+    val complete = rights?.size == messages.sumOf { maxOf(1, it.parts.size) }
+    val canEveryone = complete && rights?.all { it.canBeDeletedForAllUsers } == true
+    val canSelf = complete && rights?.all { it.canBeDeletedOnlyForSelf } == true
     var everyone by remember { mutableStateOf(true) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { onDone(false) },
@@ -4161,7 +4259,7 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
             androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 220.dp, max = 280.dp).heightIn(min = 48.dp).animateContentSize(androidx.compose.animation.core.tween(220))) {
             if (channelPost) {
                 Text(stringResource(R.string.delete_text))
-            } else if (canEveryone) {
+            } else if (canEveryone && canSelf) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { everyone = !everyone },
                     verticalAlignment = Alignment.CenterVertically,
@@ -4177,9 +4275,10 @@ private fun DeleteDialog(messages: List<UiMessage>, controller: ChatController, 
         },
         confirmButton = {
             Button(
+                enabled = canEveryone || canSelf,
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 onClick = {
-                    controller.deleteAll(messages, channelPost || (canEveryone && everyone))
+                    controller.deleteAll(messages, canEveryone && (!canSelf || channelPost || everyone))
                     onDone(true)
                 },
             ) { Text(stringResource(R.string.action_delete)) }
@@ -4972,14 +5071,13 @@ private fun BusinessBotBar(graph: AppGraph, chatId: Long, bar: TdApi.BusinessBot
 }
 
 @Composable
-private fun PinnedBar(pins: List<UiMessage>, index: Int, modifier: Modifier = Modifier, onHide: () -> Unit, onClick: () -> Unit) {
+private fun PinnedBar(pins: List<UiMessage>, index: Int, modifier: Modifier = Modifier, onList: () -> Unit, onHold: () -> Unit, onClick: () -> Unit) {
     val message = pins.getOrNull(index) ?: return
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).combinedClickable(onClick = onClick, onLongClick = onHold),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             PinIndicator(pins.size, index)
@@ -5032,8 +5130,8 @@ private fun PinnedBar(pins: List<UiMessage>, index: Int, modifier: Modifier = Mo
                 }
                 }
             }
-            androidx.compose.material3.IconButton(onClick = onHide) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.hide_pins), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            androidx.compose.material3.IconButton(onClick = onList) {
+                Icon(Icons.Rounded.FormatListBulleted, stringResource(R.string.all_pins), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
     }

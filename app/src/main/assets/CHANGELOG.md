@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.356
+
+- Select an individual album photo by holding it. Replace or delete a single item while editing an album.
+- Show compact poll results with static waves and a straight bar at 100%.
+- Browse pinned messages, jump to unread mentions and reactions, and swipe between forum tabs.
+- Fix group message actions, message links, profile photos, video previews, archive placement and forum totals.
+- Bring chat titles closer to avatars and show reactions on service messages.
+
 ## 0.2.355
 
 - Keep one Unread suggestion and use the standard predictive back gesture in the folder editor.

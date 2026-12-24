@@ -1857,4 +1857,7 @@
     <string name="poll_ends">Завершится %1$s</string>
     <string name="list_center_title">Заголовок по центру</string>
     <string name="list_hide_search">Скрыть кнопку поиска</string>
+    <string name="all_pins">Закреплённые сообщения</string>
+    <string name="hide_pin_action">Скрыть закреплённые сообщения</string>
+    <string name="replace_album_photo">Заменить фото</string>
 </resources>

@@ -523,7 +523,7 @@ fun GiftSheetHost() {
                             },
                         )
                     }
-                    if (text.isNotBlank()) add(GiftRow(null) { Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) })
+                    if (text.isNotBlank()) add(GiftRow(stringResource(R.string.profile_description)) { Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) })
                     regular?.let { g -> add(GiftRow("ID") { ValueText(g.id.toString(), stringResource(R.string.action_copy)) { copy(g.id.toString()) } }) }
                 }
                 GiftTable(rows)

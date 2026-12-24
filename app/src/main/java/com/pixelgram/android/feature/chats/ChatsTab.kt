@@ -590,7 +590,7 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
                             if (row.id in selection) selection.remove(row.id) else selection.add(row.id)
                         },
                         onNeedPhoto = { graph.store.requestFileAsync(row.photoFileId) },
-                        modifier = Modifier.animateItem().onGloballyPositioned { itemBounds = it.boundsInWindow() },
+                        modifier = Modifier.animateItem(placementSpec = if (archiveShown) null else MaterialTheme.motionScheme.defaultSpatialSpec()).onGloballyPositioned { itemBounds = it.boundsInWindow() },
                     )
                 } else ChatListItem(
                     row = row,
@@ -618,7 +618,7 @@ private fun ChatListPage(graph: AppGraph, navigator: Navigator, listKey: String,
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         if (row.id in selection) selection.remove(row.id) else selection.add(row.id)
                     },
-                    modifier = Modifier.animateItem().onGloballyPositioned { itemBounds = it.boundsInWindow() },
+                    modifier = Modifier.animateItem(placementSpec = if (archiveShown) null else MaterialTheme.motionScheme.defaultSpatialSpec()).onGloballyPositioned { itemBounds = it.boundsInWindow() },
                 )
             }
         }
