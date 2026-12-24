@@ -10,8 +10,10 @@ import com.pixelgram.android.td.StoreSnapshot
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
 
-internal fun StoreSnapshot.chatActivity(chatId: Long, topicId: Int) = activities[chatId]?.lastOrNull {
-    topicId == 0 || (it.topicId as? TdApi.MessageTopicForum)?.forumTopicId == topicId
+internal fun StoreSnapshot.chatActivity(chatId: Long, topicId: Int, peerId: Long = 0L) = activities[chatId]?.lastOrNull {
+    val sender = (it.senderId as? TdApi.MessageSenderUser)?.userId
+    sender != meId && (peerId == 0L || sender == peerId) &&
+        (topicId == 0 || (it.topicId as? TdApi.MessageTopicForum)?.forumTopicId == topicId)
 }
 
 @Composable
@@ -81,7 +83,10 @@ internal fun ComposerActivity(controller: ChatController, text: String, panel: P
         else -> TdApi.ChatActionChoosingSticker()
     }
     DisposableEffect(controller, label) {
-        controller.composerActivity.value = if (label == R.string.chat_typing) 0 else label
+        controller.composerActivity.value = when (label) {
+            R.string.own_round_record, R.string.own_voice_record -> label
+            else -> 0
+        }
         onDispose { controller.composerActivity.value = 0 }
     }
     LaunchedEffect(controller, action?.javaClass) {

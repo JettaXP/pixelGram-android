@@ -119,6 +119,28 @@ class ChatLayoutTest {
         }
     }
 
+    @Test fun privateHeaderIgnoresLocalPickerAndUnrelatedSenders() {
+        fillDemoAndWait()
+        show { AppNavigation(graph, listOf(ChatKey(2))) }
+        rule.onNodeWithContentDescription("Emoji").performClick()
+        rule.onNodeWithText("Choosing emoji…").assertDoesNotExist()
+        rule.onNodeWithText("Stickers").performClick()
+        rule.onNodeWithText("Choosing a sticker…").assertDoesNotExist()
+        val choosing = "choosing emoji, a sticker or a GIF…"
+        fun emit(sender: Long, action: TdApi.ChatAction) {
+            graph.td.emit(TdApi.UpdateChatAction(2, null, TdApi.MessageSenderUser(sender), action))
+        }
+        emit(1, TdApi.ChatActionChoosingSticker())
+        emit(3, TdApi.ChatActionChoosingSticker())
+        rule.waitUntil(5000) { graph.store.snapshot.value.activities[2L]?.isNotEmpty() == true }
+        rule.onNodeWithText(choosing).assertDoesNotExist()
+        emit(2, TdApi.ChatActionChoosingSticker())
+        rule.waitUntil(5000) { rule.onAllNodesWithText(choosing).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(choosing).assertIsDisplayed()
+        emit(2, TdApi.ChatActionCancel())
+        rule.waitUntil(5000) { rule.onAllNodesWithText(choosing).fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun senderMenuClosesAfterChoosingActiveAccount() {
         fillDemoAndWait()
         val group = TdApi.Chat().apply {

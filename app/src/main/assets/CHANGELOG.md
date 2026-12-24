@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.359
+
+- Show only the other person's activity under their name in private chats. Opening your own emoji, sticker or GIF panel no longer changes their status.
+
 ## 0.2.358
 
 - Drag anywhere along the gap between adjacent photos in the Material 3 carousel to resize both previews in chat and before sending. Swipe on a photo to browse the album.

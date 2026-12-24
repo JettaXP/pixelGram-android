@@ -264,7 +264,8 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val privateUserId = (chat?.type as? org.drinkless.tdlib.TdApi.ChatTypePrivate)?.userId ?: 0L
     val repliesChat = privateUserId == RepliesUserId || snapshot.users[privateUserId]?.username == "replies"
     val saved = privateUserId != 0L && privateUserId == snapshot.meId
-    val activity = snapshot.chatActivity(chatId, topicId).takeIf { threadId == 0L }
+    val peerId = (chat?.type as? TdApi.ChatTypeSecret)?.userId ?: privateUserId
+    val activity = snapshot.chatActivity(chatId, topicId, peerId).takeIf { chat != null && threadId == 0L }
     val composing by controller.composerActivity.collectAsState()
     val uploading = remember(ui.messages) { ui.messages.uploadLabel() }
     val ownActivity = if (uploading != 0) uploading else composing
@@ -538,7 +539,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                 maxLines = 1,
                             )
                         }
-                        ownActivity != 0 -> Text(stringResource(ownActivity), color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                        peerId == 0L && ownActivity != 0 -> Text(stringResource(ownActivity), color = MaterialTheme.colorScheme.primary, maxLines = 1)
                         topicId != 0 -> Text(topicLabel(topicMessages))
                         privateUserId != 0L && !repliesChat -> snapshot.users[privateUserId]?.let { Text(com.pixelgram.android.ui.components.statusLine(it), maxLines = 1) }
                         ui.members > 0 -> Text(
