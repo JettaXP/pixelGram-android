@@ -155,7 +155,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                     },
                     label = "mini-cover",
                 ) { (path, _) ->
-                    val image: Any? = path?.let { java.io.File(it) } ?: track.minithumb
+                    val image: Any? = path?.let { java.io.File(it) } ?: track.minithumb ?: com.pixelgram.android.music.touchWizArtwork(state.audio)
                     Box(
                         Modifier.size(CoverSize).clip(RoundedCornerShape(CoverRadius)).background(accent.copy(alpha = if (dark) 0.2f else 0.14f)),
                         contentAlignment = Alignment.Center,

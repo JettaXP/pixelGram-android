@@ -282,6 +282,35 @@ class ChatLayoutTest {
         }
     }
 
+    @Test fun touchWizArtworkFollowsPlayerSettings() {
+        val audio = TdApi.Audio().apply {
+            title = "Café"
+            fileName = "song.mp3"
+            this.audio = TdApi.File().apply { id = 42 }
+        }
+        val navigator = Navigator(mutableListOf<NavKey>(MainKey))
+        var full: Int? = null
+        var grid: Int? = null
+        rule.setContent {
+            val settings by graph.appearance.state.collectAsState()
+            PixelTheme(settings) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    full = com.pixelgram.android.music.touchWizArtwork(audio, large = true)
+                    grid = com.pixelgram.android.music.touchWizArtwork(audio)
+                    com.pixelgram.android.feature.player.PlayerSettingsScreen(navigator)
+                }
+            }
+        }
+        rule.runOnIdle {
+            assertEquals(R.drawable.music_player_thumb_05, full)
+            assertEquals(R.drawable.music_play_grid_thumb_05, grid)
+        }
+        rule.onNodeWithText("Samsung TouchWiz Artworks").performClick()
+        rule.waitUntil(5000) { !graph.appearance.state.value.touchWizArtworks && full == null && grid == null }
+        rule.onNodeWithText("Samsung TouchWiz Artworks").performClick()
+        rule.waitUntil(5000) { full == R.drawable.music_player_thumb_05 && grid == R.drawable.music_play_grid_thumb_05 }
+    }
+
     @Test fun musicAttachmentSearchesProfileInOrderAndSendsAudio() {
         fillDemoAndWait()
         val sent = CopyOnWriteArrayList<TdApi.SendMessage>()

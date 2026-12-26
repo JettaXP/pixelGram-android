@@ -322,6 +322,8 @@
     <string name="player_lyrics_api">備用歌詞 API</string>
     <string name="player_lyrics_api_sub">從其他來源取得歌詞，即將推出</string>
     <string name="player_lyrics_api_soon">即將推出</string>
+    <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
+    <string name="player_touchwiz_sub">為沒有封面的歌曲使用三星插圖</string>
     <string name="player_cover_colors">封面配色</string>
     <string name="player_cover_colors_sub">根據曲目封面為播放器配色</string>
     <string name="player_format">格式</string>

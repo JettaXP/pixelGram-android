@@ -321,6 +321,8 @@
     <string name="player_lyrics_api">Альтернативный API текстов</string>
     <string name="player_lyrics_api_sub">Брать тексты песен из другого источника — скоро</string>
     <string name="player_lyrics_api_soon">Скоро</string>
+    <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
+    <string name="player_touchwiz_sub">Показывать картинки Samsung у треков без обложки</string>
     <string name="player_cover_colors">Цвета из обложки</string>
     <string name="player_cover_colors_sub">Окрашивать плеер палитрой обложки трека</string>
     <string name="player_format">Формат</string>

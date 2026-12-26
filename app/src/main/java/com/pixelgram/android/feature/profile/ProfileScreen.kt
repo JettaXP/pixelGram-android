@@ -717,7 +717,7 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
     val coverId = audio.albumCoverThumbnail?.file?.id ?: audio.externalAlbumCovers?.maxByOrNull { it.width }?.file?.id ?: 0
     LaunchedEffect(coverId) { if (coverId != 0) graph.store.requestFileAsync(coverId) }
     val path = snapshot.files[coverId] ?: graph.covers.key(audio)?.let { covers[it] }
-    val cover: Any? = path?.let { java.io.File(it) } ?: audio.albumCoverMinithumbnail?.data
+    val cover: Any? = path?.let { java.io.File(it) } ?: audio.albumCoverMinithumbnail?.data ?: com.pixelgram.android.music.touchWizArtwork(audio)
     val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
     val scheme by androidx.compose.runtime.produceState<androidx.compose.material3.ColorScheme?>(null, path, dark) {
         value = path?.let {

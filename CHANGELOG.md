@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.363
+
+- Show matching Samsung TouchWiz artwork for tracks without a cover in the player, queue, chats and profile. Turn it off in Player settings to use a spinning music note.
+
 ## 0.2.362
 
 - Bring the first composer button closer to the sender avatar while keeping a 48 dp touch target.

@@ -454,7 +454,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         exo.pause()
         exo.stop()
         exo.clearMediaItems()
-        val cover = audio.albumCoverThumbnail?.file
+        val cover = audio.albumCoverThumbnail?.file ?: audio.externalAlbumCovers?.maxByOrNull { it.width }?.file
         stateFlow.update {
             it.copy(
                 track = Track(audio.audio.id, audio.title.ifBlank { audio.fileName }, audio.performer, cover?.local?.path?.takeIf { cover.local.isDownloadingCompleted }, audio.albumCoverMinithumbnail?.data),

@@ -2044,7 +2044,7 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     val music = graph.music
     val snapshot by graph.store.snapshot.collectAsState()
     val transfer = snapshot.progress[audio.audio.id]
-    val cover = audio.albumCoverThumbnail?.file
+    val cover = audio.albumCoverThumbnail?.file ?: audio.externalAlbumCovers?.minByOrNull { it.width }?.file
     val coverPath = cover?.let { snapshot.files[it.id] ?: it.local.path.takeIf(String::isNotBlank) }
     LaunchedEffect(cover?.id) { if (cover != null && coverPath == null) graph.store.requestFileAsync(cover.id) }
     val bytes = transfer?.total?.takeIf { it > 0 } ?: maxOf(audio.audio.size, audio.audio.expectedSize)
@@ -2059,7 +2059,8 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
             val art = coverPath ?: state.track?.takeIf { current }?.cover
-            if (art != null || audio.albumCoverMinithumbnail != null) AsyncImage(art?.let(::File) ?: audio.albumCoverMinithumbnail?.data, null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            val image: Any? = art?.let(::File) ?: audio.albumCoverMinithumbnail?.data ?: com.pixelgram.android.music.touchWizArtwork(audio)
+            if (image != null) AsyncImage(image, null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             if (current && state.loading) {
                 val tint = if (outgoing) scheme.onPrimaryContainer else scheme.primary
                 if (transfer?.active == true && bytes > 0) {

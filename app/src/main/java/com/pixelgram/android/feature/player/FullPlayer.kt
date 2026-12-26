@@ -141,6 +141,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.pixelgram.android.music.touchWizArtwork
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import kotlin.math.roundToInt
@@ -304,7 +305,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                             ) { shown ->
                                 val key = graph.covers.key(shown, large = true)
                                 val path = key?.let { covers[it] } ?: if (shown?.audio?.id == state.audio?.audio?.id) state.track?.cover else null
-                                BigCover(path, shown?.albumCoverMinithumbnail?.data, state.playing)
+                                BigCover(shown, path, state.playing)
                             }
                             PlayerView.Lyrics -> LyricsPane(state, music::seekTo)
                             PlayerView.Queue -> QueuePane(graph, state)
@@ -315,8 +316,8 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                         Box(Modifier.width(slot).height(56.dp)) {
                             androidx.compose.animation.AnimatedVisibility(FullPlayer.view != PlayerView.Cover, enter = fadeIn(), exit = fadeOut()) {
                                 SmallCover(
+                                    audio,
                                     coverPath,
-                                    state.track?.minithumb,
                                     56.dp,
                                     with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 )
@@ -503,8 +504,8 @@ private val BlobSpots = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SmallCover(path: String?, mini: ByteArray?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val image: Any? = path?.let(::File) ?: mini
+private fun SmallCover(audio: TdApi.Audio?, path: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val image: Any? = path?.let(::File) ?: audio?.albumCoverMinithumbnail?.data ?: touchWizArtwork(audio)
     Box(
         modifier.size(size).clip(if (image != null) RoundedCornerShape(16.dp) else MaterialShapes.Cookie12Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer).then(if (image != null) Modifier else Modifier.androidBorder()),
         contentAlignment = Alignment.Center,
@@ -524,10 +525,12 @@ private fun Modifier.androidBorder(): Modifier = this.border(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BigCover(path: String?, mini: ByteArray?, playing: Boolean) {
+private fun BigCover(audio: TdApi.Audio?, path: String?, playing: Boolean) {
+    val image: Any? = path?.let(::File) ?: audio?.albumCoverMinithumbnail?.data ?: touchWizArtwork(audio, large = true)
     val breathe by animateFloatAsState(if (playing) 1f else 0.9f, spring(dampingRatio = 0.6f, stiffness = 220f), label = "breathe")
     val spin = remember { Animatable(0f) }
-    LaunchedEffect(playing) {
+    LaunchedEffect(playing, image == null) {
+        if (image != null) return@LaunchedEffect
         if (playing) {
             while (true) {
                 spin.animateTo(spin.value + 360f, tween(SpinMs, easing = LinearEasing))
@@ -539,7 +542,6 @@ private fun BigCover(path: String?, mini: ByteArray?, playing: Boolean) {
             spin.snapTo(spin.value % 360f)
         }
     }
-    val image: Any? = path?.let(::File) ?: mini
     Box(Modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         if (image != null) {
             Box(
@@ -567,7 +569,7 @@ private fun BigCover(path: String?, mini: ByteArray?, playing: Boolean) {
                     .background(MaterialTheme.colorScheme.primaryContainer)
                     .androidBorder(),
             )
-            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(96.dp))
+            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(96.dp).graphicsLayer { rotationZ = spin.value })
         }
     }
 }
@@ -648,12 +650,12 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                     .clickable(enabled = dragging == null) { if (position == state.index) graph.music.toggle() else graph.music.playAt(position) }
                     .padding(horizontal = 8.dp),
             ) {
-                val thumbId = audio.albumCoverThumbnail?.file?.id ?: 0
+                val thumbId = audio.albumCoverThumbnail?.file?.id ?: audio.externalAlbumCovers?.minByOrNull { it.width }?.file?.id ?: 0
                 LaunchedEffect(thumbId) { if (thumbId != 0) graph.store.requestFileAsync(thumbId) }
                 val key = graph.covers.key(audio)
                 val path = files[thumbId] ?: key?.let { covers[it] }
                 Box(contentAlignment = Alignment.Center) {
-                    SmallCover(path, audio.albumCoverMinithumbnail?.data, 48.dp)
+                    SmallCover(audio, path, 48.dp)
                     if (playing) {
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                             PlayPauseMorph(state.playing, 24.dp, Color.White)
@@ -881,7 +883,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
-                position = com.pixelgram.android.ui.components.segmentPosition(0, 2),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, 3),
                 icon = Icons.Rounded.Lyrics,
                 enabled = false,
                 pill = true,
@@ -890,9 +892,17 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_cover_colors),
                 appearance.playerCoverColors,
                 { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(1, 2),
+                com.pixelgram.android.ui.components.segmentPosition(1, 3),
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
+            )
+            com.pixelgram.android.ui.components.SettingsSwitch(
+                stringResource(R.string.player_touchwiz),
+                appearance.touchWizArtworks,
+                { value -> graph.appearance.update { it.copy(touchWizArtworks = value) } },
+                com.pixelgram.android.ui.components.segmentPosition(2, 3),
+                stringResource(R.string.player_touchwiz_sub),
+                icon = Icons.Rounded.MusicNote,
             )
             }
         }
