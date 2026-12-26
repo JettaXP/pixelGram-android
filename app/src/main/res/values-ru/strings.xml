@@ -1862,4 +1862,14 @@
     <string name="replace_album_photo">Заменить фото</string>
     <string name="album_resize">Изменить ширину соседних фото</string>
     <string name="sticker_remove_recent">Удалить из недавних</string>
+    <string name="list_scroll_titles">Прокручивать длинные названия чатов</string>
+    <string name="leave_channel">Покинуть канал</string>
+    <string name="flip_camera">Сменить камеру</string>
+    <string name="mark_mentions_read">Прочитать все упоминания</string>
+    <string name="mark_reactions_read">Просмотреть все реакции</string>
+    <string name="music_files">Выбрать из файлов</string>
+    <string name="music_device">На устройстве</string>
+    <string name="music_access">Разрешить доступ к музыке</string>
+    <string name="music_search">Поиск музыки</string>
+    <string name="music_all">Показать все</string>
 </resources>

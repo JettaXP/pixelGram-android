@@ -120,11 +120,10 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
+                com.pixelgram.android.ui.components.MarqueeText(
                     row.title,
+                    scroll = com.pixelgram.android.ui.theme.LocalAppearance.current.scrollChatTitles,
                     fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (row.muted) Icon(Icons.Rounded.VolumeOff, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
@@ -228,6 +227,7 @@ fun ForumRow(graph: AppGraph, navigator: Navigator, row: ChatRow, index: Int, co
                     }
                 }
                 Spacer(Modifier.width(8.dp))
+                ActivityBadges(row.mentions, row.unreadReactions, row.muted)
                 if (row.unread > 0) {
                     TailedBadge(row.unread, row.muted)
                 }

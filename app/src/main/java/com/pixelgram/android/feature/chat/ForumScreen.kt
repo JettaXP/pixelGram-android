@@ -100,6 +100,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(topic.info.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                com.pixelgram.android.feature.chats.ActivityBadges(topic.unreadMentionCount, topic.unreadReactionCount, topic.notificationSettings.muteFor > 0)
                                 if (topic.unreadCount > 0) Badge { Text(topic.unreadCount.toString()) }
                             }
                         })
@@ -121,7 +122,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(chat?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { com.pixelgram.android.ui.components.MarqueeText(chat?.title.orEmpty()) },
                 navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                 actions = {
                     if (canManage || chat?.permissions?.canCreateTopics == true) {
@@ -214,17 +215,18 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
                     trailingContent = {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             topic.lastMessage?.let { Text(chatListTime(it.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            when {
-                                topic.unreadCount > 0 -> Badge(
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                com.pixelgram.android.feature.chats.ActivityBadges(topic.unreadMentionCount, topic.unreadReactionCount, topic.notificationSettings.muteFor > 0)
+                                if (topic.unreadCount > 0) Badge(
                                     containerColor = if (topic.notificationSettings.muteFor > 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
                                     contentColor = if (topic.notificationSettings.muteFor > 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary,
                                 ) { com.pixelgram.android.ui.components.AnimatedCounter(topic.unreadCount, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
-                                topic.isPinned -> Icon(Icons.Rounded.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
+                                else if (topic.isPinned && topic.unreadMentionCount == 0 && topic.unreadReactionCount == 0) Icon(Icons.Rounded.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                             }
                         }
                     },
                 ) {
-                    Text(topic.info.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    com.pixelgram.android.ui.components.MarqueeText(topic.info.name, scroll = com.pixelgram.android.ui.theme.LocalAppearance.current.scrollChatTitles,)
                 }
             }
         }

@@ -43,7 +43,14 @@ internal fun MarqueeText(
     style: TextStyle = LocalTextStyle.current,
     fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
     alignment: Alignment = Alignment.CenterStart,
+    scroll: Boolean = true,
 ) {
+    val line = remember(raw) { raw.replace('\n', ' ').replace('\r', ' ') }
+    if (!scroll || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        Text(line, modifier, color = color, style = style, fontWeight = fontWeight, maxLines = 1,
+            softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        return
+    }
     var viewport by remember { mutableIntStateOf(0) }
     var content by remember { mutableIntStateOf(0) }
     val offset = remember { mutableFloatStateOf(0f) }
@@ -51,7 +58,7 @@ internal fun MarqueeText(
     val gapPx = with(density) { MarqueeGap.toPx() }
     val total = content + gapPx
     val overflow = content - viewport > OverflowSlack
-    val animate = overflow && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val animate = overflow
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
     LaunchedEffect(raw, animate, total, viewport) {
         offset.floatValue = 0f
@@ -98,7 +105,7 @@ internal fun MarqueeText(
                 .wrapContentWidth(Alignment.Start, unbounded = true),
         ) {
             Text(
-                raw, fontWeight = fontWeight,
+                line, softWrap = false, fontWeight = fontWeight,
                 color = color,
                 style = style,
                 maxLines = 1,
@@ -107,7 +114,7 @@ internal fun MarqueeText(
             if (animate) {
                 Spacer(Modifier.width(MarqueeGap))
                 Text(
-                    raw, fontWeight = fontWeight,
+                    line, softWrap = false, fontWeight = fontWeight,
                     color = color,
                     style = style,
                     maxLines = 1,

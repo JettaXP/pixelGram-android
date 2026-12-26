@@ -62,6 +62,7 @@ internal fun ChatHeaderMenu(graph: AppGraph, controller: ChatController, chat: T
     val id = chat.id
     val snapshot by graph.store.snapshot.collectAsState()
     val type = chat.type
+    val ui by controller.state.collectAsState()
     val channel = type is TdApi.ChatTypeSupergroup && type.isChannel
     val privateChat = type is TdApi.ChatTypePrivate || type is TdApi.ChatTypeSecret
     val user = snapshot.users[(type as? TdApi.ChatTypePrivate)?.userId]
@@ -107,6 +108,7 @@ internal fun ChatHeaderMenu(graph: AppGraph, controller: ChatController, chat: T
             add(MenuEntry(Icons.Rounded.VerticalAlignTop, stringResource(R.string.pg_start)) { perform { jump(requireNotNull(controller.beginning())) } })
             if (privateChat && !saved) add(MenuEntry(Icons.Rounded.Wallpaper, stringResource(R.string.chat_wallpaper)) { wallpaper.launch("image/*") })
         }, buildList {
+            if (ui.canLeaveChannel) add(MenuEntry(Icons.Rounded.ExitToApp, stringResource(R.string.leave_channel), true) { dialog = R.string.leave_channel })
             if (clear) add(MenuEntry(Icons.Rounded.DeleteSweep, stringResource(R.string.pg_clear), true) { dialog = R.string.pg_clear })
             if (privateChat && !saved) add(MenuEntry(Icons.Rounded.Delete, stringResource(R.string.action_delete), true) { dialog = R.string.action_delete })
         }))
@@ -119,6 +121,9 @@ internal fun ChatHeaderMenu(graph: AppGraph, controller: ChatController, chat: T
     val close = { dialog = 0 }
     when (dialog) {
         R.string.pg_search -> ChatSearch(graph, controller, type is TdApi.ChatTypeSecret, close) { close(); jump(it) }
+        R.string.leave_channel -> ConfirmChatAction(dialog, chat.title, close) {
+            perform { graph.td.send(TdApi.LeaveChat(id)); navigator.back() }
+        }
         R.string.pg_clear -> ConfirmChatAction(dialog, chat.title, close) { perform { graph.clearHistory(id) } }
         R.string.action_delete -> ChatRemovalDialog(listOf(if (type is TdApi.ChatTypeSecret) ChatKind.Secret else if (user?.bot == true) ChatKind.Bot else ChatKind.Private), chat.title, close) { revoke ->
             close()

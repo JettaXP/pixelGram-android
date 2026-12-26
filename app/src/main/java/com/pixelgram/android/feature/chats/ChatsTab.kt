@@ -304,10 +304,7 @@ fun ChatsTab(
                         Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.BiasAlignment(alignment, 0f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.animation.AnimatedContent(title, label = "chat title") { line ->
-                                    Text(
-                                        line, style = MaterialTheme.typography.titleLargeEmphasized,
-                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    )
+                                    com.pixelgram.android.ui.components.MarqueeText(line, style = MaterialTheme.typography.titleLargeEmphasized)
                                 }
                                 if (storyOwners.isNotEmpty() && !appearance.hideStories) {
                                     com.pixelgram.android.feature.stories.StoryStack(
@@ -801,14 +798,14 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                     )
                     Text(chatListTime(row.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                when {
-                    row.mentions > 0 -> Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("@") }
-                    row.unread > 0 -> Badge(
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ActivityBadges(row.mentions, row.unreadReactions, row.muted)
+                    if (row.unread > 0) Badge(
                         containerColor = if (row.muted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
                         contentColor = if (row.muted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.widthIn(min = 22.dp),
                     ) { com.pixelgram.android.ui.components.AnimatedCounter(row.unread, androidx.compose.material3.LocalTextStyle.current, format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) }) }
-                    row.pinned -> Icon(Icons.Rounded.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
+                    else if (row.pinned && row.mentions == 0 && row.unreadReactions == 0) Icon(Icons.Rounded.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                 }
             }
         },
@@ -830,6 +827,7 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                     row.deleted -> stringResource(R.string.chat_deleted_account)
                     else -> row.title
                 },
+                scroll = com.pixelgram.android.ui.theme.LocalAppearance.current.scrollChatTitles,
                 fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier.weight(1f, fill = false),
             )

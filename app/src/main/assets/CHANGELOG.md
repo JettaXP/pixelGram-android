@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.361
+
+- Attach music from your phone, the file picker or your profile. Search by song or artist and preview before sending.
+- Tap @ or the heart to jump to unread mentions or reactions. Hold to clear just that counter in the current chat or topic.
+- Keep the message field above the keyboard and align the microphone with the rounded field at larger text sizes.
+- Control automatic scrolling of long chat names in Appearance.
+- Stop automatic reading in background chats. Mark voice notes as listened when playback starts, seek and adjust playback speed.
+- Switch cameras while recording a video message, use the larger scroll button and leave a channel from the chat menu.
+
 ## 0.2.360
 
 - Limit tall inline videos to about a third of the window and preserve their aspect ratio.

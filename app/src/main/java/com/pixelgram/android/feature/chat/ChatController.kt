@@ -66,9 +66,15 @@ data class UiMessage(
 @Immutable
 data class ReactionUi(val emoji: String, val count: Int, val chosen: Boolean, val recent: List<Long> = emptyList())
 
+internal fun canReadChat(state: androidx.lifecycle.Lifecycle.State, focused: Boolean, locked: Boolean) =
+    state == androidx.lifecycle.Lifecycle.State.RESUMED && focused && !locked
+
 @Immutable
 data class ChatUi(
     val title: String = "",
+    val topicMentions: Int = 0,
+    val topicReactions: Int = 0,
+    val canLeaveChannel: Boolean = false,
     val topicInfo: TdApi.ForumTopicInfo? = null,
     val subtitle: String = "",
     val messages: List<UiMessage> = emptyList(),
@@ -202,7 +208,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val forum = runCatching { graph.td.send(TdApi.GetForumTopic(chatId, topicId)) }.getOrNull()
             if (forum != null) {
                 readOutbox = forum.lastReadOutboxMessageId
-                ui.value = ui.value.copy(title = forum.info.name, topicInfo = forum.info).readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
+                ui.value = ui.value.copy(title = forum.info.name, topicInfo = forum.info, topicMentions = forum.unreadMentionCount, topicReactions = forum.unreadReactionCount).readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
             }
             if (forum != null && forum.unreadCount > 0 && forum.lastReadInboxMessageId != 0L) {
                 loadAround(forum.lastReadInboxMessageId, forum.unreadCount)
@@ -257,6 +263,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                     directMessages = group?.isDirectMessagesGroup == true,
                     manageTopics = status is TdApi.ChatMemberStatusCreator || (status as? TdApi.ChatMemberStatusAdministrator)?.rights?.canManageTopics == true,
                     needsJoin = outside && !discussion,
+                    canLeaveChannel = type.isChannel && (status is TdApi.ChatMemberStatusMember || status is TdApi.ChatMemberStatusAdministrator),
                     moderator = type.isChannel && canPost || !type.isChannel && (status is TdApi.ChatMemberStatusCreator || status is TdApi.ChatMemberStatusAdministrator),
                     permissions = permissions,
                     restrictedUntil = (status as? TdApi.ChatMemberStatusRestricted)?.restrictedUntilDate ?: 0,
@@ -372,7 +379,8 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 graph.td.send(TdApi.GetForumTopic(chatId, topicId))
             } catch (_: TdException) { return@launch }
             if (forum.lastReadInboxMessageId >= ui.value.lastReadInbox) {
-                ui.value = ui.value.readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
+                ui.value = ui.value.copy(topicMentions = forum.unreadMentionCount, topicReactions = forum.unreadReactionCount)
+                    .readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
             }
         }
     }
@@ -397,7 +405,6 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 if (update.message.effectId != 0L && update.message.sendingState == null) {
                     ui.value = ui.value.copy(effectMessages = ui.value.effectMessages + update.message.id)
                 }
-                if (update.message.isOutgoing) graph.td.fire(TdApi.ViewMessages(chatId, longArrayOf(update.message.id), readSource, true))
             } else return
             is TdApi.UpdateMessageSendSucceeded -> if (update.message.chatId == chatId && inTopic(update.message)) {
                 if (ui.value.detached && update.oldMessageId !in messages) return
@@ -444,7 +451,8 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else return
             is TdApi.UpdateForumTopic -> if (topicId != 0 && update.chatId == chatId && update.forumTopicId == topicId) {
                 readOutbox = update.lastReadOutboxMessageId
-                ui.value = ui.value.readThrough(update.lastReadInboxMessageId)
+                ui.value = ui.value.copy(topicMentions = update.unreadMentionCount, topicReactions = update.unreadReactionCount)
+                    .readThrough(update.lastReadInboxMessageId)
                 refreshTopicCount()
             } else return
             is TdApi.UpdateChatReadInbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
@@ -571,9 +579,31 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         return graph.td.send(TdApi.SearchChatMessages(chatId, topic, query, null, cursor, 0, 50, null))
     }
 
+    suspend fun oldestUnread(mention: Boolean): Long? {
+        val filter = if (mention) TdApi.SearchMessagesFilterUnreadMention() else TdApi.SearchMessagesFilterUnreadReaction()
+        var cursor = 0L
+        var oldest: Long? = null
+        do {
+            val page = graph.td.send(TdApi.SearchChatMessages(chatId, topic, "", null, cursor, 0, 100, filter))
+            page.messages.filterNotNull().minOfOrNull { it.id }?.let { oldest = it }
+            if (cursor != 0L && page.nextFromMessageId >= cursor) break
+            cursor = page.nextFromMessageId
+        } while (cursor != 0L)
+        return oldest
+    }
+
+    suspend fun markActivityRead(mention: Boolean) {
+        graph.td.send(when {
+            topicId != 0 && mention -> TdApi.ReadAllForumTopicMentions(chatId, topicId)
+            topicId != 0 -> TdApi.ReadAllForumTopicReactions(chatId, topicId)
+            mention -> TdApi.ReadAllChatMentions(chatId)
+            else -> TdApi.ReadAllChatReactions(chatId)
+        })
+    }
+
     fun view(ids: List<Long>) {
         if (ids.isEmpty()) return
-        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), readSource, true))
+        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), readSource, false))
     }
 
     fun loadMore() {

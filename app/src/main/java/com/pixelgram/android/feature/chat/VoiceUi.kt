@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -88,7 +89,7 @@ fun VoiceButton(
     val recording = recorder.active && !recorder.locked
     val lockFade by animateFloatAsState(if (recorder.locked) 0f else 1f, tween(LockFadeMs), label = "lock-fade")
     val overlay = recorder.active && (!recorder.locked || lockFade > 0.01f)
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).testTag("voice-button")) {
         if (overlay) {
             androidx.compose.ui.window.Popup(
                 alignment = Alignment.Center,

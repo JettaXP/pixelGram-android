@@ -22,6 +22,14 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class ChatDeliveryTest {
+    @Test fun backgroundOrObscuredChatsDoNotReadMessages() {
+        for (state in androidx.lifecycle.Lifecycle.State.entries) {
+            assertFalse(canReadChat(state, focused = false, locked = false))
+            assertFalse(canReadChat(state, focused = true, locked = true))
+            assertEquals(state == androidx.lifecycle.Lifecycle.State.RESUMED, canReadChat(state, focused = true, locked = false))
+        }
+    }
+
     @Test fun enablingContentProtectionCancelsAndBlocksSelectedQuotes() = runBlocking {
         val graph = AppGraph(ApplicationProvider.getApplicationContext(), offline = true)
         val chat = TdApi.Chat().apply {

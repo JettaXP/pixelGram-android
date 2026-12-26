@@ -1801,4 +1801,14 @@
     <string name="replace_album_photo">Replace photo</string>
     <string name="album_resize">Resize adjacent photos</string>
     <string name="sticker_remove_recent">Remove from Recent</string>
+    <string name="list_scroll_titles">Scroll long chat names</string>
+    <string name="leave_channel">Leave channel</string>
+    <string name="flip_camera">Switch camera</string>
+    <string name="mark_mentions_read">Mark all mentions as read</string>
+    <string name="mark_reactions_read">Mark all reactions as read</string>
+    <string name="music_files">Choose from files</string>
+    <string name="music_device">On this device</string>
+    <string name="music_access">Allow access to music</string>
+    <string name="music_search">Search music</string>
+    <string name="music_all">Show all</string>
 </resources>

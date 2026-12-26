@@ -222,7 +222,9 @@ class ChatLayoutTest {
         fun checkCenters() {
             val avatar = rule.onNodeWithTag("sender-avatar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val hint = rule.onNodeWithText("Message", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val mic = rule.onNodeWithTag("voice-button", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertEquals(hint.center.y, avatar.center.y, 1f)
+            assertEquals(hint.center.y, mic.center.y, 1f)
         }
         checkCenters()
         capture(if (scale == 1f) "sender-field" else "sender-large")
@@ -271,6 +273,99 @@ class ChatLayoutTest {
             WebApps.open = null
             DocumentViewer.path = null
         }
+    }
+
+    @Test fun musicAttachmentSearchesProfileInOrderAndSendsAudio() {
+        fillDemoAndWait()
+        val sent = CopyOnWriteArrayList<TdApi.SendMessage>()
+        val offsets = CopyOnWriteArrayList<Int>()
+        fun track(number: Int, name: String, artist: String) = TdApi.Audio().apply {
+            title = name
+            performer = artist
+            duration = 180 + number
+            fileName = "$name.mp3"
+            audio = TdApi.File().apply {
+                id = number
+                remote = TdApi.RemoteFile().apply { id = "remote-$number" }
+            }
+        }
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetUserProfileAudios -> {
+                    assertEquals(1L, request.userId)
+                    offsets.add(request.offset)
+                    TdApi.Audios(3, if (request.offset == 0) arrayOf(track(1, "Winter light", "Sol"), track(2, "Afterglow", "North"))
+                        else arrayOf(track(3, "Daybreak", "Echo")))
+                }
+                is TdApi.SendMessage -> { sent.add(request); TdApi.Message() }
+                else -> null
+            }
+        }
+        val controller = ChatController(graph, 2)
+        try {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.READ_MEDIA_AUDIO)
+            val library = MusicTestProvider()
+            library.attachInfo(context, android.content.pm.ProviderInfo().apply { authority = "media" })
+            org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("media", library)
+            show { MusicAttachmentContent(controller) {} }
+            rule.waitUntil(5000) { rule.onAllNodesWithText("Morning").fetchSemanticsNodes().isNotEmpty() }
+            library.added = true
+            context.contentResolver.notifyChange(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null)
+            rule.waitUntil(5000) { rule.onAllNodesWithText("Horizon").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5000) { rule.onAllNodesWithText("Daybreak").fetchSemanticsNodes().isNotEmpty() }
+            advanceLayout()
+            assertEquals(listOf(0, 2), offsets.toList())
+            assertTrue(rule.onNodeWithText("Winter light").fetchSemanticsNode().boundsInRoot.top <
+                rule.onNodeWithText("Afterglow").fetchSemanticsNode().boundsInRoot.top)
+            rule.onNodeWithText("Choose from files").assertExists()
+            assertTrue(rule.onNodeWithText("Horizon").fetchSemanticsNode().boundsInRoot.top <
+                rule.onNodeWithText("Profile music").fetchSemanticsNode().boundsInRoot.top)
+            capture("music-attachment")
+            rule.onNode(hasSetTextAction()).performTextInput("echo")
+            rule.onNodeWithText("Afterglow").assertDoesNotExist()
+            rule.onNodeWithText("Daybreak").performClick()
+            assertTrue(sent.isEmpty())
+            rule.onNodeWithText("Send").performClick()
+            rule.waitUntil(5000) { sent.isNotEmpty() }
+            val message = sent.single()
+            assertEquals(2L, message.chatId)
+            val audio = (message.inputMessageContent as TdApi.InputMessageAudio).audio
+            assertEquals("remote-3", (audio.audio as TdApi.InputFileRemote).id)
+            assertEquals(183, audio.duration)
+        } finally { controller.close() }
+    }
+
+    @Test fun unreadActionsStayInTheChosenChatOrTopic() = kotlinx.coroutines.runBlocking {
+        val commands = CopyOnWriteArrayList<TdApi.Function<*>>()
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.SearchChatMessages -> if (request.filter is TdApi.SearchMessagesFilterUnreadMention) {
+                    commands.add(request)
+                    val first = request.fromMessageId == 0L
+                    TdApi.FoundChatMessages(2, arrayOf(TdApi.Message().apply { id = if (first) 33 else 11 }), if (first) 22 else 0)
+                } else null
+                is TdApi.ReadAllForumTopicMentions, is TdApi.ReadAllForumTopicReactions,
+                is TdApi.ReadAllChatMentions, is TdApi.ReadAllChatReactions -> { commands.add(request); TdApi.Ok() }
+                else -> null
+            }
+        }
+        val chat = ChatController(graph, 222)
+        val topic = ChatController(graph, 333, 42)
+        try {
+            assertEquals(11L, topic.oldestUnread(true))
+            chat.markActivityRead(true)
+            topic.markActivityRead(false)
+            topic.markActivityRead(true)
+            chat.markActivityRead(false)
+            assertEquals(6, commands.size)
+            assertEquals(42, ((commands[0] as TdApi.SearchChatMessages).topicId as TdApi.MessageTopicForum).forumTopicId)
+            assertEquals(22L, (commands[1] as TdApi.SearchChatMessages).fromMessageId)
+            assertEquals(222L, (commands[2] as TdApi.ReadAllChatMentions).chatId)
+            assertEquals(42, (commands[3] as TdApi.ReadAllForumTopicReactions).forumTopicId)
+            assertEquals(333L, (commands[4] as TdApi.ReadAllForumTopicMentions).chatId)
+            assertEquals(222L, (commands[5] as TdApi.ReadAllChatReactions).chatId)
+        } finally { chat.close(); topic.close() }
     }
 
     @Test fun forumTotalIsIndependentOfPageLength() = kotlinx.coroutines.runBlocking {

@@ -1,5 +1,7 @@
 package com.pixelgram.android.feature.chat
 
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FormatListBulleted
@@ -483,6 +485,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     )
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri, LocalOpenVideo provides openVideo, LocalBotCommand provides sendCommand, LocalPollController provides controller) {
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             Column {
             if (selected.isNotEmpty()) {
@@ -540,7 +543,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             )
                         }
                         peerId == 0L && ownActivity != 0 -> Text(stringResource(ownActivity), color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                        topicId != 0 -> Text(topicLabel(topicMessages))
+                        topicId != 0 -> Text(topicLabel(topicMessages), maxLines = 1)
                         privateUserId != 0L && !repliesChat -> snapshot.users[privateUserId]?.let { Text(com.pixelgram.android.ui.components.statusLine(it), maxLines = 1) }
                         ui.members > 0 -> Text(
                             buildString {
@@ -1036,9 +1039,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 }
             }
             var scrolledToRead by remember { mutableStateOf(false) }
-            LaunchedEffect(controller, ui.unreadAnchor) {
+            val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+            val window = androidx.compose.ui.platform.LocalWindowInfo.current
+            val reactions = if (topicId == 0) chat?.unreadReactionCount else ui.topicReactions
+            LaunchedEffect(controller, ui.unreadAnchor, window, reactions) {
                 androidx.compose.runtime.snapshotFlow {
-                    if (!scrolledToRead && ui.unreadAnchor != 0L) emptyList() else {
+                    if (!canReadChat(lifecycle, window.isWindowFocused, com.pixelgram.android.feature.security.PasscodeLock.locked) ||
+                        (!scrolledToRead && ui.unreadAnchor != 0L)) emptyList() else {
                         val messages = ui.messages
                         val shift = if (appearance.typingBubble) 1 else 0
                         listState.layoutInfo.visibleItemsInfo.flatMap { item ->
@@ -1074,24 +1081,48 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 else if (anchor == 0L) 0 else ui.messages.count { !it.outgoing && !it.service && it.id > anchor }
             } }
             val showDown by remember { derivedStateOf { ui.detached || listState.firstVisibleItemIndex > 2 } }
-            if (threadId == 0L && (topicId == 0 || forumTab != null)) {
-                Column(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (showDown) 72.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (mention in listOf(true, false)) {
-                        val count = if (mention) forumTab?.unreadMentionCount ?: chat?.unreadMentionCount ?: 0
-                            else forumTab?.unreadReactionCount ?: chat?.unreadReactionCount ?: 0
-                        if (count > 0) androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge { Text(count.toString()) } }) {
-                            androidx.compose.material3.SmallFloatingActionButton(onClick = {
+            if (threadId == 0L) {
+                val error = stringResource(R.string.pg_error)
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (showDown) 80.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (mention in listOf(true, false)) key(mention) {
+                        val count = when {
+                            topicId != 0 && mention -> ui.topicMentions
+                            topicId != 0 -> ui.topicReactions
+                            mention -> chat?.unreadMentionCount ?: 0
+                            else -> chat?.unreadReactionCount ?: 0
+                        }
+                        if (count > 0) {
+                            var busy by remember(controller) { mutableStateOf(false) }
+                            fun handle(markAll: Boolean) {
+                                if (busy) return
+                                busy = true
                                 jumpScope.launch {
-                                    val filter = if (mention) TdApi.SearchMessagesFilterUnreadMention() else TdApi.SearchMessagesFilterUnreadReaction()
-                                    val topic = forumTab?.let { TdApi.MessageTopicForum(topicId) }
-                                    val result = runCatching { graph.td.send(TdApi.SearchChatMessages(chatId, topic, "", null, 0, 0, 100, filter)) }.getOrNull()
-                                    val target = result?.messages?.filterNotNull()?.minByOrNull { it.id }
-                                    if (target != null) jumpTo(target.id) else com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                    try {
+                                        if (markAll) controller.markActivityRead(mention)
+                                        else controller.oldestUnread(mention)?.let { jumpTo(it) }
+                                            ?: com.pixelgram.android.ui.components.Notice.show(jumpMissing)
+                                    } catch (_: com.pixelgram.android.td.TdException) {
+                                        com.pixelgram.android.ui.components.Notice.show(error)
+                                    } finally { busy = false }
                                 }
-                            }, shape = CircleShape) {
-                                Icon(if (mention) Icons.Rounded.AlternateEmail else Icons.Rounded.Favorite,
-                                    stringResource(if (mention) R.string.folders_mentions else R.string.admin_reactions))
+                            }
+                            androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge { Text(count.toString()) } }) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    tonalElevation = 3.dp, shadowElevation = 3.dp,
+                                    modifier = Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                                        onClick = { handle(false) },
+                                        onLongClickLabel = stringResource(if (mention) R.string.mark_mentions_read else R.string.mark_reactions_read),
+                                        onLongClick = { handle(true) },
+                                    ),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(if (mention) Icons.Rounded.AlternateEmail else Icons.Rounded.Favorite,
+                                            stringResource(if (mention) R.string.folders_mentions else R.string.admin_reactions))
+                                    }
+                                }
                             }
                         }
                     }
@@ -1104,7 +1135,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             ) {
                 androidx.compose.foundation.layout.Box {
-                    androidx.compose.material3.SmallFloatingActionButton(
+                    androidx.compose.material3.FloatingActionButton(
                         onClick = {
                             jumpJob?.cancel()
                             jumping = false
@@ -2921,7 +2952,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         modifier = Modifier.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
     ) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
             val replySnapshot by com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState()
             val target = editing ?: replyTo
             AnimatedVisibility(target != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -3106,10 +3137,14 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
             }
             sendDraftHolder.value = sendDraft
             val baseButton = if (telegramStyle) 48.dp else 56.dp
-            val buttonSize = baseButton
-            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
+            var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+            val multiline = (fieldLayout?.lineCount ?: 1) > 1
+            val fieldAlignment = if (multiline) Alignment.Bottom else Alignment.CenterVertically
+            val buttonSize = maxOf(baseButton, with(androidx.compose.ui.platform.LocalDensity.current) { 24.sp.toDp() } +
+                if (telegramStyle) 24.dp else 32.dp)
+            Row(Modifier.padding(if (telegramStyle) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(8.dp)), verticalAlignment = fieldAlignment, horizontalArrangement = Arrangement.spacedBy(if (telegramStyle) 6.dp else 8.dp)) {
                 Surface(
-                    shape = if (telegramStyle) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else RoundedCornerShape(28.dp),
+                    shape = if (multiline) RoundedCornerShape(buttonSize / 2) else CircleShape,
                     color = if (telegramStyle) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.weight(1f).heightIn(min = baseButton).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
                         .graphicsLayer {
@@ -3124,9 +3159,8 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         },
                 ) {
                     Box {
-                    var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                     Row(
-                        verticalAlignment = if ((fieldLayout?.lineCount ?: 1) > 1) Alignment.Bottom else Alignment.CenterVertically,
+                        verticalAlignment = fieldAlignment,
                         modifier = Modifier.graphicsLayer { alpha = if (voice.active) 0f else 1f },
                     ) {
                         val graphHere = com.pixelgram.android.LocalGraph.current
@@ -4805,6 +4839,11 @@ private fun formatted(text: String, entities: List<TdApi.TextEntity>, link: Colo
 private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCamera: () -> Unit, onLocation: (Int) -> Unit, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    var music by remember { mutableStateOf(false) }
+    if (music) {
+        MusicAttachmentSheet(controller, onDismiss)
+        return
+    }
     var poll by remember { mutableStateOf(false) }
     var contact by remember { mutableStateOf(false) }
     fun copy(uris: List<android.net.Uri>, send: (List<String>) -> Unit) {
@@ -4858,6 +4897,7 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
             Triple(androidx.compose.material.icons.Icons.Rounded.Person, R.string.attach_contacts) { contact = true },
             Triple(Icons.Rounded.Poll, R.string.attach_poll) { poll = true },
             Triple(androidx.compose.material.icons.Icons.Rounded.Place, R.string.attach_location) { onLocation(0) },
+            Triple(Icons.Rounded.MusicNote, R.string.player_music) { music = true },
         )
         androidx.compose.foundation.layout.FlowRow(
             maxItemsInEachRow = 4,
@@ -4882,6 +4922,7 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
                 perms == null || perms.canSendBasicMessages,
                 pollsAllowed && (perms == null || perms.canSendPolls),
                 perms == null || perms.canSendBasicMessages,
+                perms == null || perms.canSendAudios,
             )
             val restrictedText = stringResource(R.string.restricted_media)
             val context = androidx.compose.ui.platform.LocalContext.current

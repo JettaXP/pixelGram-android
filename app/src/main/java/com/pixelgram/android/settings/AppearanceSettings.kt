@@ -135,6 +135,7 @@ data class AppearanceSettings(
     val communityOneChat: Boolean = false,
     val hideAllChats: Boolean = false,
     val centerTitle: Boolean = false,
+    val scrollChatTitles: Boolean = true,
     val hideSearch: Boolean = false,
     val hideStories: Boolean = false,
     val showDrawer: Boolean = true,
@@ -242,6 +243,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_communityOneChat = booleanPreferencesKey("community_one_chat")
         val K_hideAllChats = booleanPreferencesKey("hide_all_chats")
         val K_centerTitle = booleanPreferencesKey("list_center_title")
+        val K_scrollChatTitles = booleanPreferencesKey("list_scroll_titles")
         val K_hideSearch = booleanPreferencesKey("list_hide_search")
         val K_hideStories = booleanPreferencesKey("hide_stories")
         val K_drawer = booleanPreferencesKey("show_drawer")
@@ -293,7 +295,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_centerTitle, K_hideSearch, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
+        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_centerTitle, K_scrollChatTitles, K_hideSearch, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_playerCover, K_snow, K_translator)
         val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(CustomHeader, K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
@@ -417,6 +419,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         communityOneChat = p[Keys.K_communityOneChat] ?: false,
         hideAllChats = p[Keys.K_hideAllChats] ?: false,
         centerTitle = p[Keys.K_centerTitle] ?: false,
+        scrollChatTitles = p[Keys.K_scrollChatTitles] ?: true,
         hideSearch = p[Keys.K_hideSearch] ?: false,
         hideStories = p[Keys.K_hideStories] ?: false,
         showDrawer = p[Keys.K_drawer] ?: true,
@@ -531,6 +534,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_communityOneChat] = next.communityOneChat
                 p[Keys.K_hideAllChats] = next.hideAllChats
                 p[Keys.K_centerTitle] = next.centerTitle
+                p[Keys.K_scrollChatTitles] = next.scrollChatTitles
                 p[Keys.K_hideSearch] = next.hideSearch
                 p[Keys.K_hideStories] = next.hideStories
                 p[Keys.K_drawer] = next.showDrawer

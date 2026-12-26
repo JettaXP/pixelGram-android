@@ -539,7 +539,7 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
-    Header(R.string.pg_header, R.string.list_center_title, R.string.list_hide_search, R.string.pixel_snow, R.string.pg_background_snow),
+    Header(R.string.pg_header, R.string.list_center_title, R.string.list_scroll_titles, R.string.list_hide_search, R.string.pixel_snow, R.string.pg_background_snow),
     Folders(R.string.section_folders, R.string.pixel_hide_all, R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
         R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
     Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
@@ -1805,6 +1805,7 @@ private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSet
         })
         com.pixelgram.android.feature.settings.SnowSettings(settings, update)
         SettingsSwitch(stringResource(R.string.list_center_title), settings.centerTitle, { v -> update { it.copy(centerTitle = v) } }, SegmentPosition.Middle)
+        SettingsSwitch(stringResource(R.string.list_scroll_titles), settings.scrollChatTitles, { v -> update { it.copy(scrollChatTitles = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_hide_search), settings.hideSearch, { v -> update { it.copy(hideSearch = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle)
 

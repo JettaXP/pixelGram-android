@@ -53,6 +53,7 @@ internal val PixelSettingsIndex: List<Pair<String, Int>> = listOf(
     "appearance" to R.string.pixel_hide_all,
     "appearance" to R.string.pg_header,
     "appearance" to R.string.list_center_title,
+    "appearance" to R.string.list_scroll_titles,
     "appearance" to R.string.list_hide_search,
     "appearance" to R.string.pixel_folder_title,
     "appearance" to R.string.folder_title_icons_hint,

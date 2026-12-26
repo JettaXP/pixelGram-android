@@ -27,6 +27,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +66,9 @@ class VideoNoteRecorder(private val context: Context, private val owner: Lifecyc
 
     var preview: Preview? by mutableStateOf(null)
         private set
+    var canFlip by mutableStateOf(false)
+        private set
+    private var selector = CameraSelector.DEFAULT_BACK_CAMERA
     private var capture: VideoCapture<Recorder>? = null
     private var provider: ProcessCameraProvider? = null
     private var recording: Recording? = null
@@ -81,16 +89,38 @@ class VideoNoteRecorder(private val context: Context, private val owner: Lifecyc
         val preview = Preview.Builder().build()
         val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.SD, androidx.camera.video.FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build()
         val video = VideoCapture.Builder(recorder).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
-        val group = UseCaseGroup.Builder()
+        val back = camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+        selector = if (back) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+        camera.bindToLifecycle(owner, selector, group(preview, video))
+        this.preview = preview
+        capture = video
+        canFlip = back && camera.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+    }
+
+    private fun group(preview: Preview, video: VideoCapture<Recorder>) =
+        UseCaseGroup.Builder()
             .addUseCase(preview)
             .addUseCase(video)
             .setViewPort(ViewPort.Builder(Rational(1, 1), Surface.ROTATION_0).build())
             .build()
-        val selector = if (camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA
-            else CameraSelector.DEFAULT_FRONT_CAMERA
-        camera.bindToLifecycle(owner, selector, group)
-        this.preview = preview
-        capture = video
+
+    fun flip() {
+        if (!canFlip || !active || recording == null) return
+        val camera = provider ?: return
+        val view = preview ?: return
+        val video = capture ?: return
+        val next = if (selector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        camera.unbind(view, video)
+        try {
+            camera.bindToLifecycle(owner, next, group(view, video))
+            selector = next
+        } catch (_: Exception) {
+            canFlip = false
+            runCatching { camera.bindToLifecycle(owner, selector, group(view, video)) }.onFailure {
+                cancel()
+                showError()
+            }
+        }
     }
 
     override fun start(): Boolean {
@@ -113,10 +143,12 @@ class VideoNoteRecorder(private val context: Context, private val owner: Lifecyc
         return true
     }
 
+    @androidx.annotation.OptIn(androidx.camera.video.ExperimentalPersistentRecording::class)
     @SuppressLint("MissingPermission")
     private fun record(video: VideoCapture<Recorder>) {
         val target = File(context.cacheDir, "round-${java.util.UUID.randomUUID()}.mp4")
         recording = video.output.prepareRecording(context, FileOutputOptions.Builder(target).build())
+            .asPersistentRecording()
             .withAudioEnabled()
             .start(ContextCompat.getMainExecutor(context)) { event ->
                 when (event) {
@@ -189,6 +221,7 @@ class VideoNoteRecorder(private val context: Context, private val owner: Lifecyc
     private fun idle() {
         val cases = listOfNotNull(preview, capture)
         if (cases.isNotEmpty()) provider?.unbind(*cases.toTypedArray())
+        canFlip = false
         capture = null
         preview = null
     }
@@ -233,6 +266,12 @@ fun VideoNoteOverlay(recorder: VideoNoteRecorder) {
                 update = { view -> preview.surfaceProvider = view.surfaceProvider },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (recorder.canFlip && recorder.active) FilledTonalIconButton(
+                onClick = recorder::flip,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 14.dp),
+            ) {
+                Icon(Icons.Rounded.Cameraswitch, androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.flip_camera))
+            }
         }
     }
 }
