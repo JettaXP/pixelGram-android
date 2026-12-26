@@ -515,7 +515,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                                         val path = graph.store.snapshot.value.files[c.voiceNote.voice.id]
                                         if (path == null) graph.store.requestFileAsync(c.voiceNote.voice.id)
                                         else com.pixelgram.android.feature.chat.VoicePlayer.toggle(context, c.voiceNote.voice.id, path) {
-                                            if (!message.isOutgoing) graph.td.fire(TdApi.OpenMessageContent(message.chatId, message.id))
+                                            graph.store.voiceStarted(message.chatId, message.id, message.isOutgoing)
                                         }
                                     },
                                     shapes = androidx.compose.material3.IconButtonDefaults.shapes(),

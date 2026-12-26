@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.362
+
+- Bring the first composer button closer to the sender avatar while keeping a 48 dp touch target.
+- Refresh unread mentions in chats and forum topics when an incoming voice note starts playing from the chat or profile.
+
 ## 0.2.361
 
 - Attach music from your phone, the file picker or your profile. Search by song or artist and preview before sending.

@@ -215,6 +215,9 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             } else loadMore()
         }
         scope.launch(worker) { graph.td.updates.collect(::onUpdate) }
+        if (topicId != 0) scope.launch(worker) {
+            graph.store.mentionRefreshes.collect { if (it == chatId) refreshTopicCount() }
+        }
         if (topicId != 0) scope.launch(worker, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             graph.topicDeliveries.collect { (target, id) ->
                 if (target != chatId || id in messages) return@collect

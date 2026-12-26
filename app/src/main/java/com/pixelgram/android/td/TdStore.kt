@@ -111,6 +111,7 @@ data class StoreSnapshot(
     val chatCommunities: Map<Long, Long> = emptyMap(),
     val activities: Map<Long, List<TdApi.UpdateChatAction>> = emptyMap(),
     val protectedChats: Set<Long> = emptySet(),
+    val mentions: Map<Long, Int> = emptyMap(),
 )
 
 private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
@@ -217,6 +218,29 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val supergroupCommunity = HashMap<Long, Long>()
     private val supergroupRequests = HashSet<Long>()
 
+    private val mentionChanges = kotlinx.coroutines.flow.MutableSharedFlow<Long>(extraBufferCapacity = 32, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    internal val mentionRefreshes: kotlinx.coroutines.flow.SharedFlow<Long> = mentionChanges
+
+    internal fun voiceStarted(chatId: Long, messageId: Long, outgoing: Boolean) {
+        if (outgoing || chatId == 0L || messageId <= 0L) return
+        scope.launch(worker) {
+            try {
+                td.send(TdApi.OpenMessageContent(chatId, messageId))
+                mentionChanges.emit(chatId)
+                val chat = chats[chatId] ?: return@launch
+                val before = chat.unreadMentionCount
+                if (before == 0) return@launch
+                val count = td.send(TdApi.GetChat(chatId)).unreadMentionCount
+                if (chats[chatId] === chat && chat.unreadMentionCount == before && count != before) {
+                    chat.unreadMentionCount = count
+                    touch()
+                }
+            } catch (_: TdException) {
+                return@launch
+            }
+        }
+    }
+
     private val dirty = MutableStateFlow(0L)
     private val snapshotFlow = MutableStateFlow(StoreSnapshot())
     val snapshot: StateFlow<StoreSnapshot> = snapshotFlow.asStateFlow()
@@ -272,8 +296,14 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateChatReadOutbox -> chats[update.chatId]?.lastReadOutboxMessageId = update.lastReadOutboxMessageId
             is TdApi.UpdateChatUnreadReactionCount -> chats[update.chatId]?.unreadReactionCount = update.unreadReactionCount
             is TdApi.UpdateMessageUnreadReactions -> chats[update.chatId]?.unreadReactionCount = update.unreadReactionCount
-            is TdApi.UpdateMessageMentionRead -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
-            is TdApi.UpdateChatUnreadMentionCount -> chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
+            is TdApi.UpdateMessageMentionRead -> {
+                chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
+                mentionChanges.tryEmit(update.chatId)
+            }
+            is TdApi.UpdateChatUnreadMentionCount -> {
+                chats[update.chatId]?.unreadMentionCount = update.unreadMentionCount
+                mentionChanges.tryEmit(update.chatId)
+            }
             is TdApi.UpdateChatNotificationSettings -> chats[update.chatId]?.notificationSettings = update.notificationSettings
             is TdApi.UpdateUser -> {
                 users[update.user.id] = update.user
@@ -384,8 +414,10 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         users.keys.forEach { id -> localPhoto(id)?.let { localPhotos[id] = it } }
         val lists = HashMap<String, MutableList<ChatRow>>()
         val protectedChats = mutableSetOf<Long>()
+        val mentions = mutableMapOf<Long, Int>()
         val hiddenChats = hiddenIds.value
         for (chat in chats.values) {
+            if (chat.unreadMentionCount > 0) mentions[chat.id] = chat.unreadMentionCount
             if (chat.hasProtectedContent) protectedChats.add(chat.id)
             if (chat.id in hiddenChats) continue
             val privateUser = (chat.type as? TdApi.ChatTypePrivate)?.userId
@@ -411,7 +443,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             val communityId = supergroupCommunity[supergroupId] ?: continue
             if (communityId != 0L) chatCommunities[chat.id] = communityId
         }
-        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() }, protectedChats)
+        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() }, protectedChats, mentions)
         for (community in communityInfos.values) if (community.photoFileId != 0) requestFile(community.photoFileId)
         for (owner in storyRow.take(20)) chats[owner.chatId]?.photo?.small?.id?.let { requestFile(it) }
         val wanted = sorted[LIST_MAIN].orEmpty().take(60).mapNotNull { it.photoFileId.takeIf { id -> id != 0 } }

@@ -444,7 +444,7 @@ private fun VoiceRow(message: UiMessage, voice: TdApi.VoiceNote, files: Map<Int,
     val graph = com.pixelgram.android.LocalGraph.current
     fun play(path: String) {
         VoicePlayer.toggle(context, voice.voice.id, path) {
-            if (!message.outgoing && message.id > 0L) graph.td.fire(TdApi.OpenMessageContent(message.chatId, message.id))
+            graph.store.voiceStarted(message.chatId, message.id, message.outgoing)
         }
     }
     val path = localPath(voice.voice, files)

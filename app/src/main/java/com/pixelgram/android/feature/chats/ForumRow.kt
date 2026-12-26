@@ -57,7 +57,7 @@ internal fun forumTopics(graph: AppGraph, chatId: Long, revision: Int = 0): List
             runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }
                 .onSuccess { value = it }.onFailure { if (value == null) value = emptyList() }
         }
-        graph.td.updates.filter { update ->
+        val changes = graph.td.updates.filter { update ->
             when (update) {
                 is TdApi.UpdateForumTopic -> update.chatId == chatId
                 is TdApi.UpdateForumTopicInfo -> update.info.chatId == chatId
@@ -66,10 +66,12 @@ internal fun forumTopics(graph: AppGraph, chatId: Long, revision: Int = 0): List
                 is TdApi.UpdateDeleteMessages -> update.chatId == chatId
                 else -> false
             }
-        }.conflate().onStart { refresh() }.collect {
-            kotlinx.coroutines.delay(150)
-            refresh()
         }
+        kotlinx.coroutines.flow.merge(changes, graph.store.mentionRefreshes.filter { it == chatId })
+            .conflate().onStart { refresh() }.collect {
+                kotlinx.coroutines.delay(150)
+                refresh()
+            }
     }
     return topics
 }

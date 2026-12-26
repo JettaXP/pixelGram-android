@@ -124,18 +124,18 @@ internal fun SenderButton(graph: AppGraph, controller: ChatController, enabled: 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val safeTop = WindowInsets.statusBars.getTop(density)
     var availableHeight by remember { mutableStateOf(440.dp) }
-    Box(Modifier.size(buttonSize).onGloballyPositioned { coordinates ->
+    Box(Modifier.size(48.dp, buttonSize).onGloballyPositioned { coordinates ->
         availableHeight = with(density) { (coordinates.positionInWindow().y - safeTop).toDp().coerceIn(48.dp, 440.dp) }
     }, contentAlignment = androidx.compose.ui.Alignment.Center) {
         val description = stringResource(if (picking) R.string.action_close else R.string.posting_as)
-        IconButton(modifier = Modifier.size(buttonSize).semantics { contentDescription = description }, enabled = enabled, onClick = {
+        IconButton(modifier = Modifier.size(48.dp).semantics { contentDescription = description }, enabled = enabled, onClick = {
             if (!picking) {
                 profiles = emptyList()
                 if (available && PasscodeLock.enabled(context) && PasscodeLock.lockOnSwitch(context)) PasscodeLock.lockNow(context)
             }
             picking = !picking
         }) {
-            Box(Modifier.size(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Box(Modifier.offset(x = 4.dp).size(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 if (picking) Icon(Icons.Rounded.Close, null)
                 else Avatar(displayed.title, displayed.id, displayed.photo ?: snapshot.files[displayed.fileId], null, 32.dp,
                     modifier = Modifier.testTag("sender-avatar"),

@@ -1089,7 +1089,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                         val count = when {
                             topicId != 0 && mention -> ui.topicMentions
                             topicId != 0 -> ui.topicReactions
-                            mention -> chat?.unreadMentionCount ?: 0
+                            mention -> snapshot.mentions[chatId] ?: 0
                             else -> chat?.unreadReactionCount ?: 0
                         }
                         if (count > 0) {

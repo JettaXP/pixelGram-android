@@ -212,7 +212,11 @@ class ChatLayoutTest {
         val controller = ChatController(graph, group.id)
         show {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) {
+            val appearance = com.pixelgram.android.ui.theme.LocalAppearance
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale),
+                appearance provides appearance.current.copy(composerLeft = ComposerSlots.Stickers, composerRight = ComposerSlots.Attach, composerExtra = ComposerSlots.None),
+            ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomStart) {
                     Composer(null, null, controller, onOpenChat = {})
                 }
@@ -223,6 +227,9 @@ class ChatLayoutTest {
             val avatar = rule.onNodeWithTag("sender-avatar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val hint = rule.onNodeWithText("Message", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val mic = rule.onNodeWithTag("voice-button", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val stickers = rule.onNodeWithContentDescription("Stickers").fetchSemanticsNode().boundsInRoot
+            assertEquals(with(rule.density) { 44.dp.toPx() }, stickers.center.x - avatar.center.x, 1f)
+            assertEquals(avatar.center.y, stickers.center.y, 1f)
             assertEquals(hint.center.y, avatar.center.y, 1f)
             assertEquals(hint.center.y, mic.center.y, 1f)
         }
@@ -333,6 +340,59 @@ class ChatLayoutTest {
             val audio = (message.inputMessageContent as TdApi.InputMessageAudio).audio
             assertEquals("remote-3", (audio.audio as TdApi.InputFileRemote).id)
             assertEquals(183, audio.duration)
+        } finally { controller.close() }
+    }
+
+    @Test fun voiceMentionTracksConfirmedPlaybackAndRetainsOtherMentions() {
+        fillDemoAndWait()
+        val opened = CopyOnWriteArrayList<Long>()
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.OpenMessageContent -> {
+                    opened.add(request.messageId)
+                    TdApi.Ok()
+                }
+                is TdApi.GetChat -> TdApi.Chat().apply { id = request.chatId; unreadMentionCount = 1 }
+                else -> null
+            }
+        }
+        graph.td.emit(TdApi.UpdateChatUnreadMentionCount(2, 2))
+        rule.waitUntil(5000) { graph.store.snapshot.value.mentions[2] == 2 }
+        show { AppNavigation(graph, listOf(ChatKey(2))) }
+        rule.onNodeWithContentDescription("Mentions").assertExists()
+        graph.store.voiceStarted(2, 80, outgoing = true)
+        graph.store.voiceStarted(2, 81, outgoing = false)
+        rule.waitUntil(5000) { graph.store.snapshot.value.mentions[2] == 1 }
+        assertEquals(listOf(81L), opened)
+        rule.onNodeWithContentDescription("Mentions").assertExists()
+        graph.td.emit(TdApi.UpdateMessageMentionRead(2, 81, 1))
+        graph.td.emit(TdApi.UpdateMessageMentionRead(2, 82, 0))
+        rule.waitUntil(5000) { rule.onAllNodesWithContentDescription("Mentions").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun voiceMentionRefreshesTopicWithoutAForumUpdate() {
+        fillDemoAndWait()
+        val listened = java.util.concurrent.atomic.AtomicBoolean(false)
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetForumTopic -> TdApi.ForumTopic().apply {
+                    info = TdApi.ForumTopicInfo().apply { name = "Topic"; forumTopicId = 42 }
+                    unreadMentionCount = if (listened.get()) 0 else 1
+                    unreadReactionCount = 3
+                }
+                is TdApi.OpenMessageContent -> {
+                    listened.set(true)
+                    TdApi.Ok()
+                }
+                else -> null
+            }
+        }
+        val controller = ChatController(graph, 333, 42)
+        try {
+            rule.waitUntil(5000) { controller.state.value.topicMentions == 1 }
+            graph.store.voiceStarted(333, 90, outgoing = false)
+            rule.waitUntil(5000) { controller.state.value.topicMentions == 0 }
+            assertEquals(3, controller.state.value.topicReactions)
         } finally { controller.close() }
     }
 
