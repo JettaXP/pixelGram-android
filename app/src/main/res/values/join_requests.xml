@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="join_pending_title">%1$d join requests</string>
+    <string name="join_review">Review</string>
+    <string name="join_failed">Could not update join requests. Try again.</string>
+    <string name="join_retry">Retry</string>
+    <string name="join_requested_at">Requested to join %1$s</string>
+    <string name="join_add_group">Add to Group</string>
+    <string name="join_add_channel">Add to Channel</string>
+    <string name="join_dismiss">Dismiss</string>
+</resources>

@@ -588,6 +588,16 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                 },
             )
             com.pixelgram.android.ui.components.MiniPlayer()
+            val requestCount = snapshot.pendingJoinRequests[chatId] ?: 0
+            if (requestCount > 0) {
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text(stringResource(R.string.join_pending_title, requestCount)) },
+                    leadingContent = null,
+                    trailingContent = { androidx.compose.material3.TextButton(onClick = {
+                        navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId, com.pixelgram.android.feature.admin.AdminPage.Requests))
+                    }) { Text(stringResource(R.string.join_review)) } },
+                )
+            }
             }
         },
         bottomBar = {
@@ -794,7 +804,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             if (addedToCommunity != null && chat != null) {
                                 CommunityAddedCard(chat, message, addedToCommunity.communityId)
                             } else {
-                                ServiceMessage(message, senderName(snapshot, message.senderId, chat), { menuAnchor = androidx.compose.ui.geometry.Rect.Zero; menuFor = message }, { react(message, it) }) { id -> snapshot.users[id]?.name ?: "" }
+                                ServiceMessage(message, senderName(snapshot, message.senderId, chat), { menuAnchor = it; menuFor = message }, { react(message, it) }) { id -> snapshot.users[id]?.name ?: "" }
                             }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
@@ -1444,8 +1454,9 @@ private fun CommunityAddedCard(chat: TdApi.Chat, message: UiMessage, communityId
 }
 
 @Composable
-private fun ServiceMessage(message: UiMessage, sender: String, onActions: () -> Unit, onReact: (String) -> Unit, name: (Long) -> String) {
+private fun ServiceMessage(message: UiMessage, sender: String, onActions: (androidx.compose.ui.geometry.Rect) -> Unit, onReact: (String) -> Unit, name: (Long) -> String) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var chipBounds by remember(message.id) { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val described = serviceLabel(message.content, message.senderId, sender) ?: serviceText(context, message.content, sender, message.senderId, name)
     val changePhoto = message.content as? TdApi.MessageChatChangePhoto
     val graph = com.pixelgram.android.LocalGraph.current
@@ -1462,7 +1473,8 @@ private fun ServiceMessage(message: UiMessage, sender: String, onActions: () -> 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WavyRow {
                 SuggestionChip(
-                    onClick = onActions,
+                    modifier = Modifier.onGloballyPositioned { chipBounds = it.boundsInWindow() },
+                    onClick = { onActions(chipBounds) },
                     label = { Text(described ?: message.text.ifBlank { stringResource(R.string.preview_service) }, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     border = null,
@@ -3077,8 +3089,8 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     }
                     ComposerSlots.Attach -> IconButton(onClick = { attach = true }, modifier = Modifier.padding(vertical = slotPad)) {
                         if (customIcons != null) Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach))
-                        else if (telegramStyle) Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_input_attach), stringResource(R.string.chat_attach), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach), Modifier.graphicsLayer { rotationZ = 45f })
+                        else if (telegramStyle) Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_input_attach), stringResource(R.string.chat_attach), Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach), Modifier.size(24.dp))
                     }
                     ComposerSlots.Gallery -> IconButton(
                         onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },

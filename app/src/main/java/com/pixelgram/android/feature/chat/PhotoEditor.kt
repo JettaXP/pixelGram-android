@@ -129,7 +129,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.pixelgram.android.R
-import com.pixelgram.android.ui.components.Icon
+import androidx.compose.material3.Icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -236,18 +236,16 @@ private fun MainPage(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.12f), contentColor = Color.White, modifier = Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()).fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).horizontalScroll(rememberScrollState())) {
                         IconButton(onClick = { open(EditorPage.Crop) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Crop, stringResource(R.string.editor_crop), tint = Color.White) }
                         IconButton(onClick = { open(EditorPage.Draw) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Brush, stringResource(R.string.editor_draw), tint = Color.White) }
-                        androidx.compose.material3.FilledIconToggleButton(
+                        androidx.compose.material3.IconToggleButton(
                             checked = hd,
                             onCheckedChange = { onHd() },
                             modifier = Modifier.size(48.dp),
-                            colors = androidx.compose.material3.IconButtonDefaults.filledIconToggleButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.12f),
+                            colors = androidx.compose.material3.IconButtonDefaults.iconToggleButtonColors(
                                 contentColor = Color.White,
-                                checkedContainerColor = Color.White.copy(alpha = 0.24f),
-                                checkedContentColor = Color.White,
+                                checkedContentColor = MaterialTheme.colorScheme.inversePrimary,
                             ),
                         ) {
                             Text(if (hd) "HD" else "SD", fontWeight = FontWeight.Bold)
@@ -257,7 +255,7 @@ private fun MainPage(
                 }
                 Spacer(Modifier.width(10.dp))
                 FilledIconButton(onClick = onSend, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_send))
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_pixelgram), stringResource(R.string.action_send), Modifier.size(26.dp))
                 }
             }
         }

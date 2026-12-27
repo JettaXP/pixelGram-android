@@ -77,14 +77,14 @@ object IconPacks {
 
     fun icon(context: Context, pack: IconPack, fallback: ImageVector): ImageVector {
         val base = fallback.name.substringAfterLast('.')
-        val id = "${pack.name}:$base"
+        val id = "${pack.name}:${fallback.name}:${fallback.autoMirror}"
         built[id]?.let { return it }
         val glyphs = table(context, pack)
-        val glyph = Variants.firstNotNullOfOrNull { glyphs["$it.$base"] }
+        val glyph = glyphs[fallback.name] ?: Variants.firstNotNullOfOrNull { glyphs["$it.$base"] }
             ?: Aliases[base]?.let { alias -> Variants.firstNotNullOfOrNull { glyphs["$it.$alias"] } }
             ?: return fallback
         val pad = if (pack == IconPack.Solar && base in MediaKeys) glyph.viewport * MediaPadding else 0f
-        return build(fallback.name, glyph, fallback.autoMirror, pad).also { built[id] = it }
+        return build(fallback.name, glyph, fallback.autoMirror, pad, pack == IconPack.Telegram).also { built[id] = it }
     }
 
     private fun table(context: Context, pack: IconPack): Map<String, Glyph> = tables.getOrPut(pack) {
@@ -99,13 +99,26 @@ object IconPacks {
         }.getOrDefault(emptyMap())
     }
 
-    private fun build(name: String, glyph: Glyph, mirror: Boolean, pad: Float): ImageVector {
-        val size = glyph.viewport + pad * 2
+    private fun build(name: String, glyph: Glyph, mirror: Boolean, pad: Float, normalize: Boolean): ImageVector {
+        val paths = glyph.paths.map { (data, evenOdd) -> addPathNodes(data) to evenOdd }
+        var size = glyph.viewport + pad * 2
+        var dx = pad
+        var dy = pad - glyph.top
+        if (normalize) {
+            val bounds = androidx.compose.ui.graphics.Path()
+            glyph.paths.forEach { (data, _) -> bounds.addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(data).toPath()) }
+            val box = bounds.getBounds()
+            if (!box.isEmpty) {
+                size = maxOf(box.width, box.height) * 1.2f
+                dx = size / 2 - box.center.x
+                dy = size / 2 - box.center.y
+            }
+        }
         val builder = ImageVector.Builder(name, 24.dp, 24.dp, size, size, autoMirror = mirror)
-        val shift = pad > 0f || glyph.top != 0f
-        if (shift) builder.addGroup(translationX = pad, translationY = pad - glyph.top)
-        glyph.paths.forEach { (data, evenOdd) ->
-            builder.addPath(addPathNodes(data), pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero, fill = SolidColor(Color.Black))
+        val shift = dx != 0f || dy != 0f
+        if (shift) builder.addGroup(translationX = dx, translationY = dy)
+        paths.forEach { (nodes, evenOdd) ->
+            builder.addPath(nodes, pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero, fill = SolidColor(Color.Black))
         }
         if (shift) builder.clearGroup()
         return builder.build()

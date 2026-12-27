@@ -3,6 +3,9 @@ name: Build
 on:
   push:
     branches: [pixelgram-next, main]
+    paths-ignore:
+      - "wear/**"
+      - ".github/workflows/wear.yml"
   pull_request:
   workflow_dispatch:
 

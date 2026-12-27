@@ -372,10 +372,11 @@ object VoicePlayer {
         player?.setPlaybackSpeed(speed)
     }
 
-    fun seek(fileId: Int, fraction: Float) {
+    fun seek(fileId: Int, fraction: Float, seconds: Int) {
         val exo = player ?: return
-        if (state.value.first == fileId && exo.duration > 0) {
-            exo.seekTo((exo.duration * fraction.coerceIn(0f, 1f)).toLong())
+        val duration = exo.duration.takeIf { it > 0 } ?: (seconds * 1000L)
+        if (state.value.first == fileId && duration > 0) {
+            exo.seekTo((duration * fraction.coerceIn(0f, 1f)).toLong())
         }
     }
 
@@ -409,8 +410,12 @@ object VoicePlayer {
         onStarted = opened
         exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
         exo.prepare()
+        exo.setPlaybackSpeed(speed)
         exo.play()
     }
+
+    fun togglePlayback() { player?.let { if (it.isPlaying) it.pause() else it.play() } }
+    fun stop() { player?.stop(); state.value = 0 to false }
 
     fun pause() { player?.pause() }
 
@@ -428,8 +433,13 @@ private fun waveform(data: ByteArray, bars: Int): List<Float> {
         val bit = i * 5
         val byte = bit / 8
         val shift = bit % 8
-        val raw = ((data[byte].toInt() and 0xFF) or ((data.getOrNull(byte + 1)?.toInt() ?: 0) and 0xFF shl 8)) shr shift
-        raw and 31
+        val bits = minOf(5, 8 - shift)
+        var sample = (data[byte].toInt() ushr shift) and ((1 shl bits) - 1)
+        val rest = 5 - bits
+        if (rest > 0 && byte + 1 < data.size) {
+            sample = (sample shl rest) or (data[byte + 1].toInt() and ((1 shl rest) - 1))
+        }
+        sample
     }
     return List(bars) { b ->
         val from = b * count / bars
@@ -452,7 +462,7 @@ private fun VoiceRow(message: UiMessage, voice: TdApi.VoiceNote, files: Map<Int,
     val active = state.first == voice.voice.id
     val playing = active && state.second
     var progress by remember(voice.voice.id) { mutableStateOf(0f) }
-    var seeking by remember(voice.voice.id, active) { mutableStateOf<Float?>(null) }
+    var seeking by remember(voice.voice.id) { mutableStateOf<Float?>(null) }
     LaunchedEffect(voice.voice.id, active, playing) {
         do {
             progress = VoicePlayer.progress(voice.voice.id)
@@ -478,23 +488,28 @@ private fun VoiceRow(message: UiMessage, voice: TdApi.VoiceNote, files: Map<Int,
             modifier = Modifier.size(44.dp).clip(CircleShape),
         ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
         Column(Modifier.weight(1f, fill = false)) {
-            if (active) Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Slider(
-                    value = seeking ?: progress,
-                    onValueChange = { seeking = it },
-                    onValueChangeFinished = {
-                        seeking?.let { progress = it; VoicePlayer.seek(voice.voice.id, it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(32.dp).pointerInput(voice.voice.id, path) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (path == null) return@awaitEachGesture
+                    if (VoicePlayer.playing.value.first != voice.voice.id) play(path)
+                    fun seek(x: Float) {
+                        val fraction = (x / size.width).coerceIn(0f, 1f)
+                        seeking = fraction
+                        progress = fraction
+                        VoicePlayer.seek(voice.voice.id, fraction, voice.duration)
+                    }
+                    down.consume()
+                    try {
+                        seek(down.position.x)
+                        drag(down.id) { change -> seek(change.position.x); change.consume() }
+                    } finally {
                         seeking = null
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                androidx.compose.material3.TextButton(
-                    onClick = VoicePlayer::cycleSpeed,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
-                ) { Text(VoicePlayer.speed.toString().removeSuffix(".0") + "×", color = content) }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(28.dp)) {
+                    }
+                }
+            }) {
                 bars.forEachIndexed { i, v ->
-                    val lit = (i + 0.5f) / bars.size <= progress
+                    val lit = (i + 0.5f) / bars.size <= (seeking ?: progress)
                     Box(
                         Modifier
                             .width(3.dp)
@@ -718,7 +733,7 @@ internal fun NoteProgress(paused: Boolean, progress: () -> Float) {
         modifier = Modifier.fillMaxSize().padding(9.dp),
         color = Color.White,
         trackColor = Color.White.copy(alpha = trackAlpha),
-        amplitude = { if (paused) 0f else 1f },
+        amplitude = { 0f },
         wavelength = 26.dp,
         waveSpeed = 0.dp,
     )

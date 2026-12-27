@@ -389,6 +389,7 @@ fun ChatsTab(
             state = pager,
             key = { tabs.getOrNull(it)?.id ?: -1 },
             beyondViewportPageCount = 0,
+            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
             userScrollEnabled = !ChatSelection.active && !ChatSelection.drawer,
             modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).nestedScroll(stories).nestedScroll(tracker),
         ) { page ->

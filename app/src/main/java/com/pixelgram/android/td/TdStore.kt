@@ -112,6 +112,7 @@ data class StoreSnapshot(
     val activities: Map<Long, List<TdApi.UpdateChatAction>> = emptyMap(),
     val protectedChats: Set<Long> = emptySet(),
     val mentions: Map<Long, Int> = emptyMap(),
+    val pendingJoinRequests: Map<Long, Int> = emptyMap(),
 )
 
 private val OfficialSupergroupIds = setOf(4378271602L, 5852511357L)
@@ -280,6 +281,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             is TdApi.UpdateProfileAccentColors -> ProfileAccentColors.update(update.colors)
             is TdApi.UpdateNewChat -> chats[update.chat.id] = update.chat
             is TdApi.UpdateAvailableMessageEffects -> MessageEffects.ids = update.reactionEffectIds.toList() + update.stickerEffectIds.toList()
+            is TdApi.UpdateChatPendingJoinRequests -> chats[update.chatId]?.pendingJoinRequests = update.pendingJoinRequests
             is TdApi.UpdateChatTitle -> chats[update.chatId]?.title = update.title
             is TdApi.UpdateChatHasProtectedContent -> chats[update.chatId]?.hasProtectedContent = update.hasProtectedContent
             is TdApi.UpdateChatPhoto -> chats[update.chatId]?.photo = update.photo
@@ -413,10 +415,12 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
         localPhotos.clear()
         users.keys.forEach { id -> localPhoto(id)?.let { localPhotos[id] = it } }
         val lists = HashMap<String, MutableList<ChatRow>>()
+        val pending = mutableMapOf<Long, Int>()
         val protectedChats = mutableSetOf<Long>()
         val mentions = mutableMapOf<Long, Int>()
         val hiddenChats = hiddenIds.value
         for (chat in chats.values) {
+            chat.pendingJoinRequests?.totalCount?.takeIf { it > 0 }?.let { pending[chat.id] = it }
             if (chat.unreadMentionCount > 0) mentions[chat.id] = chat.unreadMentionCount
             if (chat.hasProtectedContent) protectedChats.add(chat.id)
             if (chat.id in hiddenChats) continue
@@ -443,7 +447,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             val communityId = supergroupCommunity[supergroupId] ?: continue
             if (communityId != 0L) chatCommunities[chat.id] = communityId
         }
-        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() }, protectedChats, mentions)
+        snapshotFlow.value = StoreSnapshot(sorted, folders, userInfo, HashMap(files), meId, HashMap(unread), storyRow, HashMap(progress), communityInfos, chatCommunities, activities.mapValues { it.value.values.toList() }, protectedChats, mentions, pending)
         for (community in communityInfos.values) if (community.photoFileId != 0) requestFile(community.photoFileId)
         for (owner in storyRow.take(20)) chats[owner.chatId]?.photo?.small?.id?.let { requestFile(it) }
         val wanted = sorted[LIST_MAIN].orEmpty().take(60).mapNotNull { it.photoFileId.takeIf { id -> id != 0 } }

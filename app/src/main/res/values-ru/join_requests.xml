@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="join_pending_title">Заявки на вступление · %1$d</string>
+    <string name="join_review">Посмотреть</string>
+    <string name="join_failed">Не удалось обновить заявки. Повторите попытку.</string>
+    <string name="join_retry">Повторить</string>
+    <string name="join_requested_at">Запрос на вступление · %1$s</string>
+    <string name="join_add_group">Добавить в группу</string>
+    <string name="join_add_channel">Добавить в канал</string>
+    <string name="join_dismiss">Отклонить</string>
+</resources>

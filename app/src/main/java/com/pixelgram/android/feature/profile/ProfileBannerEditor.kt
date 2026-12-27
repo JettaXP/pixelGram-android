@@ -198,7 +198,7 @@ internal fun ProfileBannerEditor(graph: AppGraph, userId: Long, onDismiss: () ->
         text = { Text(stringResource(R.string.banner_remove_confirm)) },
         confirmButton = {
             Button(onClick = { removing = false; save(true) }) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.action_delete))
             }
         },
         dismissButton = { OutlinedButton(onClick = { removing = false }) { Text(stringResource(R.string.action_cancel)) } },

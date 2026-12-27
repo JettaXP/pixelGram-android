@@ -144,7 +144,7 @@ internal fun SetHeader(sets: List<TdApi.StickerSetInfo>, selected: Long, leading
         itemsIndexed(sets, key = { _, s -> s.id }) { _, set ->
             HeaderCell(set.id == selected, { onSelect(set.id) }) {
                 val cover = set.covers?.firstOrNull()
-                if (cover != null) StickerView(cover, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(28.dp), video = false)
+                if (cover != null) StickerView(cover, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.size(28.dp), video = false, still = true, maxPx = 96)
                 else Text(set.title.take(1), style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -239,26 +239,20 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
         runCatching { graph.td.send(TdApi.GetRecentStickers(false)).stickers.distinctBy { it.sticker.id } }
             .onSuccess { value = it }
     }
-    val packs by produceState(emptyList<StickerSection>(), sets) {
-        val out = ArrayList<StickerSection>()
-        val faves = runCatching { graph.td.send(TdApi.GetFavoriteStickers()).stickers.toList() }.getOrDefault(emptyList()).distinctBy { it.sticker.id }
-        if (faves.isNotEmpty()) out += StickerSection(FavoritesId, favoritesTitle, faves)
-        value = out.toList()
-        sets.forEach { info ->
-            val stickers = runCatching { graph.td.send(TdApi.GetStickerSet(info.id)).stickers.toList() }.getOrDefault(emptyList())
-            if (stickers.isNotEmpty()) {
-                out += StickerSection(info.id, info.title, stickers)
-                value = out.toList()
+    val favorites by produceState(emptyList<TdApi.Sticker>()) {
+        value = runCatching { graph.td.send(TdApi.GetFavoriteStickers()).stickers.distinctBy { it.sticker.id } }.getOrDefault(emptyList())
+    }
+    val loaded = remember(sets) { androidx.compose.runtime.mutableStateMapOf<Long, List<TdApi.Sticker>>() }
+    val sections by remember(sets, favorites, recent, favoritesTitle, recentTitle) {
+        androidx.compose.runtime.derivedStateOf {
+            buildList {
+                if (favorites.isNotEmpty()) add(StickerSection(FavoritesId, favoritesTitle, favorites))
+                if (recent.isNotEmpty()) add(StickerSection(RecentId, recentTitle, recent))
+                sets.forEach { add(StickerSection(it.id, it.title, loaded[it.id].orEmpty())) }
             }
         }
     }
-    val sections = remember(packs, recent, recentTitle) {
-        if (recent.isEmpty()) packs else packs.toMutableList().apply {
-            add(if (firstOrNull()?.id == FavoritesId) 1 else 0, StickerSection(RecentId, recentTitle, recent))
-        }
-    }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val starts = remember(sections) {
         var index = 0
         sections.associate { section -> (section.id to index).also { index += 1 + section.stickers.size } }
@@ -271,11 +265,17 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         SetHeader(sets, selected, listOf(FavoritesId to androidx.compose.material.icons.Icons.Rounded.Star, RecentId to Icons.Rounded.History).filter { (id, _) -> sections.any { it.id == id } }) { id ->
-            starts[id]?.let { scope.launch { grid.animateScrollToItem(it) } }
+            starts[id]?.let { grid.requestScrollToItem(it) }
         }
         LazyVerticalGrid(GridCells.Fixed(5), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 64.dp)) {
             sections.forEach { section ->
                 item(key = "h${section.id}", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    if (section.id != RecentId && section.id != FavoritesId && section.id !in loaded) {
+                        LaunchedEffect(section.id) {
+                            val pack = runCatching { graph.td.send(TdApi.GetStickerSet(section.id)) }.getOrNull()
+                            if (pack != null) loaded[section.id] = pack.stickers.distinctBy { it.sticker.id }
+                        }
+                    }
                     Text(
                         section.title,
                         style = MaterialTheme.typography.labelLarge,
@@ -294,7 +294,7 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                             onClick = { onSticker(sticker) },
                         ).padding(5.dp),
                         contentAlignment = Alignment.Center,
-                    ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = true) }
+                    ) { StickerView(sticker, snapshot.files, { graph.store.requestFileAsync(it) }, Modifier.fillMaxSize(), video = false, still = grid.isScrollInProgress, maxPx = 192) }
                 }
             }
         }

@@ -28,20 +28,23 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object EmojiRenderer {
     private class Entry(val path: String, val px: Int) {
-        var drawable: LottieDrawable? = null
+        val pending = AtomicBoolean()
+        val tick = mutableIntStateOf(0)
+        var lastFrame = -1
+        var frames = 1f
+        @Volatile var drawable: LottieDrawable? = null
         var buffers: Array<Bitmap>? = null
         var canvases: Array<Canvas>? = null
         @Volatile var bitmaps: Array<ImageBitmap>? = null
         @Volatile var front = -1
         var next = 0
-        var users = 0
-        var animators = 0
+        @Volatile var users = 0
+        @Volatile var animators = 0
         var duration = 1L
         @Volatile var loading = false
         var failed by mutableStateOf(false)
@@ -57,30 +60,19 @@ object EmojiRenderer {
     private val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     private val renderPool = Executors.newFixedThreadPool(workers) { r -> Thread(r, "emoji-worker").apply { isDaemon = true } }
     private var running = false
-    private var tickPosted = false
-    val tick = mutableIntStateOf(0)
-
     private val loop = object : Runnable {
         override fun run() {
             val frameStart = SystemClock.uptimeMillis()
             val active = synchronized(entries) { entries.values.filter { it.animators > 0 && it.drawable != null } }
-            if (active.isNotEmpty()) {
-                if (active.size == 1) {
-                    if (render(active[0], frameStart)) postTick()
-                } else {
-                    val latch = CountDownLatch(active.size)
-                    val updated = AtomicBoolean(false)
-                    active.forEach { entry ->
-                        renderPool.execute {
-                            try {
-                                if (render(entry, frameStart)) updated.set(true)
-                            } finally {
-                                latch.countDown()
-                            }
+            active.forEach { entry ->
+                if (entry.pending.compareAndSet(false, true)) {
+                    renderPool.execute {
+                        try {
+                            if (entry.animators > 0 && render(entry, SystemClock.uptimeMillis())) postTick(entry)
+                        } finally {
+                            entry.pending.set(false)
                         }
                     }
-                    runCatching { latch.await() }
-                    if (updated.get()) postTick()
                 }
             }
             val elapsed = SystemClock.uptimeMillis() - frameStart
@@ -94,15 +86,8 @@ object EmojiRenderer {
         }
     }
 
-    private fun postTick() {
-        synchronized(entries) {
-            if (tickPosted) return
-            tickPosted = true
-        }
-        main.post {
-            synchronized(entries) { tickPosted = false }
-            tick.intValue++
-        }
+    private fun postTick(entry: Entry) {
+        main.post { if (!entry.released) entry.tick.intValue++ }
     }
 
     private fun prepareAndPrime(entry: Entry) {
@@ -126,13 +111,14 @@ object EmojiRenderer {
                 return
             }
             val createdBuffers = Array(Buffers) { Bitmap.createBitmap(entry.px, entry.px, Bitmap.Config.ARGB_8888) }
+            entry.frames = composition.durationFrames
             entry.duration = composition.duration.toLong().coerceAtLeast(1L)
             entry.buffers = createdBuffers
             entry.canvases = Array(Buffers) { Canvas(createdBuffers[it]) }
             entry.bitmaps = Array(Buffers) { createdBuffers[it].asImageBitmap() }
             primed = drawLocked(entry, SystemClock.uptimeMillis())
         }
-        if (primed) postTick()
+        if (primed) postTick(entry)
     }
 
     private fun drawLocked(entry: Entry, now: Long): Boolean {
@@ -140,10 +126,14 @@ object EmojiRenderer {
         val buffers = entry.buffers ?: return false
         val canvases = entry.canvases ?: return false
         return runCatching {
+            val progress = ((now - entry.started) % entry.duration).toFloat() / entry.duration
+            val frame = (progress * entry.frames).toInt()
+            if (frame == entry.lastFrame) return false
             val target = buffers[entry.next]
             target.eraseColor(0)
-            drawable.progress = ((now - entry.started) % entry.duration).toFloat() / entry.duration
+            drawable.progress = progress
             drawable.draw(canvases[entry.next])
+            entry.lastFrame = frame
             entry.front = entry.next
             entry.next = (entry.next + 1) % Buffers
             true
@@ -243,8 +233,8 @@ object EmojiRenderer {
         if (entry?.failed == true) fallback?.invoke()
         Spacer(
             modifier.onSizeChanged { size = it }.drawBehind {
-                tick.intValue
                 val current = entry ?: return@drawBehind
+                current.tick.intValue
                 val index = current.front
                 val bitmaps = current.bitmaps ?: return@drawBehind
                 val bmp = bitmaps.getOrNull(index) ?: return@drawBehind

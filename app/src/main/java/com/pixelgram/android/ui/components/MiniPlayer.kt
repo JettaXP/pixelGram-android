@@ -81,6 +81,22 @@ import kotlin.math.tanh
 
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier) {
+    val voice by com.pixelgram.android.feature.chat.VoicePlayer.playing.collectAsState()
+    if (voice.first != 0) {
+        Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::togglePlayback) {
+                Text(stringResource(if (voice.second) R.string.player_pause else R.string.player_play))
+            }
+            Text(stringResource(R.string.preview_voice), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.TextButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::cycleSpeed) {
+                Text(com.pixelgram.android.feature.chat.VoicePlayer.speed.toString().removeSuffix(".0") + "×")
+            }
+            androidx.compose.material3.IconButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::stop) {
+                Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
+            }
+        }
+        return
+    }
     val graph = LocalGraph.current
     val music = graph.music
     val live by music.state.collectAsState()
@@ -98,12 +114,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
         val covers by graph.covers.found.collectAsState()
         val coverPath = graph.covers.key(state.audio)?.let { covers[it] } ?: track.cover
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-        val seed by produceState<Color?>(null, coverPath) {
-            value = coverPath?.let { path ->
-                withContext(Dispatchers.IO) { runCatching { com.pixelgram.android.feature.player.coverPalette(path) }.getOrNull() }
-                    ?.let { it.getOrNull(3) ?: it.firstOrNull() }
-            }
-        }
+        val palette = com.pixelgram.android.feature.player.playerPalette(coverPath, state.audio)
+        val seed = if (com.pixelgram.android.ui.theme.LocalAppearance.current.playerCoverColors) palette?.getOrNull(3) ?: palette?.firstOrNull() else null
         val themed = remember(seed, dark) { seed?.let { com.pixelgram.android.feature.player.schemeFromSeed(it.toArgb(), dark) } }
         val accent by animateColorAsState(themed?.primary ?: MaterialTheme.colorScheme.primary, label = "mini-accent")
         val secondary by animateColorAsState(themed?.onSurfaceVariant ?: MaterialTheme.colorScheme.onSurfaceVariant, label = "mini-secondary")

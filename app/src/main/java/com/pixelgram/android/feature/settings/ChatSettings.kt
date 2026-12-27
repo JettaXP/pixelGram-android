@@ -392,7 +392,7 @@ internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSett
         stringResource(R.string.pixel_snow),
         settings.snow,
         { value -> update { it.copy(snow = value) } },
-        SegmentPosition.Middle,
+        if (settings.snow) SegmentPosition.Middle else SegmentPosition.Bottom,
         if (settings.backgroundSnow) null else stringResource(R.string.pixel_snow_sub),
         Icons.Rounded.AcUnit,
         link = "pg://settings/chats",
@@ -409,7 +409,7 @@ internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSett
             stringResource(R.string.pg_background_snow),
             settings.backgroundSnow,
             { value -> update { it.copy(backgroundSnow = value) } },
-            SegmentPosition.Middle,
+            SegmentPosition.Bottom,
         )
     }
 }

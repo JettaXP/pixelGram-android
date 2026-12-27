@@ -140,7 +140,7 @@ fun FolderChips(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(scroll)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         tabs.forEachIndexed { index, tab ->
             FolderPill(
@@ -185,14 +185,14 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
             checkedContainerColor = container,
             checkedContentColor = content,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         modifier = modifier.height(PillHeight),
     ) {
         Row(
             Modifier
                 .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 2200f)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (showIcon) FolderIconView(tab.icon, selected, modifier = Modifier.size(if (tab.icon == "Airplane") 20.dp else 18.dp))
             if (showName) {
@@ -226,7 +226,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
 }
 
 private val PillHeight = 36.dp
-private val ChipGap = 6.dp
+private val ChipGap = 4.dp
 private const val SwitchMs = 220
 private const val DipAlpha = 0.45f
 

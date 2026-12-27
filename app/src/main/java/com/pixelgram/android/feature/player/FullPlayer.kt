@@ -232,9 +232,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
     val coverKey = graph.covers.key(audio, large = true)
     val coverPath = coverKey?.let { covers[it] } ?: state.track?.cover
     val base = MaterialTheme.colorScheme
-    val palette by produceState<List<Color>?>(null, coverPath) {
-        value = coverPath?.let { withContext(Dispatchers.IO) { runCatching { coverPalette(it) }.getOrNull() } }
-    }
+    val palette = playerPalette(coverPath, audio)
     val dark = base.surface.luminance() < 0.5f
     val appearance by graph.appearance.state.collectAsState()
     val seed = if (appearance.playerCoverColors) (palette?.getOrNull(3) ?: palette?.getOrNull(1)) else null

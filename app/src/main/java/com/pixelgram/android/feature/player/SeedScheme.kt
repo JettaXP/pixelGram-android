@@ -59,6 +59,10 @@ internal fun coverPalette(path: String): List<Color>? {
     var sample = 1
     while (bounds.outWidth / (sample * 2) >= PaletteSize) sample *= 2
     val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    return bitmapPalette(bitmap)
+}
+
+internal fun bitmapPalette(bitmap: android.graphics.Bitmap): List<Color>? {
     val width = bitmap.width
     val height = bitmap.height
     val pixels = IntArray(width * height)
@@ -114,3 +118,18 @@ private const val HueBuckets = 24
 private const val MinVivid = 0.04f
 private const val MinShare = 0.002f
 private const val PaletteSize = 96
+
+@androidx.compose.runtime.Composable
+internal fun playerPalette(path: String?, audio: org.drinkless.tdlib.TdApi.Audio?): List<Color>? {
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val artwork = if (path == null && audio?.albumCoverMinithumbnail == null) com.pixelgram.android.music.touchWizArtwork(audio, large = true) else null
+    return androidx.compose.runtime.produceState<List<Color>?>(null, path, artwork) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            when {
+                path != null -> runCatching { coverPalette(path) }.getOrNull()
+                artwork != null -> BitmapFactory.decodeResource(resources, artwork, BitmapFactory.Options().apply { inSampleSize = 8 })?.let(::bitmapPalette)
+                else -> null
+            }
+        }
+    }.value
+}

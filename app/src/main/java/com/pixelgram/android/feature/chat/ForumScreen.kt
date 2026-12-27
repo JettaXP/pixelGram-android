@@ -1,6 +1,7 @@
 package com.pixelgram.android.feature.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,7 +123,7 @@ fun ForumScreen(graph: AppGraph, chatId: Long, navigator: Navigator, initialTopi
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { com.pixelgram.android.ui.components.MarqueeText(chat?.title.orEmpty()) },
+                title = { com.pixelgram.android.ui.components.MarqueeText(chat?.title.orEmpty(), Modifier.clickable { navigator.open(ProfileKey(0, chatId)) }) },
                 navigationIcon = { IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) } },
                 actions = {
                     if (canManage || chat?.permissions?.canCreateTopics == true) {

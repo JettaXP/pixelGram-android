@@ -140,8 +140,8 @@ fun SettingsItem(
     val leading: (@Composable () -> Unit)? = if (icon != null || painter != null) {
         {
             Box(Modifier.size(40.dp).clip(iconShape).background(iconBackground), contentAlignment = Alignment.Center) {
-                if (icon != null) Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
-                else if (painter != null) Icon(painter, null, tint = iconTint, modifier = Modifier.size(22.dp))
+                if (icon != null) Icon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
+                else if (painter != null) Icon(painter, null, tint = iconTint, modifier = Modifier.size(24.dp))
             }
         }
     } else {
@@ -181,6 +181,7 @@ fun SettingsItem(
             shapes = shapes,
             enabled = enabled,
             leadingContent = leading,
+            verticalAlignment = Alignment.CenterVertically,
             trailingContent = trailingSlot,
             supportingContent = supporting,
             colors = colors,
@@ -194,6 +195,7 @@ fun SettingsItem(
         SegmentedListItem(
             shapes = shapes,
             leadingContent = leading,
+            verticalAlignment = Alignment.CenterVertically,
             trailingContent = trailingSlot,
             supportingContent = supporting,
             colors = colors,
@@ -239,7 +241,7 @@ fun PixelSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled
             uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ),
         thumbContent = {
-            Icon(
+            androidx.compose.material3.Icon(
                 if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
                 contentDescription = null,
                 modifier = Modifier.size(SwitchDefaults.IconSize),

@@ -116,7 +116,6 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
     var list by rememberSaveable { mutableStateOf(LIST_MAIN) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    BackHandler(enabled = navigator.atRoot && drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(enabled = navigator.atRoot && !drawer.isOpen && (tab != MainTab.Chats || list == LIST_ARCHIVE)) {
         if (list == LIST_ARCHIVE) list = LIST_MAIN else tab = MainTab.Chats
     }
@@ -144,6 +143,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
             DrawerContent(
                 graph = graph,
                 open = drawer.isOpen,
+                drawerState = drawer,
                 onItem = { item ->
                     scope.launch { drawer.close() }
                     when (item) {
@@ -373,7 +373,7 @@ internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: M
 private typealias DrawerItem = com.pixelgram.android.settings.DrawerEntry
 
 @Composable
-internal fun DrawerContent(graph: AppGraph, open: Boolean, onItem: (DrawerItem) -> Unit) {
+internal fun DrawerContent(graph: AppGraph, open: Boolean, drawerState: androidx.compose.material3.DrawerState = rememberDrawerState(DrawerValue.Closed), onItem: (DrawerItem) -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
     val appearance by graph.appearance.state.collectAsState()
     val me = snapshot.users[snapshot.meId]
@@ -382,7 +382,7 @@ internal fun DrawerContent(graph: AppGraph, open: Boolean, onItem: (DrawerItem) 
     val banner = banners[snapshot.meId]
     val accountsContext = androidx.compose.ui.platform.LocalContext.current
     var accountsOpen by remember { mutableStateOf(com.pixelgram.android.account.Accounts.drawerOpen(accountsContext)) }
-    ModalDrawerSheet(modifier = Modifier.width(DrawerWidth)) {
+    ModalDrawerSheet(drawerState = drawerState, modifier = Modifier.width(DrawerWidth)) {
         androidx.compose.material3.Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,

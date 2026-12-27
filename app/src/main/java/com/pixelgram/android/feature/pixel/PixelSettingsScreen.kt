@@ -1803,14 +1803,13 @@ private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSet
                 }
             }
         })
-        com.pixelgram.android.feature.settings.SnowSettings(settings, update)
         SettingsSwitch(stringResource(R.string.list_center_title), settings.centerTitle, { v -> update { it.copy(centerTitle = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_scroll_titles), settings.scrollChatTitles, { v -> update { it.copy(scrollChatTitles = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.list_hide_search), settings.hideSearch, { v -> update { it.copy(hideSearch = v) } }, SegmentPosition.Middle)
         SettingsSwitch(stringResource(R.string.pixel_hide_stories), settings.hideStories, { v -> update { it.copy(hideStories = v) } }, SegmentPosition.Middle)
 
         Box {
-            SettingsItem(stringResource(R.string.pg_header), if (mode == "text") SegmentPosition.Middle else SegmentPosition.Bottom, onClick = { expanded = true }) {
+            SettingsItem(stringResource(R.string.pg_header), SegmentPosition.Middle, onClick = { expanded = true }) {
                 Text(stringResource(choices[mode] ?: R.string.app_name), color = MaterialTheme.colorScheme.primary)
             }
             androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
@@ -1827,8 +1826,9 @@ private fun HeaderSettings(settings: AppearanceSettings, update: ((AppearanceSet
             }
         }
         if (mode == "text") {
-            SettingsItem(stringResource(R.string.pg_custom), SegmentPosition.Bottom, custom, onClick = { editing = true })
+            SettingsItem(stringResource(R.string.pg_custom), SegmentPosition.Middle, custom, onClick = { editing = true })
         }
+        com.pixelgram.android.feature.settings.SnowSettings(settings, update)
     }
     if (editing) {
         var draft by remember { mutableStateOf(custom) }

@@ -14,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.EmojiEmotions
@@ -79,8 +79,8 @@ enum class Tone(private val light: Color, private val dark: Color) {
     Gold(Color(0xFFFFD66C), Color(0xFF422D00)),
     Coral(Color(0xFFFFB4AA), Color(0xFF660A08));
 
-    fun container(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) light else dark
-    fun content(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) dark else light
+    fun container(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) dark else light
+    fun content(scheme: ColorScheme) = if (scheme.surface.luminance() < 0.5f) light else dark
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
@@ -98,7 +98,7 @@ fun SettingsSection.shape(): androidx.compose.ui.graphics.Shape = when (this) {
 
 enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVector, val tone: Tone) {
     Account(R.string.section_account, R.string.section_account_sub, Icons.Rounded.AccountCircle, Tone.Blue),
-    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Rounded.ChatBubble, Tone.Teal),
+    Chats(R.string.section_chats, R.string.section_chats_sub, Icons.Outlined.Chat, Tone.Teal),
     Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Indigo),
     Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Pink),
     Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Cyan),

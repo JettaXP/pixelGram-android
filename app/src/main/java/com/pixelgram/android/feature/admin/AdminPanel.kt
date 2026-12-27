@@ -812,13 +812,22 @@ private fun RequestsPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
     val scope = rememberCoroutineScope()
     val snapshot by graph.store.snapshot.collectAsState()
     var reload by remember { mutableIntStateOf(0) }
-    val requests by produceState<List<TdApi.ChatJoinRequest>?>(null, reload) {
-        value = runCatching { graph.td.send(TdApi.GetChatJoinRequests(chatId, "", "", null, 100)).requests.toList() }.getOrDefault(emptyList())
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val pendingCount = snapshot.pendingJoinRequests[chatId] ?: 0
+    val requests by produceState<List<TdApi.ChatJoinRequest>?>(null, reload, pendingCount) {
+        value = null
+        failed = false
+        value = runCatching { graph.td.send(TdApi.GetChatJoinRequests(chatId, "", "", null, 100)).requests.toList() }
+            .onFailure { failed = true }.getOrDefault(emptyList())
     }
     val process: (Long?, Boolean) -> Unit = { userId, approve ->
-        scope.launch {
+        if (!busy) scope.launch {
+            busy = true
             runCatching { graph.td.send(if (userId == null) TdApi.ProcessChatJoinRequests(chatId, "", approve) else TdApi.ProcessChatJoinRequest(chatId, userId, approve)) }
-            reload++
+                .onSuccess { reload++ }
+                .onFailure { failed = true }
+            busy = false
         }
     }
     AdminScaffold(stringResource(R.string.admin_requests), navigator) { modifier ->
@@ -828,21 +837,33 @@ private fun RequestsPage(graph: AppGraph, chatId: Long, navigator: Navigator) {
             return@AdminScaffold
         }
         LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            if (failed) item {
+                Column(Modifier.padding(16.dp)) {
+                    Text(stringResource(R.string.join_failed), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { reload++ }, enabled = !busy) { Text(stringResource(R.string.join_retry)) }
+                }
+            }
+            if (busy) item { LoadingIndicator(Modifier.size(32.dp)) }
             if (list.size > 1) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Button(onClick = { process(null, true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.admin_approve_all)) }
-                    TextButton(onClick = { process(null, false) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.admin_decline_all)) }
+                    Button(onClick = { process(null, true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.admin_approve_all)) }
+                    TextButton(onClick = { process(null, false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.admin_decline_all)) }
                 }
             }
             itemsIndexed(list, key = { _, r -> r.userId }) { index, request ->
-                PersonRow(graph, snapshot, request.userId, request.bio.ifBlank { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(request.date * 1000L)) }, index, list.size, null) {
-                    Row {
-                        IconButton(onClick = { process(request.userId, false) }) { Icon(Icons.Rounded.Close, stringResource(R.string.admin_decline)) }
-                        IconButton(onClick = { process(request.userId, true) }) { Icon(Icons.Rounded.Check, stringResource(R.string.admin_approve), tint = MaterialTheme.colorScheme.primary) }
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    PersonRow(graph, snapshot, request.userId,
+                        stringResource(R.string.join_requested_at, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(request.date * 1000L))),
+                        index, list.size,
+                        { navigator.open(com.pixelgram.android.nav.ProfileKey(request.userId)) })
+                    if (request.bio.isNotBlank()) Text(request.bio, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { process(request.userId, true) }, enabled = !busy) { Text(stringResource(if ((graph.store.chat(chatId)?.type as? TdApi.ChatTypeSupergroup)?.isChannel == true) R.string.join_add_channel else R.string.join_add_group)) }
+                        TextButton(onClick = { process(request.userId, false) }, enabled = !busy) { Text(stringResource(R.string.join_dismiss)) }
                     }
                 }
             }
-            if (list.isEmpty()) item {
+            if (list.isEmpty() && !failed) item {
                 Text(stringResource(R.string.admin_no_requests), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(32.dp))
             }
         }

@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 rootProject.name = "pixelgram"
 include(":app")
 include(":tdlib")
+
+include(":wear")

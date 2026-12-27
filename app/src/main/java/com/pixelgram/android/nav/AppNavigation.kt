@@ -112,7 +112,7 @@ class Navigator(
 
     fun open(key: NavKey) {
         if (stack.lastOrNull() == key) return
-        if (predictive.matches(key.toString(), predictive.hidden)) predictive.hidden = null
+        predictive.close()
         lastWasPop = false
         val current = stack.lastOrNull()
         if (current is ProfileKey && key is ProfileKey && current.sameProfile(key)) {
@@ -123,7 +123,7 @@ class Navigator(
     }
 
     fun openAll(keys: List<NavKey>) {
-        keys.forEach { if (predictive.matches(it.toString(), predictive.hidden)) predictive.hidden = null }
+        predictive.close()
         lastWasPop = false
         stack.addAll(keys)
     }
@@ -173,6 +173,7 @@ fun AppNavigation(
     }
     val currentStack = androidx.compose.runtime.rememberUpdatedState(stack.toList())
     val appearance by graph.appearance.state.collectAsState()
+    val backShade = if (com.pixelgram.android.ui.theme.LocalDarkTheme.current) 0.8f else 0.2f
     androidx.compose.runtime.LaunchedEffect(dispatcher) {
         dispatcher?.transitionState?.collect { state ->
             if (state is androidx.navigationevent.NavigationEventTransitionState.InProgress) {
@@ -185,6 +186,10 @@ fun AppNavigation(
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)) {
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier.fillMaxSize()
+            .drawWithContent {
+                if (predictive.phase != PredictiveBack.Idle) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = backShade * predictive.scrim))
+                drawContent()
+            }
             .then(if (com.pixelgram.android.feature.chat.MediaPreview.sticker != null) androidx.compose.ui.Modifier.blur(18.dp) else androidx.compose.ui.Modifier)
             .swipeBack(
             currentStack, swipe, predictive, WindowInsets.systemGestures,
@@ -335,7 +340,7 @@ fun AppNavigation(
     }
 }
 
-private const val HoldMs = 600
+private const val HoldMs = 375
 
 internal fun completesBackGesture(progress: Float, velocity: Float) =
     progress >= 0.4f || progress >= 0.14f && velocity >= 1800f
@@ -422,7 +427,7 @@ class PredictiveBack {
         const val Commit = 2
         const val Cancel = 3
         private const val CommitMs = 375
-        private const val HiddenHoldMs = 600L
+        private const val HiddenHoldMs = 375L
     }
 
     private val gesture = android.view.animation.PathInterpolator(0.1f, 0.1f, 0f, 1f)
@@ -618,9 +623,9 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
 )
 
 object NavMotion {
-    private val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 1400f)
-    private val settle = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 1f, stiffness = 1400f)
-    private val effects = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1800f)
+    private val spatial = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.9f, stiffness = 680f)
+    private val settle = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 1f, stiffness = 680f)
+    private val effects = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 950f)
     private const val Shift = 0.2f
 
     fun forward(): androidx.compose.animation.ContentTransform =

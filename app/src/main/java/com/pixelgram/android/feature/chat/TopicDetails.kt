@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
-import com.pixelgram.android.feature.profile.CommunityProfileCard
 import com.pixelgram.android.feature.profile.TopicMedia
 import com.pixelgram.android.nav.Navigator
 import com.pixelgram.android.nav.ProfileKey
@@ -120,6 +119,19 @@ internal fun TopicProfile(graph: AppGraph, navigator: Navigator, chatId: Long, t
     Scaffold(topBar = {
         TopAppBar(title = {}, navigationIcon = {
             IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
+        }, actions = {
+            if (com.pixelgram.android.ui.theme.LocalAppearance.current.forumTabs) {
+                val chat = graph.store.chat(chatId)
+                val snapshot by graph.store.snapshot.collectAsState()
+                val photo = chat?.photo?.small?.id ?: 0
+                IconButton(onClick = { navigator.open(ProfileKey(0L, chatId)) }) {
+                    com.pixelgram.android.ui.components.Avatar(
+                        chat?.title.orEmpty(), chatId, snapshot.files[photo], chat?.photo?.minithumbnail?.data, 36.dp,
+                        onNeedFile = { if (photo != 0) graph.store.requestFileAsync(photo) },
+                        kind = com.pixelgram.android.td.ChatKind.Forum, official = graph.store.isOfficial(chatId),
+                    )
+                }
+            }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -129,8 +141,6 @@ internal fun TopicProfile(graph: AppGraph, navigator: Navigator, chatId: Long, t
                 Text(it.name, style = MaterialTheme.typography.headlineSmall)
             }
             Text(topicLabel(count), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { navigator.open(ProfileKey(0L, chatId)) }) { Text(graph.store.chat(chatId)?.title.orEmpty()) }
-            CommunityProfileCard(graph, chatId)
             if (link.isNotBlank()) {
                 val clipboard = LocalClipboardManager.current
                 TextButton(onClick = { clipboard.setText(AnnotatedString(link)) }) {

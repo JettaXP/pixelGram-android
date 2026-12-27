@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.364
+
+- Jump straight to a sticker pack and load its stickers on demand. Use thumbnails for video stickers in the picker.
+- Scrub voice messages on their waveform and change playback speed from the mini player.
+- Review join requests from the chat and open forum details from the topic list.
+- Match player colors to TouchWiz artwork and improve animated sticker rendering.
+- Adjust folder spacing, chat transitions, settings switches, search filters, photo controls and service message menus.
+
 ## 0.2.363
 
 - Show matching Samsung TouchWiz artwork for tracks without a cover in the player, queue, chats and profile. Turn it off in Player settings to use a spinning music note.

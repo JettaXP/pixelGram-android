@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,8 +173,8 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
     }
     Scaffold(
         topBar = {
-            Column(Modifier.background(MaterialTheme.colorScheme.surface).padding(top = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp).padding(top = 36.dp)) {
+            Column(Modifier.background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp)) {
                     IconButton(onClick = navigator::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                     TextField(
                         value = query,
@@ -202,28 +203,17 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         modifier = Modifier.weight(1f).focusRequester(focus),
                     )
                 }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                    ) {
-                        items(SearchTab.entries) { t ->
-                            val active = t == tab
-                            val background by animateColorAsState(
-                                if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                label = "search-tab-background",
-                            )
-                            val foreground by animateColorAsState(
-                                if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                label = "search-tab-foreground",
-                            )
-                            Box(
-                                Modifier.clip(CircleShape).background(background).clickable { tab = t }.padding(horizontal = 16.dp, vertical = 10.dp),
-                            ) {
-                                Text(stringResource(t.title), style = MaterialTheme.typography.labelLarge, color = foreground)
-                            }
-                        }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(SearchTab.entries) { t ->
+                        androidx.compose.material3.FilterChip(
+                            selected = t == tab,
+                            onClick = { tab = t },
+                            label = { Text(stringResource(t.title)) },
+                        )
                     }
                 }
             }
