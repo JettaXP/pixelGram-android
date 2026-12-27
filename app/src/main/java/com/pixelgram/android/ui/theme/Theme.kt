@@ -72,6 +72,9 @@ fun PixelTheme(settings: AppearanceSettings, content: @Composable () -> Unit) {
                 androidx.compose.runtime.key(kind) { animatedAvatarShape(settings.kindShapes[kind.name] ?: settings.avatarShape, settings.avatarCorner) }
             },
             LocalDarkTheme provides dark,
+            com.pixelgram.android.feature.chat.LocalImportedTheme provides remember(settings.importedTheme, dark) {
+                com.pixelgram.android.settings.ImportedTheme.decode(settings.importedTheme)?.takeIf { it.dark == dark }
+            },
             LocalAppearance provides settings,
             content = content,
         )

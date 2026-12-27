@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.365
+
+- Preview Telegram themes from links and Android theme files in full screen. Apply the accent, light or dark mode and chat colors.
+- Show a Desktop compatibility notice only for themes identified as Desktop-only. Unsupported files and unavailable links leave your current colors unchanged.
+
 ## 0.2.364
 
 - Jump straight to a sticker pack and load its stickers on demand. Use thumbnails for video stickers in the picker.

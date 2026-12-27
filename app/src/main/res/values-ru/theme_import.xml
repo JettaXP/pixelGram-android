@@ -1,0 +1,5 @@
+<resources>
+    <string name="preview_theme_in">Как тебе новая тема?</string>
+    <string name="preview_theme_out">Мне нравятся эти цвета!</string>
+    <string name="preview_theme_unavailable">Не удалось загрузить совместимую тему. Проверьте файл или откройте ссылку ещё раз.</string>
+</resources>

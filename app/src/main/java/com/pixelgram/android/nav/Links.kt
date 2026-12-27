@@ -72,7 +72,7 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
                         else -> InviteJoin.pending = InviteRequest(type.inviteLink, info)
                     }
                 }
-                is TdApi.InternalLinkTypeTheme -> com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.theme_desktop))
+                is TdApi.InternalLinkTypeTheme -> com.pixelgram.android.feature.chat.ThemePreview.open(type.themeName)
                 is TdApi.InternalLinkTypeBotStart -> {
                     val chat = runCatching { graph.td.send(TdApi.SearchPublicChat(type.botUsername)) }.getOrNull()
                     val bot = (chat?.type as? TdApi.ChatTypePrivate)?.userId

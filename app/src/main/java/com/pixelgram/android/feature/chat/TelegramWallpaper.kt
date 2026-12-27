@@ -53,6 +53,13 @@ internal fun TelegramWallpaper(graph: AppGraph, chat: TdApi.Chat?, files: Map<In
     val gift = (theme as? TdApi.ChatThemeGift)?.giftTheme
     val colors = if (dark) pair?.darkSettings ?: gift?.darkSettings else pair?.lightSettings ?: gift?.lightSettings
     val background = own?.background?.takeIf { named == null } ?: colors?.background
+    if (background == null && settings.chatWallpaper.isEmpty()) {
+        val imported = LocalImportedTheme.current
+        if (imported != null) {
+            androidx.compose.foundation.layout.Box(modifier.background(androidx.compose.ui.graphics.Color(imported.background)))
+            return
+        }
+    }
     if (background == null) {
         com.pixelgram.android.feature.settings.ChatWallpaper(settings.chatWallpaper, modifier)
         return

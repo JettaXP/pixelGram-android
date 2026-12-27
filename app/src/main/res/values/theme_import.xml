@@ -1,0 +1,5 @@
+<resources>
+    <string name="preview_theme_in">How does the new theme look?</string>
+    <string name="preview_theme_out">I like these colors!</string>
+    <string name="preview_theme_unavailable">Could not load a compatible theme. Check the file or try the link again.</string>
+</resources>

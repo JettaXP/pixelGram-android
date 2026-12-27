@@ -1306,7 +1306,11 @@ internal fun LinkPreviewCard(preview: TdApi.LinkPreview, files: Map<Int, String>
             .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(overlay)
-            .clickable { runCatching { uri.openUri(preview.url) } }
+            .clickable {
+                val theme = preview.type as? TdApi.LinkPreviewTypeTheme
+                if (theme != null) ThemePreview.open(preview.title, theme)
+                else runCatching { uri.openUri(preview.url) }
+            }
             .drawBehind { drawRect(androidx.compose.ui.graphics.Color.White, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), this.size.height)) }
             .padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

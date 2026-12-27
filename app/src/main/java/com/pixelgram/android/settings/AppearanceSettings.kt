@@ -93,6 +93,7 @@ data class AppearanceSettings(
     val wallpaperColors: Boolean = false,
     val wallpaperSeed: Int = 0,
     val themeSeed: Int = 0,
+    val importedTheme: String = "",
     val telegramTheme: String = "",
     val telegramDarkSeed: Int = 0,
     val chatWallpaper: String = "",
@@ -205,6 +206,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_threeLines = booleanPreferencesKey("three_lines")
         val K_wallpaperColors = booleanPreferencesKey("wallpaper_colors")
         val K_wallpaperSeed = intPreferencesKey("wallpaper_seed")
+        val Imported = stringPreferencesKey("imported_theme")
         val K_telegramTheme = stringPreferencesKey("telegram_theme")
         val K_telegramDarkSeed = intPreferencesKey("telegram_dark_seed")
         val K_themeSeed = intPreferencesKey("theme_seed")
@@ -299,7 +301,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
         val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_centerTitle, K_scrollChatTitles, K_hideSearch, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, K_touchWiz, K_playerCover, K_snow, K_translator)
         val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
-        val strings = listOf(CustomHeader, K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
+        val strings = listOf(Imported, CustomHeader, K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
 
     suspend fun exportValues(): Map<String, String> =
@@ -321,6 +323,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
     private class ChatThemeChoice(val name: String, val light: Int, val dark: Int) {
         fun applyTo(settings: AppearanceSettings) = settings.copy(
             telegramTheme = name,
+            importedTheme = "",
             themeSeed = light,
             telegramDarkSeed = dark,
             dynamicColor = name.isEmpty() && Build.VERSION.SDK_INT >= 31,
@@ -343,6 +346,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 context.store.edit { p ->
                     if (pendingTheme.value !== choice) return@edit
                     val next = choice.applyTo(read(p))
+                    p.remove(Keys.Imported)
                     p[Keys.K_telegramTheme] = name
                     p[Keys.K_themeSeed] = light
                     p[Keys.K_telegramDarkSeed] = dark
@@ -366,6 +370,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         threeLines = p[Keys.K_threeLines] ?: false,
         wallpaperColors = p[Keys.K_wallpaperColors] ?: false,
         wallpaperSeed = p[Keys.K_wallpaperSeed] ?: 0,
+        importedTheme = p[Keys.Imported].orEmpty(),
         telegramTheme = p[Keys.K_telegramTheme].orEmpty(),
         telegramDarkSeed = p[Keys.K_telegramDarkSeed] ?: 0,
         themeSeed = p[Keys.K_themeSeed] ?: 0,
@@ -487,6 +492,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                     requested.dynamicColor || requested.monochrome -> requested.copy(wallpaperColors = false)
                     else -> requested
                 }
+                p[Keys.Imported] = if (next.dynamicColor || next.monochrome || next.wallpaperColors) "" else next.importedTheme
                 p[Keys.Theme] = next.themeMode.name
                 p[Keys.K_settingsShapes] = next.settingsShapes
                 p[Keys.K_themeReplies] = next.themeReplies

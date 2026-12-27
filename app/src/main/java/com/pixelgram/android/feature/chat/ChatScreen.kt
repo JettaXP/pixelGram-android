@@ -1654,13 +1654,21 @@ internal fun MessageBubble(
     val bigEmoji = remember(message.text, message.entities, message.content, prefs.largeEmoji) { if (prefs.largeEmoji) bigEmoji(message) else null }
     val zalgo = prefs.zalgoFilter && remember(message.text) { com.pixelgram.android.util.stripZalgo(message.text) != message.text }
     val bare = !zalgo && (bigEmoji != null || message.content is TdApi.MessageSticker || message.content is TdApi.MessageAnimatedEmoji || message.content is TdApi.MessageVideoNote)
-    val baseContainer = if (bare) Color.Transparent else if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val imported = LocalImportedTheme.current
+    val baseContainer = when {
+        bare -> Color.Transparent
+        imported != null -> Color(if (message.outgoing) imported.outgoing else imported.incoming)
+        message.outgoing -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     val container by androidx.compose.animation.animateColorAsState(
         if (highlighted) androidx.compose.ui.graphics.lerp(baseContainer, MaterialTheme.colorScheme.tertiary, 0.35f) else baseContainer,
         MaterialTheme.motionScheme.slowEffectsSpec(),
         label = "highlight",
     )
-    val onContainer = if (message.outgoing) {
+    val onContainer = if (imported != null && !bare) {
+        Color(if (message.outgoing) imported.outgoingText else imported.incomingText)
+    } else if (message.outgoing) {
         if (baseContainer.luminance() > 0.5f) Color(0xFF1B1B1B) else MaterialTheme.colorScheme.onPrimaryContainer
     } else MaterialTheme.colorScheme.onSurface
     val selectionTint by androidx.compose.animation.animateColorAsState(
@@ -2132,8 +2140,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
     val context = LocalContext.current
     val backup = com.pixelgram.android.settings.Backup.isBackup(document.fileName)
     val apk = document.fileName.endsWith(".apk", ignoreCase = true)
-    val themeFile = document.fileName.endsWith(".atttheme", ignoreCase = true) || document.fileName.endsWith(".attheme", ignoreCase = true)
-    var themePreview by remember { mutableStateOf<File?>(null) }
+    val themeFile = isThemeDocument(document)
     var importing by remember { mutableStateOf<File?>(null) }
     val snapshot by graph.store.snapshot.collectAsState()
     val fileId = document.document.id
@@ -2163,7 +2170,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
     val open: (String) -> Unit = { file ->
         when {
             iconPack -> packUri = android.net.Uri.fromFile(File(file))
-            themeFile -> themePreview = File(file)
+            themeFile -> ThemePreview.open(document)
             backup -> importing = File(file)
             DocumentViewer.accepts(document.fileName) -> DocumentViewer.path = file
             else -> runCatching {
@@ -2182,6 +2189,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
                     pendingPack = false
                     graph.store.cancelDownload(fileId)
                 }
+                themeFile -> ThemePreview.open(document)
                 path != null -> open(path)
                 downloading -> graph.store.cancelDownload(fileId)
                 iconPack -> pendingPack = true
@@ -2275,69 +2283,6 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
             if (result != null) android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    themePreview?.let { file ->
-        ThemePreviewSheet(document.fileName.substringBeforeLast('.'), file) { themePreview = null }
-    }
-}
-
-@Composable
-private fun ThemePreviewSheet(name: String, file: File, onClose: () -> Unit) {
-    val colors = remember(file) {
-        val map = HashMap<String, Long>()
-        file.readLines().forEach { line ->
-            val key = line.substringBefore('=').trim()
-            val value = line.substringAfter('=', "").trim().removePrefix("#")
-            val argb = when (value.length) {
-                6 -> value.toLongOrNull(16)?.let { 0xFF000000L or it }
-                8 -> value.toLongOrNull(16)
-                else -> null
-            }
-            if (key.isNotEmpty() && argb != null) map[key] = argb
-        }
-        map
-    }
-    val desktop = stringResource(R.string.theme_desktop)
-    val bg = colors["chat_bg"] ?: colors["chat_msg_bg"] ?: colors["background"] ?: colors["bg"] ?: 0xFF161C21L
-    val inBubble = colors["in_bubble_bg"] ?: colors["in_bubble"] ?: 0xFF212B31L
-    val outBubble = colors["out_bubble_bg"] ?: colors["out_bubble"] ?: 0xFF2B5278L
-    val accent = colors["accent"] ?: colors["in_bubble_text"] ?: 0xFF5AA9E6L
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(stringResource(R.string.theme_preview_title)) },
-        text = {
-            Column {
-                Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                Column(
-                    Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).background(Color(bg)),
-                ) {
-                    listOf(
-                        Triple("Eva Summer", "Reminds me of a Chinese proverb…", false),
-                        Triple("Mike Apple", "hey, I've updated the source code.", true),
-                    ).forEach { (author, text2, out) ->
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = if (out) Arrangement.End else Arrangement.Start) {
-                            Box(
-                                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(if (out) outBubble else inBubble)).padding(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Column {
-                                    Text(author, style = MaterialTheme.typography.labelSmall, color = Color(accent))
-                                    Text(text2, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFFFFFL))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                com.pixelgram.android.ui.components.Notice.show(desktop)
-                onClose()
-            }) { Text(stringResource(R.string.action_apply)) }
-        },
-        dismissButton = { OutlinedButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } },
-    )
 }
 
 internal fun musicDocument(content: TdApi.MessageContent): TdApi.Audio? {
