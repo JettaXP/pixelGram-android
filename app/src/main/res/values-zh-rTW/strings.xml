@@ -324,6 +324,7 @@
     <string name="player_lyrics_api_soon">即將推出</string>
     <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
     <string name="player_touchwiz_sub">為沒有封面的歌曲使用三星插圖</string>
+    <string name="player_crystal_sub">為此裝置播放的所有音樂套用 PFB 卷積</string>
     <string name="player_cover_colors">封面配色</string>
     <string name="player_cover_colors_sub">根據曲目封面為播放器配色</string>
     <string name="player_format">格式</string>

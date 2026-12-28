@@ -1740,4 +1740,5 @@
     <string name="font_filter">按类别筛选</string>
     <string name="font_all">全部类别</string>
     <string name="font_no_results">未找到字体</string>
+    <string name="player_crystal_sub">为本设备播放的所有音乐应用 PFB 卷积</string>
 </resources>

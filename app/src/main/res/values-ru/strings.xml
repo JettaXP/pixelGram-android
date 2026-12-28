@@ -1874,4 +1874,5 @@
     <string name="music_access">Разрешить доступ к музыке</string>
     <string name="music_search">Поиск музыки</string>
     <string name="music_all">Показать все</string>
+    <string name="player_crystal_sub">Применять свёртку PFB ко всей музыке на этом устройстве</string>
 </resources>

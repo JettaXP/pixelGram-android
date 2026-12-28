@@ -1806,4 +1806,5 @@
     <string name="python_remove">Видалити Python та всі встановлені пакети?</string>
     <string name="python_libraries">Встановлені бібліотеки</string>
     <string name="posting_restricted">Цей відправник не може писати в чаті. Виберіть інший акаунт або канал.</string>
+    <string name="player_crystal_sub">Застосовувати згортку PFB до всієї музики на цьому пристрої</string>
 </resources>

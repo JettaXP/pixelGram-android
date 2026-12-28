@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.366
+
+- Turn on Crystal Sound in Player settings to apply the PFB convolution filter to music played on this device. The effect starts off and remembers your choice.
+- Align the rounded highlight with the queue artwork and slightly reduce the cover beside the track title.
+
 ## 0.2.365
 
 - Preview Telegram themes from links and Android theme files in full screen. Apply the accent, light or dark mode and chat colors.

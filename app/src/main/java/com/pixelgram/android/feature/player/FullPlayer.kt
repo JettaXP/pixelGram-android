@@ -310,13 +310,13 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val slot by animateDpAsState(if (FullPlayer.view != PlayerView.Cover) 68.dp else 0.dp, spring(dampingRatio = 0.68f, stiffness = 260f), label = "slot")
-                        Box(Modifier.width(slot).height(56.dp)) {
+                        val slot by animateDpAsState(if (FullPlayer.view != PlayerView.Cover) 62.dp else 0.dp, spring(dampingRatio = 0.68f, stiffness = 260f), label = "slot")
+                        Box(Modifier.width(slot).height(56.dp), contentAlignment = Alignment.CenterStart) {
                             androidx.compose.animation.AnimatedVisibility(FullPlayer.view != PlayerView.Cover, enter = fadeIn(), exit = fadeOut()) {
                                 SmallCover(
                                     audio,
                                     coverPath,
-                                    56.dp,
+                                    50.dp,
                                     with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
                                 )
                             }
@@ -639,7 +639,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                         scaleX = 1f + elevation * 0.03f
                         scaleY = 1f + elevation * 0.03f
                         shadowElevation = elevation * 12f
-                        shape = RoundedCornerShape(18.dp)
+                        shape = RoundedCornerShape(24.dp)
                         clip = true
                     }
                     .fillMaxWidth()
@@ -881,7 +881,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
-                position = com.pixelgram.android.ui.components.segmentPosition(0, 3),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, 4),
                 icon = Icons.Rounded.Lyrics,
                 enabled = false,
                 pill = true,
@@ -890,7 +890,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_cover_colors),
                 appearance.playerCoverColors,
                 { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(1, 3),
+                com.pixelgram.android.ui.components.segmentPosition(1, 4),
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
             )
@@ -898,9 +898,18 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_touchwiz),
                 appearance.touchWizArtworks,
                 { value -> graph.appearance.update { it.copy(touchWizArtworks = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(2, 3),
+                com.pixelgram.android.ui.components.segmentPosition(2, 4),
                 stringResource(R.string.player_touchwiz_sub),
                 icon = Icons.Rounded.MusicNote,
+            )
+            val crystal by graph.music.crystalSound.collectAsState()
+            com.pixelgram.android.ui.components.SettingsSwitch(
+                "Crystal Sound",
+                crystal,
+                graph.music::setCrystalSound,
+                com.pixelgram.android.ui.components.segmentPosition(3, 4),
+                stringResource(R.string.player_crystal_sub),
+                icon = Icons.Rounded.Tune,
             )
             }
         }

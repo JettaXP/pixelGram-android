@@ -139,8 +139,28 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         if (settled) stateFlow.update { it.copy(playing = cast.playing || it.loading, position = cast.position) }
     }
 
+    private val effects = context.getSharedPreferences("music_effects", Context.MODE_PRIVATE)
+    private val crystal = MutableStateFlow(effects.getBoolean("crystal_sound", false))
+    val crystalSound = crystal.asStateFlow()
+
+    fun setCrystalSound(value: Boolean) {
+        crystal.value = value
+        effects.edit().putBoolean("crystal_sound", value).apply()
+    }
+
     private val exo: ExoPlayer by lazy {
-        ExoPlayer.Builder(context)
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
+                val processor = CrystalProcessor({
+                    context.resources.openRawResource(com.pixelgram.android.R.raw.crystal_sound).use { it.readBytes() }
+                }, { crystal.value })
+                return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessors(arrayOf(processor))
+                    .build()
+            }
+        }
+        ExoPlayer.Builder(context, renderers)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
