@@ -1,8 +1,5 @@
 package com.pixelgram.android.feature.main
 
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -53,7 +50,6 @@ import com.pixelgram.android.ui.components.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -135,15 +131,13 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
     if (creatingGroup) {
         com.pixelgram.android.feature.chats.NewChatDialog(graph, navigator, false) { creatingGroup = false }
     }
-    Box(Modifier.fillMaxSize()) {
-    ModalNavigationDrawer(
+    SideDrawer(
         gesturesEnabled = (shellPrefs.showDrawer || drawer.isOpen) && !com.pixelgram.android.feature.chats.ChatSelection.active,
         drawerState = drawer,
         drawerContent = {
             DrawerContent(
                 graph = graph,
                 open = drawer.isOpen,
-                drawerState = drawer,
                 onItem = { item ->
                     scope.launch { drawer.close() }
                     when (item) {
@@ -264,31 +258,6 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                 }
         }
     }
-    val scrimShown = drawer.isOpen || drawer.targetValue == DrawerValue.Open
-    if (scrimShown) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(start = DrawerWidth)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        var moved = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { change ->
-                                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                                change.consume()
-                            }
-                            if (event.changes.none { it.pressed }) break
-                        }
-                        if (!moved) scope.launch { drawer.close() }
-                    }
-                },
-        )
-    }
-    }
 }
 
 internal data class MainTabItem(val tab: MainTab, val selectedIcon: ImageVector, val icon: ImageVector, val label: String, val badge: Int = 0)
@@ -373,7 +342,7 @@ internal fun MainNavBar(style: NavBarStyle, tabs: List<MainTabItem>, selected: M
 private typealias DrawerItem = com.pixelgram.android.settings.DrawerEntry
 
 @Composable
-internal fun DrawerContent(graph: AppGraph, open: Boolean, drawerState: androidx.compose.material3.DrawerState = rememberDrawerState(DrawerValue.Closed), onItem: (DrawerItem) -> Unit) {
+internal fun DrawerContent(graph: AppGraph, open: Boolean, onItem: (DrawerItem) -> Unit) {
     val snapshot by graph.store.snapshot.collectAsState()
     val appearance by graph.appearance.state.collectAsState()
     val me = snapshot.users[snapshot.meId]
@@ -382,7 +351,7 @@ internal fun DrawerContent(graph: AppGraph, open: Boolean, drawerState: androidx
     val banner = banners[snapshot.meId]
     val accountsContext = androidx.compose.ui.platform.LocalContext.current
     var accountsOpen by remember { mutableStateOf(com.pixelgram.android.account.Accounts.drawerOpen(accountsContext)) }
-    ModalDrawerSheet(drawerState = drawerState, modifier = Modifier.width(DrawerWidth)) {
+    ModalDrawerSheet(modifier = Modifier.width(DrawerWidth), drawerShape = androidx.compose.ui.graphics.RectangleShape) {
         androidx.compose.material3.Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
