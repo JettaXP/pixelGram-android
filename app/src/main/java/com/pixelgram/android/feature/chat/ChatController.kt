@@ -458,8 +458,16 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                     .readThrough(update.lastReadInboxMessageId)
                 refreshTopicCount()
             } else return
-            is TdApi.UpdateChatReadInbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
-                ui.value = ui.value.readThrough(update.lastReadInboxMessageId, update.unreadCount)
+            is TdApi.UpdateChatReadInbox -> if (threadId == 0L && update.chatId == chatId) {
+                when {
+                    topicId == 0 -> ui.value = ui.value.readThrough(update.lastReadInboxMessageId, update.unreadCount)
+                    update.unreadCount == 0 -> {
+                        topicRefresh?.cancel()
+                        ui.value = ui.value.readThrough(maxOf(ui.value.lastReadInbox, update.lastReadInboxMessageId), 0)
+                    }
+                    // A nonzero forum total includes other topics.
+                    else -> refreshTopicCount()
+                }
             } else return
             is TdApi.UpdateChatReadOutbox -> if (topicId == 0 && threadId == 0L && update.chatId == chatId) {
                 readOutbox = update.lastReadOutboxMessageId

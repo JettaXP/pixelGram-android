@@ -222,6 +222,26 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
     private val mentionChanges = kotlinx.coroutines.flow.MutableSharedFlow<Long>(extraBufferCapacity = 32, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     internal val mentionRefreshes: kotlinx.coroutines.flow.SharedFlow<Long> = mentionChanges
 
+    private val forumRefreshes = mutableMapOf<Long, kotlinx.coroutines.Job>()
+
+    private fun refreshForumUnread(chatId: Long) {
+        val chat = chats[chatId] ?: return
+        if (chat.unreadCount == 0) return
+        forumRefreshes.remove(chatId)?.cancel()
+        forumRefreshes[chatId] = scope.launch(worker) {
+            kotlinx.coroutines.delay(180)
+            forumRefreshes.remove(chatId)
+            val before = chat.unreadCount
+            val cursor = chat.lastReadInboxMessageId
+            val latest = try { td.send(TdApi.GetChat(chatId)) } catch (_: TdException) { return@launch }
+            if (chats[chatId] !== chat || chat.unreadCount != before || chat.lastReadInboxMessageId != cursor ||
+                latest.lastReadInboxMessageId < cursor) return@launch
+            chat.lastReadInboxMessageId = latest.lastReadInboxMessageId
+            chat.unreadCount = latest.unreadCount
+            if (before != chat.unreadCount) touch()
+        }
+    }
+
     internal fun voiceStarted(chatId: Long, messageId: Long, outgoing: Boolean) {
         if (outgoing || chatId == 0L || messageId <= 0L) return
         scope.launch(worker) {
@@ -290,7 +310,9 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
                 for (position in update.positions) setPosition(it, position)
             }
             is TdApi.UpdateChatPosition -> chats[update.chatId]?.let { setPosition(it, update.position) }
+            is TdApi.UpdateForumTopic -> { refreshForumUnread(update.chatId); return }
             is TdApi.UpdateChatReadInbox -> chats[update.chatId]?.let {
+                forumRefreshes.remove(update.chatId)?.cancel()
                 it.lastReadInboxMessageId = update.lastReadInboxMessageId
                 it.unreadCount = update.unreadCount
             }

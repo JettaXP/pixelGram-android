@@ -129,6 +129,10 @@ class ChatDeliveryTest {
             val state = withTimeout(5000) { chat.state.first { it.unreadCount == 178 } }
             assertEquals(51L, state.lastReadInbox)
             assertEquals(42L, state.unreadAnchor)
+            graph.td.emit(TdApi.UpdateChatReadInbox(624, 400, 0))
+            val read = withTimeout(5000) { chat.state.first { it.unreadCount == 0 } }
+            assertEquals(400L, read.lastReadInbox)
+            assertEquals(42L, read.unreadAnchor)
         } finally {
             chat.close()
             graph.scope.cancel()

@@ -1,7 +1,8 @@
 package com.pixelgram.android.feature.chats
 
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.conflate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -53,11 +54,24 @@ import org.drinkless.tdlib.TdApi
 @Composable
 internal fun forumTopics(graph: AppGraph, chatId: Long, revision: Int = 0): List<TdApi.ForumTopic>? {
     val topics by produceState<List<TdApi.ForumTopic>?>(null, graph, chatId, revision) {
+        val readThrough = mutableMapOf<Int, Long>()
+        var forumRead = 0L
         suspend fun refresh() {
             runCatching { graph.td.send(TdApi.GetForumTopics(chatId, "", 0, 0, 0, 100)).topics.toList() }
-                .onSuccess { value = it }.onFailure { if (value == null) value = emptyList() }
+                .onSuccess { page ->
+                    value = page.map { topic ->
+                        val cursor = maxOf(forumRead, readThrough[topic.info.forumTopicId] ?: 0L, topic.lastReadInboxMessageId)
+                        // A cached page can trail the read event. Never clear a newer message.
+                        if (topic.unreadCount == 0 || cursor == 0L || (topic.lastMessage?.id ?: Long.MAX_VALUE) > cursor) topic
+                        else with(topic) {
+                            TdApi.ForumTopic(info, lastMessage, order, isPinned, 0, cursor,
+                                lastReadOutboxMessageId, unreadMentionCount, unreadReactionCount, unreadPollVoteCount,
+                                notificationSettings, draftMessage)
+                        }
+                    }
+                }.onFailure { if (value == null) value = emptyList() }
         }
-        val changes = graph.td.updates.filter { update ->
+        val changes = graph.td.updates.onSubscription { refresh() }.filter { update ->
             when (update) {
                 is TdApi.UpdateForumTopic -> update.chatId == chatId
                 is TdApi.UpdateForumTopicInfo -> update.info.chatId == chatId
@@ -66,9 +80,17 @@ internal fun forumTopics(graph: AppGraph, chatId: Long, revision: Int = 0): List
                 is TdApi.UpdateDeleteMessages -> update.chatId == chatId
                 else -> false
             }
+        }.onEach { event ->
+            when (event) {
+                is TdApi.UpdateForumTopic -> readThrough[event.forumTopicId] = maxOf(
+                    readThrough[event.forumTopicId] ?: 0L, event.lastReadInboxMessageId)
+                is TdApi.UpdateChatReadInbox -> if (event.unreadCount == 0) {
+                    forumRead = maxOf(forumRead, event.lastReadInboxMessageId)
+                }
+            }
         }
         kotlinx.coroutines.flow.merge(changes, graph.store.mentionRefreshes.filter { it == chatId })
-            .conflate().onStart { refresh() }.collect {
+            .conflate().collect {
                 kotlinx.coroutines.delay(150)
                 refresh()
             }
