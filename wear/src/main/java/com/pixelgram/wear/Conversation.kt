@@ -37,7 +37,11 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
     var reload by remember { mutableIntStateOf(0) }
     var older by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
-    var panel by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var awaitingText by remember(room) { mutableStateOf(false) }
+    fun write() {
+        awaitingText = true
+        compose()
+    }
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
     fun merge(page: List<T.Message>) {
         messages = (page + messages).distinctBy { it.id }.sortedByDescending { it.id }
@@ -63,7 +67,7 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
     }
     fun submit(body: String) {
         if (body.isBlank()) return
-        panel = false
+        awaitingText = false
         scope.launch {
             bot.attempt {
                 bot.post(room, body)
@@ -72,22 +76,21 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
         }
     }
     LaunchedEffect(reply) {
-        if (panel && reply.isNotBlank()) { clear(); submit(reply) }
+        if (awaitingText && reply.isNotBlank()) { clear(); submit(reply) }
     }
     val groups = remember(messages) { albums(messages) }
     Box(Modifier.fillMaxSize().pointerInput(room) {
         if (!room.writable) return@pointerInput
         var distance = 0f
         detectHorizontalDragGestures(onDragStart = { distance = 0f },
-            onDragEnd = { if (distance < -size.width * .2f) panel = true }) { change, dx ->
+            onDragEnd = { if (distance < -size.width * .2f) write() }) { change, dx ->
             distance += dx
             if (distance < 0) change.consume()
         }
     }) {
         Page(state, reverse = true) {
-            item { ChildButton(onClick = { if (room.writable) panel = true else reload++ },
-                label = { Line(if (room.writable) "Reply" else "Refresh") }) }
-            item { Line(room.title) }
+            if (room.writable) item { Spacer(Modifier.height(46.dp)) }
+            else item { ChildButton(onClick = { reload++ }, label = { Text("Refresh") }) }
             if (bot.error.isNotEmpty()) item { Action(bot.error + " · Retry") { reload++ } }
             if (groups.isEmpty()) item { Text("No messages yet") }
             items(groups.size, key = { groups[it].first().id }) { index ->
@@ -151,7 +154,15 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
                 }
             }
         }
-        if (panel) ComposePanel(bot, room, compose, ::submit) { panel = false }
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 24.dp).fillMaxWidth(.62f)
+            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(room.title, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (room.writable) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) {
+            ReplyControls(bot, room, ::write)
+        }
     }
 }
 

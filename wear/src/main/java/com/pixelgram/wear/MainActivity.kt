@@ -1,6 +1,10 @@
 package com.pixelgram.wear
 
 import android.app.RemoteInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.wear.input.RemoteInputIntentHelper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -81,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 val ready = bot.stage == "ready"
                 fun compose() {
                     input.launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also {
-                        RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(RemoteInput.Builder("reply").setLabel("Reply").build()))
+                        RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(RemoteInput.Builder("reply").setLabel("Message").setAllowFreeFormInput(true).build()))
                     })
                 }
                 LaunchedEffect(ready) {
@@ -238,22 +242,70 @@ internal suspend fun WatchTelegram.attempt(action: suspend () -> Unit) {
 
 @Composable
 private fun Rooms(bot: WatchTelegram, settings: () -> Unit, open: (Room) -> Unit) {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val folders = bot.folders
+    val folder = if (selected == archive.id) archive else folders.find { it.id == selected } ?: allChats
+    androidx.activity.compose.BackHandler(selected != 0) { selected = 0 }
+    key(folder.id) {
+        FolderPage(bot, folder, folders, { selected = it }, settings, open)
+    }
+}
+
+@Composable
+internal fun FolderPicker(folders: List<Folder>, folder: Folder, select: (Int) -> Unit, content: @Composable () -> Unit) {
+    val index = folders.indexOf(folder)
+    fun move(step: Int) {
+        if (folder == archive) select(0)
+        else folders.getOrNull(index + step)?.let { select(it.id) }
+    }
+    Box(Modifier.fillMaxSize().pointerInput(folders, index) {
+        var dx = 0f
+        detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+            if (kotlin.math.abs(dx) >= size.width * .18f) move(if (dx < 0) 1 else -1)
+        }) { change, amount -> dx += amount; change.consume() }
+    }) {
+        content()
+        Row(Modifier.align(Alignment.TopCenter).padding(top = 23.dp).fillMaxWidth(.68f)
+            .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (folder == archive || folders.size > 1) IconButton(onClick = { move(-1) },
+                enabled = index != 0, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.ChevronLeft, "Previous folder", Modifier.size(16.dp))
+            }
+            Text(folder.title, Modifier.weight(1f).padding(vertical = 5.dp), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (folders.size > 1 && folder != archive) IconButton(onClick = { move(1) },
+                enabled = index < folders.lastIndex, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.ChevronRight, "Next folder", Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPage(bot: WatchTelegram, folder: Folder, folders: List<Folder>, select: (Int) -> Unit,
+                       settings: () -> Unit, open: (Room) -> Unit) {
     var rooms by remember { mutableStateOf(emptyList<Room>()) }
     var limit by remember { mutableIntStateOf(20) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(limit, retry) {
+        val list = folder.list()
         bot.attempt {
-            runCatching { bot.send(T.LoadChats(T.ChatListMain(), limit)) }
-            rooms = bot.chats(limit)
+            runCatching { bot.send(T.LoadChats(list, limit)) }
+            rooms = bot.chats(list, limit)
         }
         bot.changes.conflate().collect {
             delay(700)
-            bot.attempt { rooms = bot.chats(limit) }
+            bot.attempt { rooms = bot.chats(list, limit) }
         }
     }
-    Page {
-        item { Text("pixelGram") }
-        item { ChildButton(onClick = settings, label = { Text("Settings") }) }
+    FolderPicker(folders, folder, select) {
+      Page {
+        item { Spacer(Modifier.height(40.dp)) }
+        if (folder == allChats) item {
+            FilledTonalButton(onClick = { select(archive.id) }, modifier = Modifier.fillMaxWidth(),
+                icon = { Icon(Icons.Rounded.Archive, null) }, label = { Line(archive.title) })
+        }
         if (bot.error.isNotBlank()) item { Action("Retry · " + bot.error) { retry++ } }
         if (rooms.isEmpty()) item { Action("Refresh chats") { retry++ } }
         items(rooms.size, key = { rooms[it].id }) { i ->
@@ -273,5 +325,7 @@ private fun Rooms(bot: WatchTelegram, settings: () -> Unit, open: (Room) -> Unit
             )
         }
         if (rooms.size >= limit) item { Action("More chats") { limit += 20 } }
+        item { ChildButton(onClick = settings, label = { Text("Settings") }) }
+      }
     }
 }

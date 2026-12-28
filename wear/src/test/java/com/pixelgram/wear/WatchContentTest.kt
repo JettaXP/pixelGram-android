@@ -13,27 +13,42 @@ import org.drinkless.tdlib.TdApi as T
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w227dp-h227dp-round-xhdpi", application = android.app.Application::class)
+@Config(sdk = [36], qualifiers = "w204dp-h204dp-round-301dpi", application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WatchContentTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun swipeLeftOffersThreeReplyModes() {
+    @Test fun swipeLeftAndTextOpenSystemInput() {
+        var requests = 0
         rule.setContent {
             OledTheme {
                 androidx.wear.compose.material3.AppScaffold {
                     Conversation(WatchTelegram.get(androidx.compose.ui.platform.LocalContext.current),
-                        Room(42, "Demo"), "", {}, {}, {})
+                        Room(42, "Demo"), "", { requests++ }, {}, {})
                 }
             }
         }
+        rule.onNodeWithText("Aa").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Record voice").assertIsDisplayed()
         rule.onRoot().performTouchInput { swipeLeft() }
-        listOf("Emoji", "Record voice", "Write message").forEach {
-            rule.onNodeWithContentDescription(it).assertIsDisplayed()
-        }
+        rule.runOnIdle { Assert.assertEquals(2, requests) }
         val file = File("build/screens/wear-reply.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun folderSwipeAndArrow() {
+        val folders = listOf(allChats, Folder(4, "DM"))
+        val selected = androidx.compose.runtime.mutableStateOf(allChats)
+        rule.setContent {
+            OledTheme {
+                FolderPicker(folders, selected.value, { id -> selected.value = folders.first { it.id == id } }) {}
+            }
+        }
+        rule.onRoot().performTouchInput { swipeLeft() }
+        rule.onNodeWithText("DM").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Previous folder").performClick()
+        rule.onNodeWithText("All Chats").assertIsDisplayed()
     }
 
     @Test fun loginQr() {

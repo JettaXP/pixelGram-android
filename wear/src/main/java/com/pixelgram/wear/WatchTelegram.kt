@@ -12,6 +12,16 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal data class Folder(val id: Int, val title: String) {
+    fun list(): T.ChatList = when (id) {
+        0 -> T.ChatListMain()
+        -1 -> T.ChatListArchive()
+        else -> T.ChatListFolder(id)
+    }
+}
+internal val allChats = Folder(0, "All Chats")
+internal val archive = Folder(-1, "Archived Chats")
+
 internal data class Room(val id: Long, val title: String, val preview: String = "", val photo: T.File? = null,
                          val thread: Long = 0, val writable: Boolean = true, val voice: Boolean = true)
 
@@ -73,6 +83,8 @@ internal class WatchTelegram private constructor(private val context: Context) {
         private set
     var qr by mutableStateOf("")
     var error by mutableStateOf("")
+    var folders by mutableStateOf(listOf(allChats))
+        private set
     val changes = MutableSharedFlow<Long>(extraBufferCapacity = 32)
     private var online = false
 
@@ -143,6 +155,7 @@ internal class WatchTelegram private constructor(private val context: Context) {
                         is T.AuthorizationStateLoggingOut, is T.AuthorizationStateClosing -> stage = "loading"
                         is T.AuthorizationStateClosed -> {
                             prefs.edit().remove("connected").apply()
+                            folders = listOf(allChats)
                             cancelling = false
                             client = null
                             qr = ""
@@ -151,6 +164,11 @@ internal class WatchTelegram private constructor(private val context: Context) {
                         else -> error = "Finish signing in on your phone and retry"
                     }
                 } catch (e: Exception) { error = e.message.orEmpty() }
+            }
+            is T.UpdateChatFolders -> scope.launch {
+                folders = event.chatFolders.map { Folder(it.id, it.name.text.text) }.toMutableList().apply {
+                    add(event.mainChatListPosition.coerceIn(0, size), allChats)
+                }
             }
             is T.UpdateNewMessage -> changes.tryEmit(event.message.chatId)
             is T.UpdateChatLastMessage -> changes.tryEmit(event.chatId)
@@ -170,8 +188,7 @@ internal class WatchTelegram private constructor(private val context: Context) {
         }
     }
 
-    suspend fun chats(limit: Int): List<Room> = coroutineScope {
-        val main = T.ChatListMain()
+    suspend fun chats(main: T.ChatList, limit: Int): List<Room> = coroutineScope {
         val ids = send(T.GetChats(main, limit)).chatIds
         ids.map { id -> async {
             val chat = send(T.GetChat(id))

@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,39 +22,34 @@ import org.drinkless.tdlib.TdApi as T
 import java.io.File
 
 @Composable
-internal fun ComposePanel(bot: WatchTelegram, room: Room, text: () -> Unit, send: (String) -> Unit, close: () -> Unit) {
-    var mode by remember { mutableStateOf("choose") }
+internal fun ReplyControls(bot: WatchTelegram, room: Room, text: () -> Unit) {
+    var mode by remember { mutableStateOf("idle") }
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         mode = if (it) "record" else "denied"
     }
-    BackHandler { if (mode == "choose") close() else mode = "choose" }
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        when (mode) {
-            "emoji" -> Page {
-                item { Text("Emoji") }
-                for (line in listOf("👍 ❤️ 😂", "🔥 😍 👏", "🙏 🤔 😢", "🎉 👋 😁")) item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        line.split(" ").forEach { emoji ->
-                            FilledTonalIconButton(onClick = { send(emoji) }) { Text(emoji) }
-                        }
-                    }
-                }
+    if (mode == "idle") {
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(onClick = text, modifier = Modifier.size(36.dp)) {
+                Text("Aa", style = MaterialTheme.typography.labelMedium)
             }
-            "record" -> VoiceRecorder(bot, room, close)
-            "denied" -> Text("Microphone access required", Modifier.padding(32.dp))
-            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Line("Reply")
-                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilledTonalIconButton(onClick = { mode = "emoji" }) { Icon(Icons.Rounded.EmojiEmotions, "Emoji") }
-                    FilledTonalIconButton(enabled = room.voice, onClick = {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                            mode = "record"
-                        else permission.launch(Manifest.permission.RECORD_AUDIO)
-                    }) { Icon(Icons.Rounded.Mic, "Record voice") }
-                    FilledIconButton(onClick = text) { Icon(Icons.Rounded.Keyboard, "Write message") }
+            if (room.voice) FilledIconButton(onClick = {
+                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                    mode = "record"
+                else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Mic, "Record voice", Modifier.size(18.dp)) }
+        }
+    } else {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { mode = "idle" },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                if (mode == "record") VoiceRecorder(bot, room) { mode = "idle" }
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Microphone access required", Modifier.padding(horizontal = 24.dp))
+                    ChildButton(onClick = { mode = "idle" }, label = { Text("Close") })
                 }
-                ChildButton(onClick = close, label = { Text("Cancel") })
             }
         }
     }
