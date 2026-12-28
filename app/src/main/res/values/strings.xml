@@ -1820,4 +1820,12 @@
     <string name="video_restore_audio">Restore video sound</string>
     <string name="send_text_file">Send as file · message.txt</string>
     <string name="player_animated_background">Animated background</string>
+    <string name="geo_point">Send selected location</string>
+    <string name="geo_center">My location</string>
+    <string name="geo_share">Share live location…</string>
+    <string name="geo_updates">Updates as you move</string>
+    <string name="geo_map">Tap the map to select a location</string>
+    <string name="geo_no_map">Map unavailable</string>
+    <string name="geo_unavailable">Check location services and app permissions.</string>
+    <string name="geo_duration">How long should your current location be visible in “%1$s”, even when the app is in the background?</string>
 </resources>

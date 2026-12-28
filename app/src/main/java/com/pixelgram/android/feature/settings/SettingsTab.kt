@@ -74,23 +74,25 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
     var showQr by remember { mutableStateOf(false) }
     me?.username?.takeIf { showQr }?.let { name -> com.pixelgram.android.feature.profile.ProfileQrSheet(name) { showQr = false } }
     val pickAvatar = com.pixelgram.android.feature.profile.rememberAvatarPicker(graph)
-    Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0)) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            com.pixelgram.android.feature.profile.ProfileHeader(
-                graph = graph,
-                userId = snapshot.meId,
-                title = me?.name.orEmpty(),
-                subtitle = me?.username?.let { "@$it" },
-                photoFileId = me?.bigPhotoFileId ?: 0,
-                minithumb = me?.minithumb,
-                verified = me?.verified == true,
-                showCamera = true,
-                onAvatarClick = pickAvatar,
-                topStart = {
+    val scroll = rememberScrollState()
+    val scrolled by remember { androidx.compose.runtime.derivedStateOf { scroll.value > 0 } }
+    Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        topBar = {
+            androidx.compose.material3.TopAppBar(
+                title = {
+                    androidx.compose.animation.AnimatedVisibility(scrolled) {
+                        Text(stringResource(R.string.tab_settings))
+                    }
+                },
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (scrolled) MaterialTheme.colorScheme.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent,
+                ),
+                navigationIcon = {
                     if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                     else if (onOpenDrawer != null) IconButton(onClick = onOpenDrawer) { Icon(Icons.Rounded.Menu, stringResource(R.string.action_menu)) }
                 },
-                topEnd = {
+                actions = {
                     Row {
                         if (me?.username != null) IconButton(onClick = { showQr = true }) { Icon(Icons.Rounded.QrCode2, stringResource(R.string.profile_qr)) }
                         Box {
@@ -104,6 +106,20 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                         }
                     }
                 },
+            )
+        },
+    ) { _ ->
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            com.pixelgram.android.feature.profile.ProfileHeader(
+                graph = graph,
+                userId = snapshot.meId,
+                title = me?.name.orEmpty(),
+                subtitle = me?.username?.let { "@$it" },
+                photoFileId = me?.bigPhotoFileId ?: 0,
+                minithumb = me?.minithumb,
+                verified = me?.verified == true,
+                showCamera = true,
+                onAvatarClick = pickAvatar,
             )
             if (me != null) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {

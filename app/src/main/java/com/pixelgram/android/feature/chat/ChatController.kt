@@ -1091,29 +1091,11 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         })
     }
 
-    @android.annotation.SuppressLint("MissingPermission")
-    fun sendLocation(context: android.content.Context, livePeriod: Int) {
-        val manager = context.getSystemService(android.location.LocationManager::class.java) ?: return
-        val provider = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER).firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
-            ?: android.location.LocationManager.PASSIVE_PROVIDER
-        val send: (android.location.Location) -> Unit = { location ->
-            val point = TdApi.Location(location.latitude, location.longitude, location.accuracy.toDouble())
-            sendContent(
-                if (livePeriod > 0) TdApi.InputMessageLiveLocation(TdApi.LiveLocation(point, livePeriod, 0, 0))
-                else TdApi.InputMessageLocation(point),
-            )
-        }
-        val last = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            runCatching {
-                manager.getCurrentLocation(provider, null, context.mainExecutor) { location -> (location ?: last)?.let(send) }
-            }.onFailure { last?.let(send) }
-        } else {
-            last?.let(send) ?: runCatching {
-                @Suppress("DEPRECATION")
-                manager.requestSingleUpdate(provider, { location -> send(location) }, android.os.Looper.getMainLooper())
-            }
-        }
+    fun sendLocation(point: TdApi.Location, livePeriod: Int) {
+        sendContent(
+            if (livePeriod > 0) TdApi.InputMessageLiveLocation(TdApi.LiveLocation(point, livePeriod, 0, 0))
+            else TdApi.InputMessageLocation(point),
+        )
     }
 
     fun sendDocuments(paths: List<String>) {

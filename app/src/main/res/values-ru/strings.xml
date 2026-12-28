@@ -1881,4 +1881,12 @@
     <string name="video_restore_audio">Вернуть звук видео</string>
     <string name="send_text_file">Отправить как файл · message.txt</string>
     <string name="player_animated_background">Анимированный фон</string>
+    <string name="geo_point">Отправить выбранную точку</string>
+    <string name="geo_center">Моя геопозиция</string>
+    <string name="geo_share">Транслировать геопозицию…</string>
+    <string name="geo_updates">Обновляется при движении</string>
+    <string name="geo_map">Нажмите на карту, чтобы выбрать точку</string>
+    <string name="geo_no_map">Карта недоступна</string>
+    <string name="geo_unavailable">Проверьте, включена ли геолокация и разрешён ли доступ к ней.</string>
+    <string name="geo_duration">Как долго показывать вашу текущую геопозицию в чате «%1$s», даже когда приложение в фоне?</string>
 </resources>

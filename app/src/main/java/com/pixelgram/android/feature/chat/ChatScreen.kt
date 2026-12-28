@@ -942,19 +942,10 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                         }
                                     },
                                     onLongPress = {
-                                    if (!deletedUser && selected.isEmpty() && message.text.isNotBlank() && message.content !is TdApi.MessageRichMessage && chat?.hasProtectedContent == false) {
-                                        jumpScope.launch {
-                                            val source = message.parts.firstOrNull { it.text == message.text } ?: message
-                                            if (controller.properties(source)?.canBeSaved == true) selecting = source else toggleSelected(message)
-                                        }
-                                    } else if (deletedUser) {
-                                            menuAnchor = androidx.compose.ui.geometry.Rect.Zero
-                                            menuFor = message
-                                        } else {
-                                            dragBase = selected
-                                            dragAnchor = message.id
-                                            toggleSelected(message)
-                                        }
+                                        menuFor = null
+                                        dragBase = selected
+                                        dragAnchor = message.id
+                                        toggleSelected(message)
                                     },
                                     onSelectDrag = { y -> dragY = y },
                                     selected = selected.any { it.id == message.id } && message.parts.size < 2,
@@ -2785,7 +2776,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
         }
     }
     val sendDraftHolder = remember { mutableStateOf<((TdApi.MessageSendOptions?) -> Unit)?>(null) }
-    var pendingLive by remember { mutableStateOf(0) }
+    var locationOpen by remember(controller) { mutableStateOf(false) }
     var sendOptions by remember { mutableStateOf(false) }
     var scheduling by remember { mutableStateOf<((TdApi.MessageSchedulingState) -> Unit)?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
@@ -2802,9 +2793,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
     }
     val scheduledList by controller.scheduled.collectAsState()
     LaunchedEffect(controller.chatId) { controller.loadScheduled() }
-    val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.any { it }) controller.sendLocation(context, pendingLive)
-    }
+    if (locationOpen) LocationSheet(controller) { locationOpen = false }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     val voiceRecorder = remember { VoiceRecorder(context) { controller.sendVoice(it) } }
     val roundRecorder = remember(controller, lifecycleOwner) { VideoNoteRecorder(context, lifecycleOwner) { controller.sendVideoNote(it) } }
@@ -2825,15 +2814,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
             attach = false
             camera = true
         },
-        onLocation = { seconds ->
-            attach = false
-            pendingLive = seconds
-            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                controller.sendLocation(context, seconds)
-            } else {
-                locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-            }
-        },
+        onLocation = { attach = false; locationOpen = true },
     ) { attach = false }
     if (camera) CameraCapture(onDismiss = { camera = false }) { shots ->
         camera = false
@@ -3045,11 +3026,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         Icon(ComposerSlots.icon(kind), stringResource(ComposerSlots.label(kind)))
                     }
                     ComposerSlots.Location -> IconButton(
-                        onClick = {
-                            pendingLive = 0
-                            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) controller.sendLocation(context, 0)
-                            else locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-                        },
+                        onClick = { locationOpen = true },
                         modifier = Modifier.padding(vertical = slotPad),
                     ) { Icon(ComposerSlots.icon(kind), stringResource(ComposerSlots.label(kind))) }
                     ComposerSlots.Camera -> IconButton(onClick = { camera = true }, modifier = Modifier.padding(vertical = slotPad)) {
@@ -4842,7 +4819,7 @@ private fun formatted(text: String, entities: List<TdApi.TextEntity>, link: Colo
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCamera: () -> Unit, onLocation: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCamera: () -> Unit, onLocation: () -> Unit, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var music by remember { mutableStateOf(false) }
@@ -4885,24 +4862,15 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
         }
         return
     }
-    var live by remember { mutableStateOf(false) }
-    if (live) {
-        LivePeriodDialog(onDismiss = { live = false; onDismiss() }) { seconds ->
-            live = false
-            onLocation(seconds)
-        }
-        return
-    }
     val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         val items = listOf(
             Triple(Icons.Rounded.Image, R.string.attach_gallery) { onGallery() },
             Triple(androidx.compose.material.icons.Icons.Rounded.PhotoCamera, R.string.attach_camera) { onCamera() },
             Triple(Icons.Rounded.AttachFile, R.string.attach_files) { files.launch(arrayOf("*/*")) },
-            Triple(androidx.compose.material.icons.Icons.Rounded.MyLocation, R.string.attach_live_location) { live = true },
+            Triple(Icons.Rounded.Place, R.string.slot_location) { onLocation() },
             Triple(androidx.compose.material.icons.Icons.Rounded.Person, R.string.attach_contacts) { contact = true },
             Triple(Icons.Rounded.Poll, R.string.attach_poll) { poll = true },
-            Triple(androidx.compose.material.icons.Icons.Rounded.Place, R.string.attach_location) { onLocation(0) },
             Triple(Icons.Rounded.MusicNote, R.string.player_music) { music = true },
         )
         androidx.compose.foundation.layout.FlowRow(
@@ -4927,7 +4895,6 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
                 perms == null || perms.canSendBasicMessages,
                 perms == null || perms.canSendBasicMessages,
                 pollsAllowed && (perms == null || perms.canSendPolls),
-                perms == null || perms.canSendBasicMessages,
                 perms == null || perms.canSendAudios,
             )
             val restrictedText = stringResource(R.string.restricted_media)
@@ -4955,7 +4922,7 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
                         Modifier.size(width = 76.dp, height = 56.dp).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(interaction, androidx.compose.material3.ripple(), onClick = action),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, null, tint = if (index == 3) androidx.compose.ui.graphics.Color(0xFF2EBD59) else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
                     }
                     Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
                 }
@@ -4963,27 +4930,6 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
             repeat((4 - items.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
         }
     }
-}
-
-@Composable
-private fun LivePeriodDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    val options = listOf(15 * 60 to R.string.live_15m, 60 * 60 to R.string.live_1h, 8 * 60 * 60 to R.string.live_8h, 0x7FFFFFFF to R.string.live_forever)
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.attach_live_location)) },
-        text = {
-            Column {
-                options.forEach { (seconds, label) ->
-                    Text(
-                        stringResource(label),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(seconds) }.padding(horizontal = 8.dp, vertical = 14.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
 }
 
 private fun compactCount(value: Int, exact: Boolean): String = when {

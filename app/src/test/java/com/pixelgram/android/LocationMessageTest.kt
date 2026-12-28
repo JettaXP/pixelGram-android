@@ -2,6 +2,7 @@ package com.pixelgram.android
 
 import com.pixelgram.android.feature.chat.isRichContent
 import com.pixelgram.android.feature.chat.liveSecondsLeft
+import com.pixelgram.android.feature.chat.mapPoint
 import com.pixelgram.android.feature.chat.toUi
 import com.pixelgram.android.td.PreviewKind
 import com.pixelgram.android.td.contentPreview
@@ -11,6 +12,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocationMessageTest {
+    @Test fun selectingOnMapPreservesCenterAndMovesNorthEast() {
+        val center = TdApi.Location(51.5, -0.1, 15.0)
+        val same = mapPoint(center, 0.0, 0.0)
+        assertEquals(center.latitude, same.latitude, 1e-8)
+        assertEquals(center.longitude, same.longitude, 1e-8)
+        val chosen = mapPoint(center, 100.0, -50.0)
+        assertTrue(chosen.latitude > center.latitude)
+        assertTrue(chosen.longitude > center.longitude)
+        assertEquals(0.0, chosen.horizontalAccuracy, 0.0)
+    }
+
+    @Test fun mapSelectionWrapsAtDateLine() {
+        val edge = TdApi.Location(0.0, 179.999, 0.0)
+        val next = mapPoint(edge, 100.0, 0.0)
+        assertTrue(next.longitude in -180.0..-179.99)
+        assertEquals(0.0, next.latitude, 1e-8)
+    }
+
     @Test fun locationsAreMessageBubbles() {
         val point = TdApi.Location(51.5, -0.1, 0.0)
         val venue = TdApi.Venue().apply {
