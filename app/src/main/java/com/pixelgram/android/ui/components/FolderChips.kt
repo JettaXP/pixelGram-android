@@ -89,7 +89,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -170,7 +175,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     val container = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primaryContainer, fraction) else animatedContainer
     val content = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, fraction) else animatedContent
     val showIcon = mode != FolderTitle.Names
-    val showName = mode == FolderTitle.NamesAndIcons || mode == FolderTitle.Names || (mode == FolderTitle.ActiveName && (selected || (fraction ?: 0f) > 0.5f))
+    val activeName = mode == FolderTitle.ActiveName
     ToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
@@ -189,14 +194,23 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
         modifier = modifier.height(PillHeight),
     ) {
         Row(
-            Modifier
-                .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 2200f)),
+            if (activeName) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 2200f)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (activeName) 0.dp else 6.dp),
         ) {
             if (showIcon) FolderIconView(tab.icon, selected, modifier = Modifier.size(if (tab.icon == "Airplane") 20.dp else 18.dp))
-            if (showName) {
-                Text(tab.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (activeName) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec(), expandFrom = Alignment.Start) +
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec(), shrinkTowards = Alignment.Start) +
+                        fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
+                    FolderLabel(tab.title, Modifier.padding(start = 6.dp))
+                }
+            } else if (mode != FolderTitle.Icons) {
+                FolderLabel(tab.title)
             }
             if (tab.unreadChats > 0) {
                 val badgeColor by animateColorAsState(
@@ -217,12 +231,17 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
                     fade,
                     label = "pill-badge-content",
                 )
-                Badge(containerColor = badgeColor, contentColor = badgeContent) {
+                Badge(modifier = if (activeName) Modifier.padding(start = 6.dp) else Modifier, containerColor = badgeColor, contentColor = badgeContent) {
                     com.pixelgram.android.ui.components.AnimatedCounter(tab.unreadChats, androidx.compose.material3.LocalTextStyle.current.copy(fontWeight = FontWeight.Bold), format = { n -> com.pixelgram.android.ui.theme.countLabel(n, com.pixelgram.android.ui.theme.LocalAppearance.current.exactNumbers) })
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FolderLabel(title: String, modifier: Modifier = Modifier) {
+    Text(title, modifier, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 private val PillHeight = 36.dp

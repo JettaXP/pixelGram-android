@@ -364,11 +364,11 @@ fun ChatsTab(
                 if (tabs.size > 1) {
                     FolderChips(
                         tabs,
-                        folder,
+                        if (appearance.folderTitle == FolderTitle.ActiveName) tabs.getOrNull(pager.targetPage)?.id ?: folder else folder,
                         appearance.folderTitle,
                         onSelect = { id ->
                             val index = tabs.indexOfFirst { it.id == id }
-                            if (id == folder) scrollTop++ else if (index >= 0) scope.launch { pager.animateScrollToPage(index, animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                            if (id == folder && !pager.isScrollInProgress) scrollTop++ else if (index >= 0) scope.launch { pager.animateScrollToPage(index, animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
                         },
                         position = { pager.currentPage + pager.currentPageOffsetFraction },
                     )
