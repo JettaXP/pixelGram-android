@@ -96,7 +96,7 @@ data class RichDraft(
     internal fun expanded(limit: Int): RichDraft? {
         if (variables.isEmpty()) return takeIf { text.trim().length <= limit }
         val length = text.length.toLong() + variables.sumOf { it.replacement.length.toLong() - (it.end - it.start) }
-        if (length > limit + text.length) return null
+        if (length > limit.toLong() + text.length) return null
         val result = StringBuilder()
         val markup = mutableListOf<TdApi.TextEntity>()
         var cursor = 0

@@ -1745,4 +1745,5 @@
     <string name="player_crystal_sub">为本设备播放的所有音乐应用 PFB 卷积</string>
     <string name="video_remove_audio">移除视频声音</string>
     <string name="video_restore_audio">恢复视频声音</string>
+    <string name="send_text_file">作为文件发送 · message.txt</string>
 </resources>

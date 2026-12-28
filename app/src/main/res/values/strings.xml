@@ -1818,4 +1818,5 @@
     <string name="player_crystal_sub">Apply the PFB filter to all music played on this device</string>
     <string name="video_remove_audio">Remove video sound</string>
     <string name="video_restore_audio">Restore video sound</string>
+    <string name="send_text_file">Send as file · message.txt</string>
 </resources>

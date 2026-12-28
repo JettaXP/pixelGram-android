@@ -138,6 +138,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -3068,25 +3069,47 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     else -> Unit
                 }
             }
+            val longText = editing == null && remember(draft.text, draft.variables) {
+                val body = if (draft.variables.isEmpty()) draft.text else draft.expanded(Int.MAX_VALUE)?.text.orEmpty()
+                body.needsMessageSplit()
+            }
+            var asTextFile by remember(draftKey, longText) { mutableStateOf(false) }
+            AnimatedVisibility(longText, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Row(Modifier.fillMaxWidth().toggleable(asTextFile, role = androidx.compose.ui.semantics.Role.Checkbox) { asTextFile = it }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = asTextFile, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
+                    Text(stringResource(R.string.send_text_file))
+                }
+            }
             val sendDraft: (TdApi.MessageSendOptions?) -> Unit = send@{ options ->
                 if (controller.posting.value != null && forward != null) {
                     graphForSend.postingError()
                     return@send
                 }
-                val limit = if (editing != null && editing.content !is TdApi.MessageText) captionLimit else 4096
-                val formatted = draft.expanded(limit)?.formatted()
+                val limit = when {
+                    editing == null -> Int.MAX_VALUE
+                    editing.content is TdApi.MessageText -> MessageTextLimit
+                    else -> captionLimit
+                }
+                val formatted = draft.expanded(limit)?.let {
+                    if (longText) TdApi.FormattedText(it.text, it.entities.toTypedArray()) else it.formatted()
+                }
                 if (formatted == null) {
                     com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.variable_too_long, limit))
                     return@send
                 }
-                if (editing == null && forward == null && PythonEngine.prefs(context).getBoolean("command", false)) {
+                if (!asTextFile && editing == null && forward == null && PythonEngine.prefs(context).getBoolean("command", false)) {
                     val code = PythonConsole.code(formatted.text)
                     if (code != null) {
                         PythonConsole.request(context, code)
                         return@send
                     }
                 }
-                if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(formatted, markdown, options, skipPreview = !includePreview)
+                if (editing != null) controller.submitEdit(formatted) else if (formatted.text.isNotBlank()) controller.send(
+                    formatted, markdown, options, skipPreview = !includePreview,
+                    textFileRoot = if (asTextFile) context.cacheDir else null,
+                )
+                asTextFile = false
                 if (forward != null) {
                     ForwardDrafts.map.remove(controller.chatId)
                     controller.forwardDraft(forward)

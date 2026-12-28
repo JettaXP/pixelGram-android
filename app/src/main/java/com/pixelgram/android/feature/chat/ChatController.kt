@@ -157,7 +157,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private fun postMessage(reply: UiMessage?, action: suspend com.pixelgram.android.td.TdClient.(PostingProfile?) -> Unit) {
         val author = posting.value
         if (author == null) {
-            scope.launch {
+            graph.scope.launch {
                 runCatching { graph.td.action(null) }.onFailure {
                     if (it is TdException) graph.postingError(it.error.message)
                 }
@@ -960,25 +960,47 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
 
     fun send(text: String) = send(TdApi.FormattedText(text.trim(), emptyArray()))
 
-    fun send(formatted: TdApi.FormattedText, markdown: Boolean = false, options: TdApi.MessageSendOptions? = null, skipPreview: Boolean = false) {
+    fun send(formatted: TdApi.FormattedText, markdown: Boolean = false, options: TdApi.MessageSendOptions? = null, skipPreview: Boolean = false, textFileRoot: java.io.File? = null) {
         if (ui.value.topicClosed) return
         if (formatted.text.isEmpty()) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
         postMessage(reply) { profile ->
-            val formatted = if (markdown) runCatching { this.send(TdApi.ParseMarkdown(formatted)) }.getOrDefault(formatted) else formatted
-            this.send(TdApi.SendMessage().apply {
-                chatId = this@ChatController.chatId
-                topicId = topic
-                replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
-                this.options = options
-                inputMessageContent = TdApi.InputMessageText().apply {
-                    val premium = profile?.premium ?: (graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true)
-                    this.text = TdApi.FormattedText(formatted.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(formatted.entities, premium))
-                    if (skipPreview) linkPreviewOptions = TdApi.LinkPreviewOptions().apply { isDisabled = true }
-                    clearDraft = profile == null
+            suspend fun submit(content: TdApi.InputMessageContent, first: Boolean) {
+                this.send(TdApi.SendMessage().apply {
+                    chatId = this@ChatController.chatId
+                    topicId = topic
+                    if (first) replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
+                    this.options = options?.let { original ->
+                        TdApi.MessageSendOptions().apply {
+                            disableNotification = original.disableNotification
+                            schedulingState = original.schedulingState
+                            effectId = original.effectId
+                        }
+                    }
+                    inputMessageContent = content
+                })
+            }
+            if (textFileRoot != null) {
+                val document = try {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) { messageDocument(textFileRoot, formatted.text) }
+                } catch (_: java.io.IOException) {
+                    graph.postingError()
+                    return@postMessage
                 }
-            })
+                submit(document, true)
+                return@postMessage
+            }
+            val parsed = if (markdown) runCatching { this.send(TdApi.ParseMarkdown(formatted)) }.getOrDefault(formatted) else formatted
+            val premium = profile?.premium ?: (graph.store.snapshot.value.let { it.users[it.meId]?.premium } == true)
+            val outgoing = TdApi.FormattedText(parsed.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(parsed.entities, premium))
+            outgoing.messageParts().forEachIndexed { index, part ->
+                submit(TdApi.InputMessageText().apply {
+                    text = part
+                    if (skipPreview) linkPreviewOptions = TdApi.LinkPreviewOptions().apply { isDisabled = true }
+                    clearDraft = profile == null && index == 0
+                }, index == 0)
+            }
         }
     }
 

@@ -1879,4 +1879,5 @@
     <string name="player_crystal_sub">Применять свёртку PFB ко всей музыке на этом устройстве</string>
     <string name="video_remove_audio">Убрать звук из видео</string>
     <string name="video_restore_audio">Вернуть звук видео</string>
+    <string name="send_text_file">Отправить как файл · message.txt</string>
 </resources>

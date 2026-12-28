@@ -1745,4 +1745,5 @@
     <string name="font_no_results">未找到字型</string>
     <string name="video_remove_audio">移除影片聲音</string>
     <string name="video_restore_audio">還原影片聲音</string>
+    <string name="send_text_file">以檔案傳送 · message.txt</string>
 </resources>
