@@ -13,8 +13,8 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "com.pixelgram.wear"
-        buildConfigField("int", "API_ID", (keys.getProperty("API_ID")?.toIntOrNull() ?: 0).toString())
-        buildConfigField("String", "API_HASH", "\"${keys.getProperty("API_HASH").orEmpty()}\"")
+        buildConfigField("int", "API_ID", (keys.getProperty("API_ID")?.trim()?.toIntOrNull() ?: 0).toString())
+        buildConfigField("String", "API_HASH", "\"${keys.getProperty("API_HASH").orEmpty().trim()}\"")
         minSdk = 30
         targetSdk = 37
         versionCode = providers.environmentVariable("WEAR_CODE").orNull?.toInt() ?: 6
@@ -22,10 +22,10 @@ android {
     }
     if (keys.containsKey("RELEASE_STORE_FILE")) {
         val signing = signingConfigs.create("wearRelease") {
-            storeFile = rootProject.file(keys.getProperty("RELEASE_STORE_FILE"))
-            storePassword = keys.getProperty("RELEASE_STORE_PASSWORD")
-            keyAlias = keys.getProperty("RELEASE_KEY_ALIAS")
-            keyPassword = keys.getProperty("RELEASE_KEY_PASSWORD")
+            storeFile = rootProject.file(keys.getProperty("RELEASE_STORE_FILE").trim())
+            storePassword = keys.getProperty("RELEASE_STORE_PASSWORD").trim()
+            keyAlias = keys.getProperty("RELEASE_KEY_ALIAS").trim()
+            keyPassword = keys.getProperty("RELEASE_KEY_PASSWORD").trim()
         }
         buildTypes.getByName("release").signingConfig = signing
     }
