@@ -1,0 +1,56 @@
+package com.pixelgram.wear
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.wear.compose.material3.MaterialTheme
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.drinkless.tdlib.TdApi as T
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w227dp-h227dp-round-xhdpi", application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WatchContentTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun swipeLeftOffersThreeReplyModes() {
+        rule.setContent {
+            MaterialTheme {
+                androidx.wear.compose.material3.AppScaffold {
+                    Conversation(WatchTelegram.get(androidx.compose.ui.platform.LocalContext.current),
+                        Room(42, "Demo"), "", {}, {}, {})
+                }
+            }
+        }
+        rule.onRoot().performTouchInput { swipeLeft() }
+        listOf("Emoji", "Record voice", "Write message").forEach {
+            rule.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        val file = File("build/screens/wear-reply.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun loginQr() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { LoginCode("tg://login?token=0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefg") }
+        rule.mainClock.advanceTimeBy(3000)
+        val file = File("build/screens/wear-qr.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun albumsAndSummaries() {
+        val messages = listOf(0L, 3L, 3L, 0L, 0L, 5L).map { T.Message().apply { mediaAlbumId = it } }
+        Assert.assertEquals(listOf(1,2,1,1,1), albums(messages).map { it.size })
+        Assert.assertEquals("Caption", summary(T.MessagePhoto().apply { caption = T.FormattedText("Caption", emptyArray()) }))
+        Assert.assertEquals("Message pinned", summary(T.MessagePinMessage(4)))
+        Assert.assertEquals("Question", summary(T.MessagePoll().apply { poll = T.Poll().apply { question = T.FormattedText("Question", emptyArray()) } }))
+    }
+}

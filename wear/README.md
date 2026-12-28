@@ -1,11 +1,13 @@
-# pixelGram Wear preview
+# pixelGram for Wear OS
 
-The first round-screen prototype uses official Wear Compose Material 3, with a chat list, conversation and local reply draft. Messages are demo data. Drafts stay on the watch and are never sent to Telegram.
+This standalone preview targets round Wear OS 3+ watches. Use **Sign in with QR** on the watch, then open Telegram on the phone and select **Settings → Devices → Link Desktop Device**. Scan the pixelGram code. If prompted, enter the two-step verification password on the watch.
 
-Build with `./gradlew :wear:assembleDebug`. The Wear preview workflow uploads its APK as an Actions artifact. Phone builds ignore commits containing only Wear source and its workflow. Shared project changes still build the phone client.
+The three offline demo chats remain separate. After signing in, messages, voice notes and poll votes go to real Telegram chats. Swipe left in a writable conversation for emoji, microphone and keyboard controls. Confirming text input sends it. Voice notes require microphone access and an explicit tap on Send. Swipe back to cancel. Settings control avatars, previews, photo loading and time stamps.
 
-The preview requires Wear OS 3 or later. It uses the phone application's package name for future Data Layer integration, with an independent namespace and APK. Use the existing signing identity before enabling phone integration. It currently declares itself non-standalone because Telegram sign-in has not been connected.
+The preview supports the main chat list, older history, photos, videos, voice playback, captioned albums, polls, common service events and channel comment threads. Forum navigation, background notifications and media uploads from the gallery are outside this preview. A watch keyboard, audio codecs and microphone are device dependent.
 
-Next connect a minimal shared TDLib client, QR sign-in and 2FA, then replace demo chats with real messages. Test crown and bezel scrolling on physical Pixel Watch and Galaxy Watch devices, system text sizing, reply input and lifecycle behavior before a public release.
+## Build
 
-The rounded bookmark icon is from [Google Material Icons](https://github.com/google/material-design-icons/blob/master/src/action/bookmark/materialiconsround/24px.svg), licensed under Apache 2.0.
+Run `./gradlew :wear:testDebugUnitTest :wear:assembleDebug` with JDK 21. For Telegram access, supply API_ID and API_HASH in local.properties and the same TDLib JNI libraries used for the phone under tdlib/src/main/jniLibs. Without those inputs the APK runs the offline demo. The main branch Wear preview workflow restores the phone build's matching native library cache and packages the debug APK separately. If that cache expires, run the phone build first. Pull requests run without credentials.
+
+The login QR is generated from the phone's ExpressiveQrCode source at build time. The rounded bookmark icon is from [Google Material Icons](https://github.com/google/material-design-icons/blob/master/src/action/bookmark/materialiconsround/24px.svg), licensed under Apache 2.0.

@@ -20,7 +20,22 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon :wear:assembleDebug
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: tdlib-out
+          key: tdlib-4c6377aa7386c39217878a9a56d581922ad37ca4-ndk28.2.13676358-arm64-v8a armeabi-v7a x86_64
+          fail-on-cache-miss: true
+      - name: Configure Telegram for the watch
+        if: github.event_name != 'pull_request'
+        env:
+          KEYS: ${{ secrets.KEYS }}
+        run: |
+          mkdir -p tdlib/src/main/jniLibs
+          cp -r tdlib-out/* tdlib/src/main/jniLibs/
+          printf '%s\n' "$KEYS" | grep -E '^API_(ID|HASH)=' > local.properties
+          test -s tdlib/src/main/jniLibs/armeabi-v7a/libtdjni.so
+      - run: ./gradlew --no-daemon :wear:testDebugUnitTest :wear:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: pixelGram-Wear-preview

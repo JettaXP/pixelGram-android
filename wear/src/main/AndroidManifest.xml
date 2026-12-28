@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.type.watch" />
-    <application android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:label="pixelGram">
-        <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+    <application android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:label="pixelGram">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
