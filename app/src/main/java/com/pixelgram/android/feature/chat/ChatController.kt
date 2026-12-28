@@ -381,9 +381,13 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val forum = try {
                 graph.td.send(TdApi.GetForumTopic(chatId, topicId))
             } catch (_: TdException) { return@launch }
-            if (forum.lastReadInboxMessageId >= ui.value.lastReadInbox) {
+            val cursor = ui.value.lastReadInbox
+            // A topic cursor can trail a forum-wide read even after a new message arrives.
+            val newest = forum.lastMessage?.id
+            if (forum.lastReadInboxMessageId >= cursor || (newest != null && newest > cursor)) {
                 ui.value = ui.value.copy(topicMentions = forum.unreadMentionCount, topicReactions = forum.unreadReactionCount)
-                    .readThrough(forum.lastReadInboxMessageId, forum.unreadCount)
+                    .readThrough(maxOf(cursor, forum.lastReadInboxMessageId),
+                        if (newest != null && newest <= cursor) 0 else forum.unreadCount)
             }
         }
     }
@@ -455,7 +459,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             is TdApi.UpdateForumTopic -> if (topicId != 0 && update.chatId == chatId && update.forumTopicId == topicId) {
                 readOutbox = update.lastReadOutboxMessageId
                 ui.value = ui.value.copy(topicMentions = update.unreadMentionCount, topicReactions = update.unreadReactionCount)
-                    .readThrough(update.lastReadInboxMessageId)
+                    .readThrough(maxOf(ui.value.lastReadInbox, update.lastReadInboxMessageId))
                 refreshTopicCount()
             } else return
             is TdApi.UpdateChatReadInbox -> if (threadId == 0L && update.chatId == chatId) {

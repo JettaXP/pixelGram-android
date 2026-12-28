@@ -112,6 +112,7 @@ class ChatDeliveryTest {
                     info = TdApi.ForumTopicInfo().apply { name = "Topic"; forumTopicId = 3 }
                     lastReadInboxMessageId = if (count.get() == 187) 42 else 51
                     unreadCount = count.get()
+                    lastMessage = TdApi.Message().apply { id = if (count.get() == 1) 401 else 300 }
                 }
                 is TdApi.GetForumTopicHistory -> {
                     offsets.add(request.offset)
@@ -133,6 +134,15 @@ class ChatDeliveryTest {
             val read = withTimeout(5000) { chat.state.first { it.unreadCount == 0 } }
             assertEquals(400L, read.lastReadInbox)
             assertEquals(42L, read.unreadAnchor)
+            val delayed = TdApi.UpdateForumTopic().apply { chatId = 624; forumTopicId = 3; lastReadInboxMessageId = 51 }
+            graph.td.emit(delayed)
+            kotlinx.coroutines.delay(400)
+            assertEquals(0, chat.state.value.unreadCount)
+            assertEquals(400L, chat.state.value.lastReadInbox)
+            count.set(1)
+            graph.td.emit(delayed)
+            val fresh = withTimeout(5000) { chat.state.first { it.unreadCount == 1 } }
+            assertEquals(400L, fresh.lastReadInbox)
         } finally {
             chat.close()
             graph.scope.cancel()
