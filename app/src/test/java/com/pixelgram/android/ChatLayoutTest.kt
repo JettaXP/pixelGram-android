@@ -141,6 +141,47 @@ class ChatLayoutTest {
         rule.waitUntil(5000) { rule.onAllNodesWithText(choosing).fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun switchPacksOffline() {
+        val requests = CopyOnWriteArrayList<Long>()
+        val sets = Array(50) { i -> TdApi.StickerSetInfo().apply {
+            id = (i+1).toLong()
+            size = 35
+            title = ('A' + i).toString() + " pack"
+            covers = emptyArray()
+        } }
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetInstalledStickerSets -> TdApi.StickerSets(sets.size, sets)
+                is TdApi.GetStickerSet -> TdApi.StickerSet().apply {
+                    id = request.setId
+                    requests.add(id)
+                    stickers = Array(35) { j -> TdApi.Sticker().apply {
+                        width = 512
+                        height = 512
+                        emoji = "⭐"
+                        format = TdApi.StickerFormatWebp()
+                        fullType = TdApi.StickerFullTypeRegular()
+                        sticker = TdApi.File().apply {
+                            id = request.setId.toInt()*100+j
+                            local = TdApi.LocalFile()
+                            remote = TdApi.RemoteFile().apply { id = "offline" }
+                        }
+                    } }
+                }
+                else -> null
+            }
+        }
+        show { StickersTab { fail("Unexpected send") } }
+        rule.waitUntil(15000) { rule.onAllNodesWithText("A").fetchSemanticsNodes().isNotEmpty() }
+        for (tab in listOf("D","A","C","B","A")) {
+            rule.onNodeWithText(tab).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText("$tab pack").assertIsDisplayed()
+        }
+        assertTrue("Requested packs: $requests", requests.size < 12)
+        assertTrue(requests.containsAll(listOf(1L,2L,3L,4L)))
+    }
+
     @Test fun recentStickerCanBeRemovedWithoutSendingIt() {
         val sticker = TdApi.Sticker().apply {
             id = 12

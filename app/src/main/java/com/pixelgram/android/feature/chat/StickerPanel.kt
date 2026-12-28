@@ -222,7 +222,7 @@ internal fun rememberSet(id: Long): List<TdApi.Sticker> {
     return stickers
 }
 
-private class StickerSection(val id: Long, val title: String, val stickers: List<TdApi.Sticker>)
+private class StickerSection(val id: Long, val title: String, val stickers: List<TdApi.Sticker>, val slots: Int = stickers.size)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -248,19 +248,39 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
             buildList {
                 if (favorites.isNotEmpty()) add(StickerSection(FavoritesId, favoritesTitle, favorites))
                 if (recent.isNotEmpty()) add(StickerSection(RecentId, recentTitle, recent))
-                sets.forEach { add(StickerSection(it.id, it.title, loaded[it.id].orEmpty())) }
+                // Reserve the advertised rows so unloaded headers never pile up in one viewport.
+                sets.forEach { info ->
+                    val pack = loaded[info.id]
+                    add(StickerSection(info.id, info.title, pack.orEmpty(), pack?.size ?: info.size.coerceAtLeast(5)))
+                }
             }
         }
     }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val starts = remember(sections) {
         var index = 0
-        sections.associate { section -> (section.id to index).also { index += 1 + section.stickers.size } }
+        sections.associate { section -> (section.id to index).also { index += 1 + section.slots } }
     }
     val selected by remember(sections) {
         androidx.compose.runtime.derivedStateOf {
             val first = grid.firstVisibleItemIndex
             starts.entries.lastOrNull { it.value <= first }?.key ?: sections.firstOrNull()?.id ?: RecentId
+        }
+    }
+    // A fling may land halfway through a pack, with its header already off screen.
+    val visiblePacks by remember(grid, sets) {
+        androidx.compose.runtime.derivedStateOf {
+            grid.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                (item.key as? String)?.removePrefix("h")?.substringBefore(':')?.toLongOrNull()
+            }.distinct().filter { it != FavoritesId && it != RecentId && it !in loaded }
+        }
+    }
+    visiblePacks.forEach { id ->
+        androidx.compose.runtime.key(id) {
+            LaunchedEffect(id) {
+                val pack = runCatching { graph.td.send(TdApi.GetStickerSet(id)) }.getOrNull()
+                if (pack != null) loaded[id] = pack.stickers.distinctBy { it.sticker.id }
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -270,12 +290,6 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
         LazyVerticalGrid(GridCells.Fixed(5), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 64.dp)) {
             sections.forEach { section ->
                 item(key = "h${section.id}", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "header") {
-                    if (section.id != RecentId && section.id != FavoritesId && section.id !in loaded) {
-                        LaunchedEffect(section.id) {
-                            val pack = runCatching { graph.td.send(TdApi.GetStickerSet(section.id)) }.getOrNull()
-                            if (pack != null) loaded[section.id] = pack.stickers.distinctBy { it.sticker.id }
-                        }
-                    }
                     Text(
                         section.title,
                         style = MaterialTheme.typography.labelLarge,
@@ -283,6 +297,11 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
                         maxLines = 1,
                         modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
                     )
+                }
+                if (section.stickers.isEmpty()) {
+                    items(section.slots, key = { "${section.id}:slot:$it" }, contentType = { "placeholder" }) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.aspectRatio(1f))
+                    }
                 }
                 items(section.stickers, key = { "${section.id}:${it.sticker.id}" }, contentType = { "sticker" }) { sticker ->
                     Box(

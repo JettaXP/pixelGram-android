@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.367
+
+- Reserve space for unloaded sticker packs and fetch only packs visible in the grid when switching tabs.
+
 ## 0.2.366
 
 - Turn on Crystal Sound in Player settings to apply the PFB convolution filter to music played on this device. The effect starts off and remembers your choice.
