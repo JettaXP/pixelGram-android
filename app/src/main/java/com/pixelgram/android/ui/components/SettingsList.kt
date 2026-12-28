@@ -241,7 +241,7 @@ fun PixelSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled
             uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ),
         thumbContent = {
-            androidx.compose.material3.Icon(
+            Icon(
                 if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
                 contentDescription = null,
                 modifier = Modifier.size(SwitchDefaults.IconSize),

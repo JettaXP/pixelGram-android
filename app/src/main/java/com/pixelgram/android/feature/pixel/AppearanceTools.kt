@@ -9,10 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,7 +40,7 @@ internal fun AppIconSettings(open: (androidx.navigation3.runtime.NavKey) -> Unit
     val customPack = currentCustomIcons()
     val packName = customPack?.let {
         LocalContext.current.getSharedPreferences("pack_names", android.content.Context.MODE_PRIVATE).getString(it.id, it.name)
-    } ?: settings.iconPack.name
+    } ?: settings.iconPack.displayName
     SettingsGroup {
         SettingsItem(
             stringResource(R.string.pixel_app_icon), SegmentPosition.Top,
@@ -156,7 +152,6 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
             item {
                 SettingsGroup(stringResource(R.string.pack_base)) {
                     val examples = listOf(Icons.Rounded.Chat, Icons.Rounded.Link, Icons.Rounded.PushPin, Icons.Rounded.Image)
-                    val filled = listOf(Icons.Filled.Chat, Icons.Filled.Link, Icons.Filled.PushPin, Icons.Filled.Image)
                     IconPack.entries.forEachIndexed { index, pack ->
                         val selected = custom == null && settings.iconPack == pack
                         SegmentedListItem(
@@ -168,7 +163,8 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                                 PackGrid { i ->
                                     if (pack == IconPack.Material) {
                                         Crossfade(settings.materialRounded, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "materialIcon") { rounded ->
-                                            androidx.compose.material3.Icon(if (rounded) examples[i] else filled[i], null, Modifier.size(18.dp))
+                                            val glyph = remember(i, rounded) { IconPacks.icon(context, pack, examples[i], rounded) }
+                                            androidx.compose.material3.Icon(glyph, null, Modifier.size(18.dp))
                                         }
                                     } else if (pack == IconPack.Telegram) {
                                         com.pixelgram.android.ui.components.TelegramIcon(examples[i], null, Modifier.size(18.dp))
@@ -185,7 +181,7 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                                 IconPack.Remix -> "Remix-Design"
                             }) },
                             trailingContent = { RadioButton(selected, null) },
-                        ) { Text(pack.name) }
+                        ) { Text(pack.displayName) }
                     }
                     Text(stringResource(R.string.pack_fallback), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -206,3 +202,6 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
         }
     }
 }
+
+private val IconPack.displayName: String
+    get() = if (this == IconPack.Material) "Material Symbols" else name

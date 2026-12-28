@@ -47,8 +47,9 @@ fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifi
         TelegramIcon(imageVector, contentDescription, modifier, tint, telegramResource)
         return
     }
-    val shown = remember(pack, imageVector) {
-        if (pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
+    val rounded = LocalAppearance.current.materialRounded
+    val shown = remember(pack, imageVector, rounded) {
+        IconPacks.icon(context, pack, imageVector, rounded)
     }
     androidx.compose.material3.Icon(shown, contentDescription, modifier, tint)
 }
@@ -97,24 +98,34 @@ internal fun TelegramIcon(
 object IconPacks {
     private class Glyph(val viewport: Float, val top: Float, val paths: List<Pair<String, Boolean>>)
 
-    private val tables = ConcurrentHashMap<IconPack, Map<String, Glyph>>()
+    private val tables = ConcurrentHashMap<String, Map<String, Glyph>>()
     private val built = ConcurrentHashMap<String, ImageVector>()
 
-    fun icon(context: Context, pack: IconPack, fallback: ImageVector): ImageVector {
+    fun icon(context: Context, pack: IconPack, fallback: ImageVector, rounded: Boolean = true): ImageVector {
         val base = fallback.name.substringAfterLast('.')
-        val id = "${pack.name}:${fallback.name}:${fallback.autoMirror}"
+        val asset = when {
+            pack != IconPack.Material -> pack.name.lowercase()
+            rounded -> "symbols_rounded"
+            else -> "symbols_outlined"
+        }
+        val id = "${asset}:${fallback.name}:${fallback.autoMirror}"
         built[id]?.let { return it }
-        val glyphs = table(context, pack)
-        val glyph = glyphs[fallback.name] ?: Variants.firstNotNullOfOrNull { glyphs["$it.$base"] }
+        val glyphs = table(context, asset)
+        val key = when {
+            pack != IconPack.Material -> fallback.name
+            fallback.name.removePrefix("AutoMirrored.").startsWith("Outlined.") -> "Outlined.$base"
+            else -> "Filled.$base"
+        }
+        val glyph = glyphs[key] ?: Variants.firstNotNullOfOrNull { glyphs["$it.$base"] }
             ?: Aliases[base]?.let { alias -> Variants.firstNotNullOfOrNull { glyphs["$it.$alias"] } }
             ?: return fallback
         val pad = if (pack == IconPack.Solar && base in MediaKeys) glyph.viewport * MediaPadding else 0f
         return build(fallback.name, glyph, fallback.autoMirror, pad).also { built[id] = it }
     }
 
-    private fun table(context: Context, pack: IconPack): Map<String, Glyph> = tables.getOrPut(pack) {
+    private fun table(context: Context, asset: String): Map<String, Glyph> = tables.getOrPut(asset) {
         runCatching {
-            context.assets.open("iconpacks/${pack.name.lowercase()}.tsv").bufferedReader().useLines { lines ->
+            context.assets.open("iconpacks/$asset.tsv").bufferedReader().useLines { lines ->
                 lines.filter { it.isNotBlank() }.associate { line ->
                     val parts = line.split('\t')
                     val box = parts[1].split(',')

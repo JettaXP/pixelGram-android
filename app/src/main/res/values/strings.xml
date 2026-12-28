@@ -1567,7 +1567,7 @@
     <string name="supporter_other_now_text">Their current track from Last.fm or stats.fm shown right in the profile.</string>
     <string name="supporter_other_got_it">Got it</string>
     <string name="pixel_icons_rounded">Rounded</string>
-    <string name="pixel_icons_rounded_sub">Rounded material icons</string>
+    <string name="pixel_icons_rounded_sub">Use Material Symbols Rounded</string>
     <string name="chat_replying_to">Reply to %1$s</string>
     <string name="community_links_sub">Community with 2 chats</string>
     <string name="message_forwarded_from">Forwarded from %1$s</string>

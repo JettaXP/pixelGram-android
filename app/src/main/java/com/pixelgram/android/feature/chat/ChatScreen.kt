@@ -3024,13 +3024,11 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                 when (kind) {
                     ComposerSlots.Emoji -> IconButton(onClick = toggleEmoji, modifier = Modifier.padding(vertical = slotPad)) {
                         val face = if (emoji) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions
-                        if (telegramStyle && customIcons == null) TgEmojiIcon(emoji, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(30.dp))
+                        if (telegramStyle && customIcons == null && composerPrefs.iconPack == com.pixelgram.android.settings.IconPack.Telegram) TgEmojiIcon(emoji, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(30.dp))
                         else Icon(face, stringResource(R.string.chat_emoji))
                     }
                     ComposerSlots.Attach -> IconButton(onClick = { attach = true }, modifier = Modifier.padding(vertical = slotPad)) {
-                        if (customIcons != null) Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach))
-                        else if (telegramStyle) Icon(androidx.compose.ui.res.painterResource(R.drawable.tg_input_attach), stringResource(R.string.chat_attach), Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach), Modifier.size(24.dp))
+                        Icon(Icons.Rounded.AttachFile, stringResource(R.string.chat_attach), Modifier.size(24.dp))
                     }
                     ComposerSlots.Gallery -> IconButton(
                         onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },

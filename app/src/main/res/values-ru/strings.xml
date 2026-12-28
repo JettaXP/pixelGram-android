@@ -1622,7 +1622,7 @@
     <string name="supporter_other_now_text">Их текущий трек с Last.fm или stats.fm прямо в профиле.</string>
     <string name="supporter_other_got_it">Понятно</string>
     <string name="pixel_icons_rounded">Закруглённые</string>
-    <string name="pixel_icons_rounded_sub">Закруглённые Material-иконки</string>
+    <string name="pixel_icons_rounded_sub">Использовать Material Symbols Rounded</string>
     <string name="chat_replying_to">Ответ %1$s</string>
     <string name="community_links_sub">Сообщество с 2 чатами</string>
     <string name="message_forwarded_from">Переслано от %1$s</string>
