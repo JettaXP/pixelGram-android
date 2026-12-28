@@ -34,7 +34,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
-import androidx.compose.material3.IconButton
+import com.pixelgram.android.ui.components.pressClickable
+import com.pixelgram.android.ui.components.PressIconButton as IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -257,13 +258,12 @@ private fun PhonePart(active: Boolean, onClick: () -> Unit, modifier: Modifier =
     val scheme = MaterialTheme.colorScheme
     val border by androidx.compose.animation.animateColorAsState(if (active) scheme.primary else scheme.outlineVariant, label = "phone-border")
     androidx.compose.material3.OutlinedCard(
-        onClick = onClick,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
         colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = if (active) scheme.surfaceContainerHigh else scheme.surfaceContainer),
         border = androidx.compose.foundation.BorderStroke(if (active) 2.dp else 1.dp, border),
         modifier = modifier.height(64.dp),
     ) {
-        Box(Modifier.fillMaxHeight().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { content() }
+        Box(Modifier.fillMaxSize().pressClickable(onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { content() }
     }
 }
 

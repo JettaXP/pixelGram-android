@@ -26,7 +26,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
-import androidx.compose.material3.IconButton
+import com.pixelgram.android.ui.components.PressIconButton as IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface

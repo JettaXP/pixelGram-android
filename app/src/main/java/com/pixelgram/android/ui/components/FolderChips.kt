@@ -84,9 +84,9 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -120,6 +120,7 @@ import com.pixelgram.android.settings.FolderTitle
 @Immutable
 data class FolderTab(val id: Int, val title: String, val icon: String, val unreadChats: Int = 0, val unreadUnmuted: Int = 0)
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FolderChips(
     tabs: List<FolderTab>,
@@ -140,16 +141,21 @@ fun FolderChips(
         scroll.animateScrollTo(target, spec)
     }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(ChipGap),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(scroll)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
     ) {
         tabs.forEachIndexed { index, tab ->
             FolderPill(
                 tab = tab,
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
                 selected = tab.id == selected,
                 amount = position?.let { pos -> { (1f - kotlin.math.abs(pos() - index)).coerceIn(0f, 1f) } },
                 mode = mode,
@@ -165,13 +171,12 @@ fun FolderChips(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onClick: () -> Unit, modifier: Modifier, amount: (() -> Float)? = null) {
+private fun FolderPill(tab: FolderTab, shapes: ToggleButtonShapes, selected: Boolean, mode: FolderTitle, onClick: () -> Unit, modifier: Modifier, amount: (() -> Float)? = null) {
     val colors = MaterialTheme.colorScheme
     val fade = tween<Color>(SwitchMs, easing = FastOutSlowInEasing)
     val animatedContainer by animateColorAsState(if (selected) colors.primaryContainer else colors.surfaceContainerHigh, fade, label = "pill-container")
     val animatedContent by animateColorAsState(if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant, fade, label = "pill-content")
     val fraction = amount?.invoke()
-    val animatedCorner by androidx.compose.animation.core.animateDpAsState(if (selected) PillHeight / 2 else ChipCorner, tween(SwitchMs, easing = FastOutSlowInEasing), label = "pill-corner")
     val container = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primaryContainer, fraction) else animatedContainer
     val content = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, fraction) else animatedContent
     val showIcon = mode != FolderTitle.Names
@@ -179,11 +184,7 @@ private fun FolderPill(tab: FolderTab, selected: Boolean, mode: FolderTitle, onC
     ToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
-        shapes = run {
-            val target = if (fraction != null) ChipCorner + (PillHeight / 2 - ChipCorner) * fraction else animatedCorner
-            val shape = RoundedCornerShape(target)
-            ToggleButtonShapes(shape, RoundedCornerShape(ChipPressedCorner), shape)
-        },
+        shapes = shapes,
         colors = ToggleButtonDefaults.colors(
             containerColor = container,
             contentColor = content,
@@ -244,8 +245,7 @@ private fun FolderLabel(title: String, modifier: Modifier = Modifier) {
     Text(title, modifier, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
-private val PillHeight = 36.dp
-private val ChipGap = 4.dp
+private val PillHeight = 32.dp
 private const val SwitchMs = 220
 private const val DipAlpha = 0.45f
 
@@ -260,8 +260,8 @@ fun FolderIconView(name: String, filled: Boolean, tint: androidx.compose.ui.grap
         )
     } else {
         val icon = folderIcon(name, filled)
-        if (tint != null) androidx.compose.material3.Icon(icon, null, modifier, tint = tint)
-        else androidx.compose.material3.Icon(icon, null, modifier)
+        val resource = if (name == "Groups") "folders_group" else "folders_${name.lowercase()}"
+        Icon(icon, null, modifier, tint ?: androidx.compose.material3.LocalContentColor.current, resource)
     }
 }
 
@@ -304,6 +304,3 @@ private val FolderIcons: Map<String, Pair<ImageVector, ImageVector>> = mapOf(
     "Setup" to (Icons.Rounded.Settings to Icons.Outlined.Settings),
     "Custom" to (Icons.Rounded.Folder to Icons.Outlined.Folder),
 )
-
-private val ChipCorner = 12.dp
-private val ChipPressedCorner = 8.dp

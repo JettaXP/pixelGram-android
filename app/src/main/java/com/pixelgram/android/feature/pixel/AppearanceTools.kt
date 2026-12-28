@@ -170,6 +170,8 @@ internal fun PacksPage(settings: AppearanceSettings, back: () -> Unit, update: A
                                         Crossfade(settings.materialRounded, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(), label = "materialIcon") { rounded ->
                                             androidx.compose.material3.Icon(if (rounded) examples[i] else filled[i], null, Modifier.size(18.dp))
                                         }
+                                    } else if (pack == IconPack.Telegram) {
+                                        com.pixelgram.android.ui.components.TelegramIcon(examples[i], null, Modifier.size(18.dp))
                                     } else {
                                         val glyph = remember(pack, i) { IconPacks.icon(context, pack, examples[i]) }
                                         androidx.compose.material3.Icon(glyph, null, Modifier.size(18.dp))

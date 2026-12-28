@@ -14,7 +14,7 @@ internal class CrystalProcessor(private val wav: () -> ByteArray, private val en
     private var count = 0
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
-        if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
+        if (enabled() && inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
 
     override fun onFlush() {
         filter = null

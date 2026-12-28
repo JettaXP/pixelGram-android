@@ -144,8 +144,12 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
     val crystalSound = crystal.asStateFlow()
 
     fun setCrystalSound(value: Boolean) {
+        if (value == crystal.value) return
         crystal.value = value
         effects.edit().putBoolean("crystal_sound", value).apply()
+        if (!cast.active && index in queue.indices && exo.mediaItemCount > 0 && !stateFlow.value.loading) {
+            load(index, position = exo.currentPosition.coerceAtLeast(0L), autoplay = exo.playWhenReady)
+        }
     }
 
     private val exo: ExoPlayer by lazy {

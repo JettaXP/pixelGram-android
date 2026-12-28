@@ -15,7 +15,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.pixelgram.android.ui.components.pressClickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,6 +68,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pixelgram.android.LocalGraph
 import com.pixelgram.android.R
+import com.pixelgram.android.feature.chat.VoicePlayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.pixelgram.android.feature.player.FullPlayer
 import com.pixelgram.android.feature.player.PlayPauseMorph
 import kotlinx.coroutines.Dispatchers
@@ -81,17 +83,34 @@ import kotlin.math.tanh
 
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier) {
-    val voice by com.pixelgram.android.feature.chat.VoicePlayer.playing.collectAsState()
+    val voice by VoicePlayer.playing.collectAsState()
     if (voice.first != 0) {
-        Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.TextButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::togglePlayback) {
-                Text(stringResource(if (voice.second) R.string.player_pause else R.string.player_play))
+        val accent = MaterialTheme.colorScheme.primary
+        val label = stringResource(if (voice.second) R.string.player_pause else R.string.player_play)
+        Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.semantics { contentDescription = label }) {
+                Slot(accent, onClick = VoicePlayer::togglePlayback) {
+                    var progress by remember(voice.first) { mutableFloatStateOf(VoicePlayer.progress(voice.first)) }
+                    LaunchedEffect(voice) {
+                        do {
+                            progress = VoicePlayer.progress(voice.first)
+                            if (voice.second) kotlinx.coroutines.delay(60)
+                        } while (voice.second)
+                    }
+                    ProgressRing(progress, voice.second, accent)
+                    PlayPauseMorph(voice.second, 18.dp, accent)
+                }
             }
-            Text(stringResource(R.string.preview_voice), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.TextButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::cycleSpeed) {
-                Text(com.pixelgram.android.feature.chat.VoicePlayer.speed.toString().removeSuffix(".0") + "×")
+            Text(stringResource(R.string.preview_voice), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.FilledTonalButton(
+                onClick = VoicePlayer::cycleSpeed,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(VoicePlayer.speed.toString().removeSuffix(".0") + "×", fontWeight = FontWeight.Bold)
             }
-            androidx.compose.material3.IconButton(onClick = com.pixelgram.android.feature.chat.VoicePlayer::stop) {
+            androidx.compose.material3.IconButton(onClick = VoicePlayer::stop) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
             }
         }
@@ -151,7 +170,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
                         scope.launch { swipe.snapTo((swipe.value - amount).coerceAtLeast(0f)) }
                     }
                 }
-                .clickable(interactionSource = null, indication = ripple(color = accent)) { FullPlayer.open = true },
+                .pressClickable() { FullPlayer.open = true },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -248,7 +267,7 @@ private fun Slot(color: Color, onClick: () -> Unit, content: @Composable () -> U
             .padding(SlotInset)
             .clip(RoundedCornerShape(radius))
             .background(color.copy(alpha = if (pressed) 0.18f else 0f))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .pressClickable(interaction, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

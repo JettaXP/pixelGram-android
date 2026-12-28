@@ -357,7 +357,7 @@
     <string name="round_export_failed">無法處理視訊訊息。請檢查影片和音訊軌道。</string>
     <string name="pixel_icons_installed">圖示包已安裝</string>
     <string name="pixel_icons_duplicate">此圖示包已安裝過</string>
-    <string name="pixel_icons_incomplete">部分圖示缺失，將使用 Material 圖示替代。</string>
+    <string name="pixel_icons_incomplete">部分圖示缺失，將使用 Telegram 圖示替代。</string>
     <string name="pixel_remove_icons">移除「%1$s」？</string>
     <string name="pixel_remove_icons_failed">無法移除此圖示包。請重試。</string>
     <string name="auth_keys_title">Telegram API 金鑰</string>
@@ -1746,4 +1746,5 @@
     <string name="video_remove_audio">移除影片聲音</string>
     <string name="video_restore_audio">還原影片聲音</string>
     <string name="send_text_file">以檔案傳送 · message.txt</string>
+    <string name="player_animated_background">動態背景</string>
 </resources>

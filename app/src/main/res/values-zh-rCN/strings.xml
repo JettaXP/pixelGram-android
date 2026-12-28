@@ -356,7 +356,7 @@
     <string name="round_export_failed">无法处理视频消息。请检查视频和音频轨道。</string>
     <string name="pixel_icons_installed">图标包已安装</string>
     <string name="pixel_icons_duplicate">此图标包已安装过</string>
-    <string name="pixel_icons_incomplete">部分图标缺失，将使用 Material 图标替代。</string>
+    <string name="pixel_icons_incomplete">部分图标缺失，将使用 Telegram 图标替代。</string>
     <string name="pixel_remove_icons">移除“%1$s”？</string>
     <string name="pixel_remove_icons_failed">无法移除此图标包。请重试。</string>
     <string name="auth_keys_title">Telegram API 密钥</string>
@@ -1746,4 +1746,5 @@
     <string name="video_remove_audio">移除视频声音</string>
     <string name="video_restore_audio">恢复视频声音</string>
     <string name="send_text_file">作为文件发送 · message.txt</string>
+    <string name="player_animated_background">动态背景</string>
 </resources>

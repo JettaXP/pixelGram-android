@@ -37,12 +37,12 @@ internal class CustomIconPack private constructor(
     private val glyphs: Map<String, PackIcon>,
 ) {
     private val mirrored = ConcurrentHashMap<ImageVector, PackIcon.Vector>()
-    val incomplete = directIconNames.any { it !in glyphs } || iconNames.keys.any { '.' !in it && it !in glyphs }
+    val incomplete = iconNames.keys.any { '.' !in it && it !in glyphs }
 
-    fun icon(fallback: ImageVector): PackIcon? {
+    fun icon(fallback: ImageVector, resource: String? = null): PackIcon? {
         val key = fallback.name
         val base = key.substringAfterLast('.')
-        val glyph = glyphs[key.removePrefix("AutoMirrored.")] ?: glyphs[base] ?: return null
+        val glyph = resource?.let(glyphs::get) ?: glyphs[key.removePrefix("AutoMirrored.")] ?: glyphs[base] ?: return null
         if (!fallback.autoMirror || glyph !is PackIcon.Vector) return glyph
         return mirrored.getOrPut(glyph.image) {
             PackIcon.Vector(ImageVector.Builder(key, 24.dp, 24.dp, glyph.image.viewportWidth, glyph.image.viewportHeight, autoMirror = true).apply {
@@ -105,9 +105,9 @@ internal class CustomIconPack private constructor(
                 return parsed[path]
             }
             val glyphs = buildMap {
-                for (key in directIconNames) load(key)?.let { put(key, it) }
+                for (key in telegramDrawables.keys.filter { it.startsWith("folders_") }) load(key)?.let { put(key, it) }
                 for ((key, aliases) in iconNames) {
-                    val glyph = load(key) ?: aliases.firstNotNullOfOrNull(::load) ?: continue
+                    val glyph = load(aliases.first()) ?: load(key) ?: aliases.drop(1).firstNotNullOfOrNull(::load) ?: continue
                     put(key, glyph)
                 }
             }

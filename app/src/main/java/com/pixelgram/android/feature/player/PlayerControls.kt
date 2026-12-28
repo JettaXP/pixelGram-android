@@ -7,7 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.pixelgram.android.ui.components.pressClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +28,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +49,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -156,7 +157,7 @@ private fun MorphButton(
             .size((shownWidth * scale).dp, (height * scale).dp)
             .clip(RoundedCornerShape((shownRadius * scale).coerceAtLeast(0f).dp))
             .background(colors.first)
-            .clickable(interactionSource = source, indication = ripple(), onClick = onClick),
+            .pressClickable(source, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.second) { content() }
@@ -219,6 +220,7 @@ internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Mod
         anchorTime[0] = System.nanoTime()
     }
     LaunchedEffect(playing, durationMs) {
+        if (!playing) return@LaunchedEffect
         var last = 0L
         while (true) {
             withFrameNanos { now ->
@@ -230,28 +232,36 @@ internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Mod
         }
     }
     val colors = MaterialTheme.colorScheme
-    val shown = (drag ?: smooth).coerceIn(0f, 1f)
+    val shown = (drag ?: if (playing) smooth else fraction).coerceIn(0f, 1f)
     Box(modifier.height(32.dp)) {
         Canvas(
             Modifier
                 .matchParentSize()
                 .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitPointerEvent()
-                            val first = down.changes.firstOrNull { it.pressed } ?: continue
-                            var at = (first.position.x / size.width).coerceIn(0f, 1f)
-                            drag = at
-                            first.consume()
+                    awaitEachGesture {
+                        val first = awaitFirstDown()
+                        first.consume()
+                        val width = size.width.coerceAtLeast(1)
+                        drag = (first.position.x / width).coerceIn(0f, 1f)
+                        try {
+                            var horizontal = false
                             while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull() ?: break
-                                at = (change.position.x / size.width).coerceIn(0f, 1f)
+                                val change = awaitPointerEvent().changes.singleOrNull() ?: break
+                                if (change.id != first.id || change.isConsumed) break
+                                val delta = change.position - first.position
+                                if (!horizontal && delta.getDistance() > viewConfiguration.touchSlop) {
+                                    if (kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) break
+                                    horizontal = true
+                                }
+                                val at = (change.position.x / width).coerceIn(0f, 1f)
                                 drag = at
-                                change.consume()
-                                if (!change.pressed) break
+                                if (horizontal || !change.pressed) change.consume()
+                                if (!change.pressed) {
+                                    seek(at)
+                                    break
+                                }
                             }
-                            seek(at)
+                        } finally {
                             drag = null
                         }
                     }

@@ -14,7 +14,12 @@ class CrystalProcessorTest {
         val wav = File("src/main/res/raw/crystal_sound.wav").readBytes()
         var enabled = false
         val processor = CrystalProcessor({ wav }, { enabled })
-        processor.configure(AudioFormat(48000, 1, C.ENCODING_PCM_16BIT))
+        val format = AudioFormat(48000, 1, C.ENCODING_PCM_16BIT)
+        assertEquals(AudioFormat.NOT_SET, processor.configure(format))
+        assertFalse(processor.isActive)
+        enabled = true
+        assertEquals(format, processor.configure(format))
+        enabled = false
         processor.flush()
         fun send(count: Int, first: Int = 0): ShortArray {
             val input = ByteBuffer.allocateDirect(2 * count).order(ByteOrder.nativeOrder())

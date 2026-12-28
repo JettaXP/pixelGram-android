@@ -355,7 +355,7 @@
     <string name="round_export_failed">Не ўдалося падрыхтаваць відэапаведамленне. Праверце відэа і гукавую дарожку.</string>
     <string name="pixel_icons_installed">Пакет іконак усталяваны</string>
     <string name="pixel_icons_duplicate">Гэты пакет іконак ужо ўсталяваны</string>
-    <string name="pixel_icons_incomplete">У пакеце бракуе некаторых іконак. Замест іх будуць выкарыстоўвацца іконкі Material.</string>
+    <string name="pixel_icons_incomplete">У пакеце бракуе некаторых іконак. Замест іх будуць выкарыстоўвацца іконкі Telegram.</string>
     <string name="pixel_remove_icons">Выдаліць пакет «%1$s»?</string>
     <string name="pixel_remove_icons_failed">Не ўдалося выдаліць пакет. Паспрабуйце яшчэ раз.</string>
     <string name="auth_keys_title">API-ключы Telegram</string>
@@ -1805,4 +1805,5 @@
     <string name="video_remove_audio">Прыбраць гук з відэа</string>
     <string name="video_restore_audio">Вярнуць гук відэа</string>
     <string name="send_text_file">Адправіць як файл · message.txt</string>
+    <string name="player_animated_background">Анімаваны фон</string>
 </resources>

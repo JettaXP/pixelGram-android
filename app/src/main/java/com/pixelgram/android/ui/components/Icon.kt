@@ -8,6 +8,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.pixelgram.android.ui.icons.PackIcon
+import com.pixelgram.android.ui.icons.telegramDrawables
+import com.pixelgram.android.ui.icons.telegramName
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,18 +33,22 @@ internal fun currentCustomIcons() = LocalAppearance.current.customIconPack?.let 
 }
 
 @Composable
-fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, telegramResource: String? = null) {
     val pack = LocalAppearance.current.iconPack
     val custom = currentCustomIcons()
     val context = LocalContext.current
-    val glyph = remember(custom, imageVector) { custom?.icon(imageVector) }
+    val glyph = remember(custom, imageVector, telegramResource) { custom?.icon(imageVector, telegramResource) }
     if (glyph != null) {
         val flip = glyph is PackIcon.Raster && imageVector.autoMirror && LocalLayoutDirection.current == LayoutDirection.Rtl
         Icon(glyph, contentDescription, if (flip) modifier.scale(-1f, 1f) else modifier, tint)
         return
     }
-    val shown = remember(custom, pack, imageVector) {
-        if (custom != null || pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
+    if (custom != null || pack == IconPack.Telegram) {
+        TelegramIcon(imageVector, contentDescription, modifier, tint, telegramResource)
+        return
+    }
+    val shown = remember(pack, imageVector) {
+        if (pack == IconPack.Material) imageVector else IconPacks.icon(context, pack, imageVector)
     }
     androidx.compose.material3.Icon(shown, contentDescription, modifier, tint)
 }
@@ -69,6 +75,25 @@ fun Icon(painter: Painter, contentDescription: String?, modifier: Modifier = Mod
 fun Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
     androidx.compose.material3.Icon(bitmap, contentDescription, modifier, tint)
 
+@Composable
+internal fun TelegramIcon(
+    vector: ImageVector,
+    description: String?,
+    modifier: Modifier,
+    tint: Color = LocalContentColor.current,
+    resource: String? = null,
+) {
+    val id = telegramDrawables[resource] ?: telegramDrawables[telegramName(vector.name)]
+    if (id == null) {
+        androidx.compose.material3.Icon(vector, description, modifier, tint)
+        return
+    }
+    val flip = vector.autoMirror && LocalLayoutDirection.current == LayoutDirection.Rtl
+    val sized = modifier.size(24.dp)
+    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(id), description,
+        if (flip) sized.scale(-1f, 1f) else sized, tint)
+}
+
 object IconPacks {
     private class Glyph(val viewport: Float, val top: Float, val paths: List<Pair<String, Boolean>>)
 
@@ -84,7 +109,7 @@ object IconPacks {
             ?: Aliases[base]?.let { alias -> Variants.firstNotNullOfOrNull { glyphs["$it.$alias"] } }
             ?: return fallback
         val pad = if (pack == IconPack.Solar && base in MediaKeys) glyph.viewport * MediaPadding else 0f
-        return build(fallback.name, glyph, fallback.autoMirror, pad, pack == IconPack.Telegram).also { built[id] = it }
+        return build(fallback.name, glyph, fallback.autoMirror, pad).also { built[id] = it }
     }
 
     private fun table(context: Context, pack: IconPack): Map<String, Glyph> = tables.getOrPut(pack) {
@@ -99,21 +124,11 @@ object IconPacks {
         }.getOrDefault(emptyMap())
     }
 
-    private fun build(name: String, glyph: Glyph, mirror: Boolean, pad: Float, normalize: Boolean): ImageVector {
+    private fun build(name: String, glyph: Glyph, mirror: Boolean, pad: Float): ImageVector {
         val paths = glyph.paths.map { (data, evenOdd) -> addPathNodes(data) to evenOdd }
-        var size = glyph.viewport + pad * 2
-        var dx = pad
-        var dy = pad - glyph.top
-        if (normalize) {
-            val bounds = androidx.compose.ui.graphics.Path()
-            glyph.paths.forEach { (data, _) -> bounds.addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(data).toPath()) }
-            val box = bounds.getBounds()
-            if (!box.isEmpty) {
-                size = maxOf(box.width, box.height) * 1.2f
-                dx = size / 2 - box.center.x
-                dy = size / 2 - box.center.y
-            }
-        }
+        val size = glyph.viewport + pad * 2
+        val dx = pad
+        val dy = pad - glyph.top
         val builder = ImageVector.Builder(name, 24.dp, 24.dp, size, size, autoMirror = mirror)
         val shift = dx != 0f || dy != 0f
         if (shift) builder.addGroup(translationX = dx, translationY = dy)

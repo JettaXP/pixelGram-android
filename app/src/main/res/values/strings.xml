@@ -356,7 +356,7 @@
     <string name="round_export_failed">Couldn’t prepare the video message. Check the video and audio tracks.</string>
     <string name="pixel_icons_installed">Icon pack installed</string>
     <string name="pixel_icons_duplicate">This icon pack is already installed</string>
-    <string name="pixel_icons_incomplete">Some icons are missing. Material icons will be used in their place.</string>
+    <string name="pixel_icons_incomplete">Some icons are missing. Telegram icons will be used in their place.</string>
     <string name="pixel_remove_icons">Remove “%1$s”?</string>
     <string name="pixel_remove_icons_failed">Couldn’t remove the pack. Try again.</string>
     <string name="auth_keys_title">Telegram API keys</string>
@@ -1819,4 +1819,5 @@
     <string name="video_remove_audio">Remove video sound</string>
     <string name="video_restore_audio">Restore video sound</string>
     <string name="send_text_file">Send as file · message.txt</string>
+    <string name="player_animated_background">Animated background</string>
 </resources>

@@ -32,7 +32,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.indication
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -137,6 +136,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import com.pixelgram.android.ui.components.trackPress
+import com.pixelgram.android.ui.components.pressClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.Orientation
@@ -191,7 +193,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.material3.FilledIconButton
 import com.pixelgram.android.ui.components.Icon
-import androidx.compose.material3.IconButton
+import com.pixelgram.android.ui.components.PressIconButton as IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -439,7 +441,15 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     LaunchedEffect(controller, nearTop, ui.messages.lastOrNull()?.id) {
         if (nearTop && !ui.reachedEnd && ui.messages.isNotEmpty()) controller.loadMore()
     }
-    val newest = ui.messages.firstOrNull()?.id
+    val latest = ui.messages.firstOrNull()
+    val newest = latest?.id
+    val voiceId = (latest?.content as? TdApi.MessageVoiceNote)?.voiceNote?.voice?.id
+    val voiceEnter = remember(controller, voiceId) {
+        if (voiceId != null && latest?.outgoing == true && latest.pending) androidx.compose.animation.core.Animatable(0f) else null
+    }
+    LaunchedEffect(voiceEnter) {
+        voiceEnter?.animateTo(1f, androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     val nearLatest by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex < 8 } }
     LaunchedEffect(controller, nearLatest, newest, ui.detached, jumping) {
         if (nearLatest && ui.detached && !jumping) controller.loadNewer()
@@ -798,7 +808,14 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     val newer = ui.messages.getOrNull(index - 1)
                     val joinsAbove = !ui.channel && older != null && !older.service && older.senderId == message.senderId && message.date - older.date < 300
                     val joinsBelow = !ui.channel && newer != null && !newer.service && newer.senderId == message.senderId && newer.date - message.date < 300
-                    Column {
+                    Column(if (index == 0 && voiceEnter != null) Modifier.graphicsLayer {
+                        val progress = voiceEnter.value
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                        translationY = 48.dp.toPx() * (1f - progress)
+                        scaleX = 0.45f + 0.55f * progress
+                        scaleY = scaleX
+                        alpha = (progress * 3f).coerceAtMost(1f)
+                    } else Modifier) {
                         if (older == null || !sameDay(older.date, message.date)) DayChip(message.date) { datePicker = message.date }
                         if (message.service) {
                             val addedToCommunity = message.content as? TdApi.MessageChatAddedToCommunity
@@ -1330,7 +1347,6 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
 }
 
 private val LinkRegex = Regex("(https?://|www\\.)\\S+|t\\.me/\\S+", RegexOption.IGNORE_CASE)
-private const val PressDelayMs = 90L
 private val EatStart = 12.dp
 private const val PinJumpHoldMs = 1500L
 private const val JumpWaitMs = 2000L
@@ -1688,31 +1704,15 @@ internal fun MessageBubble(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.isConsumed) return@awaitEachGesture
-                        val inside = bounds.contains(androidx.compose.ui.geometry.Offset(rowBounds.left + down.position.x, rowBounds.top + down.position.y))
-                        val press = androidx.compose.foundation.interaction.PressInteraction.Press(down.position)
                         val pointAt = { x: Float, y: Float -> androidx.compose.ui.geometry.Rect(rowBounds.left + x, rowBounds.top + y, rowBounds.left + x, rowBounds.top + y) }
+                        val beganInside = bounds.contains(rowBounds.topLeft + down.position)
                         var cancelled = false
-                        var pressed = false
-                        var up = withTimeoutOrNull(PressDelayMs) {
-                            waitForUpOrCancellation().also { if (it == null) cancelled = true }
+                        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            trackPress(down, interaction) { position ->
+                                val point = rowBounds.topLeft + position
+                                if (beganInside && bounds.contains(point)) point - bounds.topLeft else null
+                            }.also { cancelled = it == null }
                         }
-                        if (up == null && !cancelled) {
-                            if (inside) {
-                                interaction.tryEmit(press)
-                                pressed = true
-                            }
-                            up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis - PressDelayMs) {
-                                waitForUpOrCancellation().also { if (it == null) cancelled = true }
-                            }
-                        } else if (up != null && !up.isConsumed && inside) {
-                            interaction.tryEmit(press)
-                            pressed = true
-                        }
-                        if (up != null && up.isConsumed) {
-                            if (pressed) interaction.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Cancel(press))
-                            return@awaitEachGesture
-                        }
-                        if (pressed) interaction.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Release(press))
                         if (cancelled) return@awaitEachGesture
                         if (up == null) {
                             val current = currentEvent.changes.firstOrNull { it.id == down.id }
@@ -1774,7 +1774,7 @@ internal fun MessageBubble(
                         onBubbleWidth(it.size.width)
                     }
                     .clip(shape)
-                    ,
+                    .indication(interaction, androidx.compose.material3.ripple()),
             ) {
                 WidestColumn(Modifier.padding(4.dp)) {
                     if (senderName != null && message.content !is TdApi.MessageSticker) {
@@ -2078,45 +2078,39 @@ private fun AudioRow(audio: TdApi.Audio, outgoing: Boolean, onPlay: () -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 220.dp, max = 284.dp).fillMaxWidth(),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
-            val art = coverPath ?: state.track?.takeIf { current }?.cover
-            val image: Any? = art?.let(::File) ?: audio.albumCoverMinithumbnail?.data ?: com.pixelgram.android.music.touchWizArtwork(audio)
-            if (image != null) AsyncImage(image, null, Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-            if (current && state.loading) {
-                val tint = if (outgoing) scheme.onPrimaryContainer else scheme.primary
-                if (transfer?.active == true && bytes > 0) {
-                    androidx.compose.material3.CircularProgressIndicator(progress = { (transfer.downloaded.toFloat() / bytes).coerceIn(0f, 1f) }, modifier = Modifier.size(46.dp), color = tint)
-                } else androidx.compose.material3.CircularProgressIndicator(Modifier.size(46.dp), color = tint)
-            } else if (current && state.duration > 0) {
-                com.pixelgram.android.ui.components.ProgressRing(
-                    (state.position.toFloat() / state.duration).coerceIn(0f, 1f),
-                    playing,
-                    if (outgoing) scheme.onPrimaryContainer else scheme.primary,
-                    48.dp,
-                )
+        val art = coverPath ?: state.track?.takeIf { current }?.cover
+        val image: Any? = art?.let(::File) ?: audio.albumCoverMinithumbnail?.data ?: com.pixelgram.android.music.touchWizArtwork(audio)
+        val label = stringResource(if (playing) R.string.player_pause else R.string.player_play)
+        Box(Modifier.size(48.dp).clip(CircleShape).background(if (outgoing) scheme.onPrimaryContainer else scheme.primary)
+            .semantics { contentDescription = label }.pressClickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+            if (image != null) {
+                AsyncImage(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
             }
-            androidx.compose.material3.FilledIconButton(
-                onClick = onPlay,
-                shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
-                colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (outgoing) scheme.onPrimaryContainer else scheme.primary,
-                    contentColor = if (outgoing) scheme.primaryContainer else scheme.onPrimary,
-                ),
-                modifier = Modifier.size(32.dp),
-            ) {
-                com.pixelgram.android.feature.player.PlayPauseMorph(playing, 20.dp)
-            }
+            val tint = if (image != null) Color.White else if (outgoing) scheme.primaryContainer else scheme.onPrimary
+            com.pixelgram.android.feature.player.PlayPauseMorph(playing, 24.dp, tint)
         }
-        Column(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.weight(1f)) {
             Text(audio.title.ifBlank { audio.fileName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (audio.performer.isNotBlank()) {
-                Text(
-                    audio.performer,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalContentColor.current.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            val duration = if (current && state.duration > 0) state.duration else audio.duration * 1000L
+            if (current && state.loading) {
+                if (transfer?.active == true && bytes > 0) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { (transfer.downloaded.toFloat() / bytes).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                } else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            } else if (current && duration > 0) {
+                com.pixelgram.android.feature.player.WavySeekBar(
+                    fraction = state.position.toFloat() / duration,
+                    onSeek = { music.seekTo((duration * it).toLong()) },
+                    modifier = Modifier.fillMaxWidth(),
+                    playing = playing,
+                    durationMs = duration,
                 )
+            } else if (audio.performer.isNotBlank()) {
+                Text(audio.performer, style = MaterialTheme.typography.bodySmall,
+                    color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             val time = if (current && state.duration > 0) {
                 com.pixelgram.android.feature.player.formatTime(state.position) + " / " + com.pixelgram.android.feature.player.formatTime(state.duration)
@@ -2254,7 +2248,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
                             )
                             Icon(Icons.Rounded.ArrowDownward, null, tint = onPrimary, modifier = Modifier.size(20.dp))
                         }
-                        3 -> androidx.compose.material3.Icon(Icons.Rounded.Interests, null, tint = onPrimary)
+                        3 -> Icon(Icons.Rounded.Interests, null, tint = onPrimary)
                         else -> if (DocumentViewer.kind(document.fileName) == "python") {
                             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.python_logo), null, tint = onPrimary)
                         } else Icon(

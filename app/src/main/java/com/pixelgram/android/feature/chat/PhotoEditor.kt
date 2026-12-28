@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.IconButton
+import com.pixelgram.android.ui.components.PressIconButton as IconButton
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.FormatAlignCenter
@@ -129,7 +129,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.pixelgram.android.R
-import androidx.compose.material3.Icon
+import com.pixelgram.android.ui.components.Icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

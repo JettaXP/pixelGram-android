@@ -355,7 +355,7 @@
     <string name="round_export_failed">Не удалось подготовить видеосообщение. Проверьте видео и звуковую дорожку.</string>
     <string name="pixel_icons_installed">Набор иконок установлен</string>
     <string name="pixel_icons_duplicate">Этот набор иконок уже установлен</string>
-    <string name="pixel_icons_incomplete">В наборе есть не все иконки. Вместо недостающих будут использоваться иконки Material.</string>
+    <string name="pixel_icons_incomplete">В наборе есть не все иконки. Вместо недостающих будут использоваться иконки Telegram.</string>
     <string name="pixel_remove_icons">Удалить набор «%1$s»?</string>
     <string name="pixel_remove_icons_failed">Не удалось удалить набор. Попробуйте ещё раз.</string>
     <string name="auth_keys_title">Ключи Telegram API</string>
@@ -1880,4 +1880,5 @@
     <string name="video_remove_audio">Убрать звук из видео</string>
     <string name="video_restore_audio">Вернуть звук видео</string>
     <string name="send_text_file">Отправить как файл · message.txt</string>
+    <string name="player_animated_background">Анимированный фон</string>
 </resources>

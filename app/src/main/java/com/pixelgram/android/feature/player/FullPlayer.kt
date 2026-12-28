@@ -26,7 +26,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.pixelgram.android.ui.components.pressClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +52,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -83,7 +84,7 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.pixelgram.android.ui.components.Icon
-import androidx.compose.material3.IconButton
+import com.pixelgram.android.ui.components.PressIconButton as IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
@@ -243,7 +244,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
         val profile by music.profile.collectAsState()
         Surface(color = colors.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
-                AmbientBackdrop(palette?.take(3), state.playing, 1f + (state.scrubSpeed - 1f) * 1.6f, Modifier.fillMaxSize())
+                if (appearance.playerAnimatedBackground) AmbientBackdrop(palette?.take(3), state.playing, 1f + (state.scrubSpeed - 1f) * 1.6f, Modifier.fillMaxSize())
                 androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) {
                 val shared = this
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -290,7 +291,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     ) { view ->
                         when (view) {
                             PlayerView.Cover -> AnimatedContent(
-                                modifier = with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedContent, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                modifier = with(shared) { Modifier.sharedElement(rememberSharedContentState(CoverKey), this@AnimatedContent, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }) },
                                 targetState = audio,
                                 contentKey = { it?.audio?.id },
                                 transitionSpec = {
@@ -312,12 +313,12 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val slot by animateDpAsState(if (FullPlayer.view != PlayerView.Cover) 62.dp else 0.dp, spring(dampingRatio = 0.68f, stiffness = 260f), label = "slot")
                         Box(Modifier.width(slot).height(56.dp), contentAlignment = Alignment.CenterStart) {
-                            androidx.compose.animation.AnimatedVisibility(FullPlayer.view != PlayerView.Cover, enter = fadeIn(), exit = fadeOut()) {
+                            androidx.compose.animation.AnimatedVisibility(FullPlayer.view != PlayerView.Cover, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
                                 SmallCover(
                                     audio,
                                     coverPath,
                                     50.dp,
-                                    with(shared) { Modifier.sharedBounds(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }, resizeMode = androidx.compose.animation.SharedTransitionScope.ResizeMode.RemeasureToBounds) },
+                                    with(shared) { Modifier.sharedElement(rememberSharedContentState(CoverKey), this@AnimatedVisibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.68f, stiffness = 260f) }) },
                                 )
                             }
                         }
@@ -505,7 +506,7 @@ private val BlobSpots = listOf(
 private fun SmallCover(audio: TdApi.Audio?, path: String?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val image: Any? = path?.let(::File) ?: audio?.albumCoverMinithumbnail?.data ?: touchWizArtwork(audio)
     Box(
-        modifier.size(size).clip(if (image != null) RoundedCornerShape(16.dp) else MaterialShapes.Cookie12Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer).then(if (image != null) Modifier else Modifier.androidBorder()),
+        modifier.size(size).clip(if (image != null) RoundedCornerShape(ArtworkCorner) else MaterialShapes.Cookie12Sided.toShape()).background(MaterialTheme.colorScheme.primaryContainer).then(if (image != null) Modifier else Modifier.androidBorder()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size / 2.4f))
@@ -639,13 +640,13 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                         scaleX = 1f + elevation * 0.03f
                         scaleY = 1f + elevation * 0.03f
                         shadowElevation = elevation * 12f
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(ArtworkCorner + 8.dp)
                         clip = true
                     }
                     .fillMaxWidth()
                     .height(QueueRow)
                     .background(rowColor)
-                    .clickable(enabled = dragging == null) { if (position == state.index) graph.music.toggle() else graph.music.playAt(position) }
+                    .pressClickable(enabled = dragging == null) { if (position == state.index) graph.music.toggle() else graph.music.playAt(position) }
                     .padding(horizontal = 8.dp),
             ) {
                 val thumbId = audio.albumCoverThumbnail?.file?.id ?: audio.externalAlbumCovers?.minByOrNull { it.width }?.file?.id ?: 0
@@ -655,7 +656,7 @@ private fun QueuePane(graph: AppGraph, state: PlayerState) {
                 Box(contentAlignment = Alignment.Center) {
                     SmallCover(audio, path, 48.dp)
                     if (playing) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(ArtworkCorner)).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                             PlayPauseMorph(state.playing, 24.dp, Color.White)
                         }
                     }
@@ -725,8 +726,8 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.action_more)) }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayerMenuGroup(2) { segment ->
+            Column(Modifier.width(240.dp)) {
+                PlayerMenuGroup(5) { segment ->
                     MenuRow(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.player_forward), segment(0)) {
                         open = false
                         forwarding = true
@@ -735,37 +736,20 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
                         open = false
                         saving = true
                     }
-                }
-                PlayerMenuGroup(1) { segment ->
-                    MenuRow(
-                        if (saved) Icons.Rounded.Delete else Icons.Rounded.Favorite,
-                        stringResource(if (saved) R.string.player_remove_profile else R.string.player_add_profile),
-                        segment(0),
-                        error = saved,
-                    ) {
-                        open = false
-                        graph.music.toggleProfile(audio)
-                    }
-                }
-                PlayerMenuGroup(1) { segment ->
                     MenuRow(
                         if (castState.connected != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
                         castState.connected?.let { stringResource(R.string.cast_casting_to, it) } ?: stringResource(R.string.cast_title),
-                        segment(0),
+                        segment(2),
                         trailing = true,
                     ) {
                         open = false
                         graph.music.cast.openDialog(context)
                     }
-                }
-                PlayerMenuGroup(1) { segment ->
-                    MenuRow(Icons.Rounded.Info, stringResource(R.string.player_details), segment(0)) {
+                    MenuRow(Icons.Rounded.Info, stringResource(R.string.player_details), segment(3)) {
                         open = false
                         details = true
                     }
-                }
-                PlayerMenuGroup(1) { segment ->
-                    MenuRow(Icons.Rounded.Tune, stringResource(R.string.player_settings), segment(0)) {
+                    MenuRow(Icons.Rounded.Tune, stringResource(R.string.player_settings), segment(4)) {
                         open = false
                         FullPlayer.open = false
                         com.pixelgram.android.nav.PendingNav.playerSettings = true
@@ -881,7 +865,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
-                position = com.pixelgram.android.ui.components.segmentPosition(0, 5),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, 6),
                 icon = Icons.Rounded.Lyrics,
                 enabled = false,
                 pill = true,
@@ -890,7 +874,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_lyrics_blur),
                 appearance.lyricsBlur,
                 { value -> graph.appearance.update { it.copy(lyricsBlur = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(1, 5),
+                com.pixelgram.android.ui.components.segmentPosition(1, 6),
                 stringResource(R.string.player_lyrics_blur_sub),
                 icon = Icons.Rounded.Lyrics,
             )
@@ -898,15 +882,22 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_cover_colors),
                 appearance.playerCoverColors,
                 { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(2, 5),
+                com.pixelgram.android.ui.components.segmentPosition(2, 6),
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
+            )
+            com.pixelgram.android.ui.components.SettingsSwitch(
+                stringResource(R.string.player_animated_background),
+                appearance.playerAnimatedBackground,
+                { value -> graph.appearance.update { it.copy(playerAnimatedBackground = value) } },
+                com.pixelgram.android.ui.components.segmentPosition(3, 6),
+                icon = Icons.Rounded.Animation,
             )
             com.pixelgram.android.ui.components.SettingsSwitch(
                 stringResource(R.string.player_touchwiz),
                 appearance.touchWizArtworks,
                 { value -> graph.appearance.update { it.copy(touchWizArtworks = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(3, 5),
+                com.pixelgram.android.ui.components.segmentPosition(4, 6),
                 stringResource(R.string.player_touchwiz_sub),
                 icon = Icons.Rounded.MusicNote,
             )
@@ -915,7 +906,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 "Crystal Sound",
                 crystal,
                 graph.music::setCrystalSound,
-                com.pixelgram.android.ui.components.segmentPosition(4, 5),
+                com.pixelgram.android.ui.components.segmentPosition(5, 6),
                 stringResource(R.string.player_crystal_sub),
                 icon = Icons.Rounded.Tune,
             )
@@ -1073,6 +1064,7 @@ private const val ScrimAlpha = 0.5f
 private val SheetCorner = 24.dp
 private val SheetEase = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 private const val CoverKey = "player-cover"
+private val ArtworkCorner = 10.dp
 private val QueueRow = 64.dp
 private const val GroupIdleAlpha = 0.55f
 private const val DismissShare = 0.2f
