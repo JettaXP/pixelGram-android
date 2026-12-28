@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.368
+
+- Send a single muted clip up to 30 seconds and 10 MiB as a looping GIF. Longer clips and albums stay muted videos. Cancel sending if audio removal fails.
+
 ## 0.2.367
 
 - Reserve space for unloaded sticker packs and fetch only packs visible in the grid when switching tabs.

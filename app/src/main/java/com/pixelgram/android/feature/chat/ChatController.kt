@@ -867,20 +867,25 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         scope.launch { block() }
     }
 
-    private fun videoContent(path: String, caption: TdApi.FormattedText, above: Boolean): TdApi.InputMessageContent {
+    private fun videoContent(path: String, caption: TdApi.FormattedText, above: Boolean, animation: Boolean): TdApi.InputMessageContent {
         val retriever = android.media.MediaMetadataRetriever()
         var width = 0
         var height = 0
-        var duration = 0
+        var durationMs = 0L
         runCatching {
             retriever.setDataSource(path)
             val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val w = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val h = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             if (rotation == 90 || rotation == 270) { width = h; height = w } else { width = w; height = h }
-            duration = ((retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+            durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         }
         runCatching { retriever.release() }
+        val duration = (durationMs / 1000L).toInt()
+        if (animation && durationMs in 1L..30_000L && java.io.File(path).length() in 1L..10_485_760L) {
+            val media = TdApi.InputAnimation(TdApi.InputFileLocal(path), null, intArrayOf(), duration.coerceAtLeast(1), width, height)
+            return TdApi.InputMessageAnimation(media, caption, above, false)
+        }
         return TdApi.InputMessageVideo().apply {
             video = TdApi.InputVideo().apply {
                 video = TdApi.InputFileLocal(path)
@@ -895,7 +900,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    fun sendPhotos(paths: List<String>, caption: TdApi.FormattedText, captionAbove: Boolean = false) {
+    fun sendPhotos(paths: List<String>, caption: TdApi.FormattedText, captionAbove: Boolean = false, animation: Boolean = false) {
         if (paths.isEmpty() || ui.value.topicClosed) return
         val above = captionAbove && caption.text.isNotBlank() && graph.store.chat(chatId)?.type !is TdApi.ChatTypeSecret
         val reply = ui.value.replyTo
@@ -905,7 +910,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val body = if (index == 0) TdApi.FormattedText(caption.text, com.pixelgram.android.td.LocalPremiumEmoji.outgoing(caption.entities, premium))
                 else TdApi.FormattedText("", emptyArray())
             val aboveMedia = above && index < AlbumLimit
-            if (isVideoPath(path)) return@mapIndexed videoContent(path, body, aboveMedia)
+            if (isVideoPath(path)) return@mapIndexed videoContent(path, body, aboveMedia, animation && paths.size == 1)
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             runCatching { android.graphics.BitmapFactory.decodeFile(path, bounds) }
             TdApi.InputMessagePhoto().apply {

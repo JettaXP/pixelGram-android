@@ -2869,10 +2869,10 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                 preparing = null
                 controller.sendVideoAsNote(path)
             },
-            onSend = { list, caption, above ->
+            onSend = { list, caption, above, animation ->
                 preparing = null
                 draft = RichDraft()
-                controller.sendPhotos(list, caption, above)
+                controller.sendPhotos(list, caption, above, animation)
             },
         )
     }
@@ -3527,7 +3527,7 @@ private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, 
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimit: Int, canMoveCaption: Boolean, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, TdApi.FormattedText, Boolean) -> Unit) {
+private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimit: Int, canMoveCaption: Boolean, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, TdApi.FormattedText, Boolean, Boolean) -> Unit) {
     val items = remember(paths) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(paths) } }
     var above by remember(paths) { mutableStateOf(false) }
     val changePosition: ((Boolean) -> Unit)? = if (canMoveCaption) ({ above = it }) else null
@@ -3574,12 +3574,27 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                     return@launch
                 }
                 val out = list.map { path ->
-                    if (isVideoPath(path)) runCatching { exportVideo(context, path, (videoEdited[path] ?: VideoEdit()).copy(round = false)) }.getOrDefault(path)
+                    if (isVideoPath(path)) {
+                        val edit = (videoEdited[path] ?: VideoEdit()).copy(round = false)
+                        try {
+                            exportVideo(context, path, edit)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            if (edit.muted) {
+                                exporting = false
+                                com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.round_export_failed))
+                                return@launch
+                            }
+                            path
+                        }
+                    }
                     else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.export(context, path, edited[path] ?: PhotoEdit(), hd) }.getOrDefault(path) }
                 }
                 exporting = false
                 sheet.hide()
-                onSend(out, requireNotNull(formatted), above)
+                val animation = list.singleOrNull()?.let { videoEdited[it]?.muted } == true
+                onSend(out, requireNotNull(formatted), above, animation)
             }
         }
     }

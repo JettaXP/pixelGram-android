@@ -164,8 +164,11 @@ suspend fun exportVideo(context: Context, path: String, edit: VideoEdit): String
             failure = transformVideo(context, edited, edit, target, true)
         }
         if (failure != null || target.length() == 0L) {
-            if (edit.round) throw IllegalStateException("Video message export failed", failure)
+            if (edit.round || edit.muted) throw IllegalStateException("Video message export failed", failure)
             return path
+        }
+        if (edit.muted) {
+            check(withContext(Dispatchers.IO) { !hasAudioSamples(target.absolutePath, false) })
         }
         if (edit.round && !edit.muted) {
             check(withContext(Dispatchers.IO) { hasAudioSamples(target.absolutePath, true) || !hasAudioSamples(path, false) }) {
