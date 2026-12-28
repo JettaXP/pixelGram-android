@@ -186,11 +186,8 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
                 }
             }
         }
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 24.dp).fillMaxWidth(.62f)
-            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-            Text(room.label(), Modifier.clickable { profile(room.id) }, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        ChatPill(state, true, room.label(), { profile(room.id) }) {
+            RoomAvatar(bot, room, 20.dp)
         }
         if (room.writable) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) {
             ReplyControls { target = 0; write() }
@@ -307,5 +304,37 @@ private fun Playback(bot: WatchTelegram, file: T.File, video: Boolean, duration:
             })
         }
         Text("%d:%02d".format(duration / 60, duration % 60))
+    }
+}
+
+@Composable
+internal fun BoxScope.ChatPill(state: androidx.wear.compose.foundation.lazy.ScalingLazyListState,
+                               reverse: Boolean, title: String, onClick: () -> Unit, avatar: @Composable () -> Unit) {
+    var visible by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(state, reverse) {
+        var index = state.centerItemIndex
+        var offset = state.centerItemScrollOffset
+        snapshotFlow { Triple(state.centerItemIndex, state.centerItemScrollOffset, state.isScrollInProgress) }
+            .collectLatest { (next, shift, scrolling) ->
+                val delta = if (index == next) shift - offset else next - index
+                index = next
+                offset = shift
+                if (scrolling && (if (reverse) delta > 0 else delta < 0)) visible = true
+                if (!scrolling && visible) {
+                    delay(1000)
+                    visible = false
+                }
+            }
+    }
+    androidx.compose.animation.AnimatedVisibility(visible, Modifier.align(Alignment.TopCenter).padding(top = 15.dp),
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Row(Modifier.fillMaxWidth(.60f).clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onClick)
+            .padding(start = 3.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            avatar()
+            Text(title, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }

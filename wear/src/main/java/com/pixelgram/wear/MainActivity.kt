@@ -43,7 +43,7 @@ import java.io.File
 private data class DemoChat(val title: String, val preview: String, val avatar: Int? = null)
 
 @Composable
-private fun ChatAvatar(chat: DemoChat) {
+private fun ChatAvatar(chat: DemoChat, size: androidx.compose.ui.unit.Dp = 32.dp) {
     val colors = MaterialTheme.colorScheme
     val background = when (chat.avatar) {
         R.drawable.ic_bookmark -> colors.secondaryContainer
@@ -56,12 +56,12 @@ private fun ChatAvatar(chat: DemoChat) {
             else -> Color(0xFF236DA5)
         }
     }
-    Box(Modifier.size(32.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).background(background, CircleShape), contentAlignment = Alignment.Center) {
         if (chat.avatar == null) {
-            Text(chat.title.take(1), color = Color.White)
+            Text(chat.title.take(1), color = Color.White, style = MaterialTheme.typography.labelSmall)
         } else {
             Icon(
-                painterResource(chat.avatar), null, Modifier.size(20.dp),
+                painterResource(chat.avatar), null, Modifier.size(size * .625f),
                 tint = if (chat.avatar == R.drawable.ic_bookmark) colors.onSecondaryContainer else colors.onPrimaryContainer,
             )
         }
@@ -180,12 +180,14 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("chat") {
                             Box(Modifier.fillMaxSize().swipeLeft { nav.navigate("profile") }) {
-                                Page {
-                                    item { ChatAvatar(chats[selected]) }
-                                    item { Text(chats[selected].title) }
+                                val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
+                                Page(state) {
                                     item { Text(chats[selected].preview) }
                                     if (reply.isNotEmpty()) item { Text(tr("Draft: $reply", "Черновик: $reply")) }
                                     item { Spacer(Modifier.height(52.dp)) }
+                                }
+                                ChatPill(state, false, chats[selected].title, { nav.navigate("profile") }) {
+                                    ChatAvatar(chats[selected], 20.dp)
                                 }
                                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) { ReplyControls(::compose) }
                             }
@@ -391,12 +393,7 @@ internal fun RoomRow(bot: WatchTelegram, room: Room, folder: Folder, open: () ->
         .combinedClickable(onClick = open, onLongClick = actions)
         .heightIn(min = 45.dp).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        var path by remember(room.photo?.id) { mutableStateOf<String?>(null) }
-        if (!room.saved && bot.prefs.getBoolean("avatars", true)) LaunchedEffect(room.photo?.id) {
-            path = room.photo?.let { runCatching { bot.path(it) }.getOrNull() }
-        }
-        if (path == null) ChatAvatar(DemoChat(room.title, "", if (room.saved) R.drawable.ic_bookmark else null))
-        else AsyncImage(File(path!!), null, Modifier.size(32.dp).clip(CircleShape))
+        RoomAvatar(bot, room, 32.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(room.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -414,4 +411,14 @@ internal fun RoomRow(bot: WatchTelegram, room: Room, folder: Folder, open: () ->
             }
         }
     }
+}
+
+@Composable
+internal fun RoomAvatar(bot: WatchTelegram, room: Room, size: androidx.compose.ui.unit.Dp) {
+    var path by remember(bot, room.photo?.id) { mutableStateOf<String?>(null) }
+    if (!room.saved && bot.prefs.getBoolean("avatars", true)) LaunchedEffect(room.photo?.id) {
+        path = room.photo?.let { runCatching { bot.path(it) }.getOrNull() }
+    }
+    if (path == null) ChatAvatar(DemoChat(room.title, "", if (room.saved) R.drawable.ic_bookmark else null), size)
+    else AsyncImage(File(path!!), null, Modifier.size(size).clip(CircleShape))
 }
