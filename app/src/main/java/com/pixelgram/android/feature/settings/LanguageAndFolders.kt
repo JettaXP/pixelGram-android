@@ -51,6 +51,7 @@ object AppLanguage {
     fun saved(context: Context): String = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).getString(Key, "").orEmpty()
 
     fun wrap(base: Context): Context {
+        TelegramLanguages.wrap(base)?.let { return it }
         val tag = saved(base)
         if (tag.isEmpty() || Build.VERSION.SDK_INT >= 33) return base
         val config = android.content.res.Configuration(base.resources.configuration)
@@ -59,11 +60,14 @@ object AppLanguage {
     }
 
     fun apply(context: Context, tag: String) {
+        val wasCustom = TelegramLanguages.active(context) != null
+        TelegramLanguages.select(context, null)
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit().putString(Key, tag).apply()
         if (Build.VERSION.SDK_INT >= 33) {
             context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales =
                 if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
-        } else {
+        }
+        if (wasCustom || Build.VERSION.SDK_INT < 33) {
             (context as? Activity)?.recreate()
         }
     }
@@ -97,7 +101,11 @@ private val PlannedLanguages = listOf(
 @Composable
 fun LanguageSection() {
     val context = LocalContext.current
-    var current by remember { mutableStateOf(AppLanguage.saved(context)) }
+    val graph = com.pixelgram.android.LocalGraph.current
+    val active = TelegramLanguages.active(context)
+    var packs by remember { mutableStateOf(TelegramLanguages.installed(context)) }
+    var removing by remember { mutableStateOf<TelegramLanguage?>(null) }
+    var current by remember { mutableStateOf(if (active == null) AppLanguage.saved(context) else null) }
     val options = listOf("" to stringResource(R.string.language_system), "en" to "English", "ru" to "Русский", "uk" to "Українська", "be" to "Беларуская", "zh-CN" to "简体中文", "zh-TW" to "繁體中文")
     val pending = stringResource(R.string.language_unavailable)
     val soon = stringResource(R.string.language_soon)
@@ -105,7 +113,50 @@ fun LanguageSection() {
     fun select(tag: String) {
         if (current == tag) return
         current = tag
+        if (active != null) graph.td.fire(TdApi.SetOption("language_pack_id", TdApi.OptionValueEmpty()))
         AppLanguage.apply(context, tag)
+    }
+    if (packs.isNotEmpty()) {
+        SettingsGroup(stringResource(R.string.lang_pack_installed)) {
+            packs.forEachIndexed { index, pack ->
+                SettingsItem(
+                    title = pack.name,
+                    subtitle = pack.id,
+                    position = segmentPosition(index, packs.size),
+                    icon = Icons.Rounded.Language,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    iconBackground = MaterialTheme.colorScheme.primaryContainer,
+                    onClick = {
+                        if (active != pack.id) TelegramLanguages.activate(context, graph, pack.id)
+                    },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { removing = pack }) {
+                            Icon(Icons.Rounded.Delete, stringResource(R.string.lang_pack_remove, pack.name), tint = MaterialTheme.colorScheme.error)
+                        }
+                        RadioButton(selected = active == pack.id, onClick = null)
+                    }
+                }
+            }
+        }
+    }
+    removing?.let { pack ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            icon = { Icon(Icons.Rounded.Delete, null) },
+            title = { Text(stringResource(R.string.lang_pack_remove, pack.name)) },
+            text = { Text(stringResource(if (active == pack.id) R.string.lang_pack_restore else R.string.lang_pack_remove_note)) },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    if (active == pack.id) select(AppLanguage.saved(context))
+                    TelegramLanguages.remove(context, pack.id)
+                    packs = packs.filterNot { it.id == pack.id }
+                    graph.td.fire(TdApi.DeleteLanguagePack(pack.id))
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+            },
+        )
     }
     SettingsGroup {
         Column(

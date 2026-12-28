@@ -49,6 +49,10 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
             browser(full)
             return
         }
+        com.pixelgram.android.feature.settings.languageLink(full)?.let {
+            com.pixelgram.android.feature.settings.TelegramLanguages.request = it
+            return
+        }
         launch {
             val type = try {
                 graph.td.send(TdApi.GetInternalLinkType(full))
@@ -72,6 +76,7 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
                         else -> InviteJoin.pending = InviteRequest(type.inviteLink, info)
                     }
                 }
+                is TdApi.InternalLinkTypeLanguagePack -> com.pixelgram.android.feature.settings.TelegramLanguages.request = type.languagePackId
                 is TdApi.InternalLinkTypeTheme -> com.pixelgram.android.feature.chat.ThemePreview.open(type.themeName)
                 is TdApi.InternalLinkTypeBotStart -> {
                     val chat = runCatching { graph.td.send(TdApi.SearchPublicChat(type.botUsername)) }.getOrNull()

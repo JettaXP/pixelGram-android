@@ -276,6 +276,7 @@ fun AppNavigation(
     com.pixelgram.android.feature.chat.GiftSheetHost()
     com.pixelgram.android.feature.chat.TagSheetHost()
     InviteJoinHost(graph, navigator)
+    com.pixelgram.android.feature.settings.LanguagePackHost(graph)
     com.pixelgram.android.feature.chat.ThemePreviewHost(graph)
     com.pixelgram.android.feature.security.SensitiveRequestHost()
     com.pixelgram.android.feature.premium.PaidMessageHost(graph)

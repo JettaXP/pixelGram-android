@@ -1828,4 +1828,14 @@
     <string name="geo_no_map">Map unavailable</string>
     <string name="geo_unavailable">Check location services and app permissions.</string>
     <string name="geo_duration">How long should your current location be visible in “%1$s”, even when the app is in the background?</string>
+    <string name="pack_change_language">Change language?</string>
+    <string name="lang_pack_error">Could not load a compatible Telegram language pack. Your language has not changed.</string>
+    <string name="lang_pack_same">You already use “%1$s”.</string>
+    <string name="lang_pack_empty">“%1$s” has no Android translations.</string>
+    <string name="lang_pack_stats">Telegram translation is %1$d%% complete (%2$d of %3$d strings).</string>
+    <string name="lang_pack_note">The language pack will replace matching pixelGram labels. Other text will use the base language. You can switch back in Settings → Language.</string>
+    <string name="lang_pack_installed">Custom languages</string>
+    <string name="lang_pack_remove">Remove “%1$s”?</string>
+    <string name="lang_pack_restore">The previous built-in language will be restored.</string>
+    <string name="lang_pack_remove_note">You can reinstall this language from its link.</string>
 </resources>

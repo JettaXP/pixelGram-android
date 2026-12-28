@@ -1889,4 +1889,14 @@
     <string name="geo_no_map">Карта недоступна</string>
     <string name="geo_unavailable">Проверьте, включена ли геолокация и разрешён ли доступ к ней.</string>
     <string name="geo_duration">Как долго показывать вашу текущую геопозицию в чате «%1$s», даже когда приложение в фоне?</string>
+    <string name="pack_change_language">Сменить язык?</string>
+    <string name="lang_pack_error">Не удалось загрузить совместимый языковой пакет Telegram. Язык не изменён.</string>
+    <string name="lang_pack_same">Язык «%1$s» уже установлен и выбран.</string>
+    <string name="lang_pack_empty">В пакете «%1$s» нет перевода для Android.</string>
+    <string name="lang_pack_stats">Перевод Telegram готов на %1$d%%. Переведено строк — %2$d из %3$d.</string>
+    <string name="lang_pack_note">Пакет заменит совпадающие строки pixelGram. Остальные останутся на базовом языке. Вернуться можно в разделе «Настройки → Язык».</string>
+    <string name="lang_pack_installed">Пользовательские языки</string>
+    <string name="lang_pack_remove">Удалить «%1$s»?</string>
+    <string name="lang_pack_restore">После удаления вернётся предыдущий встроенный язык.</string>
+    <string name="lang_pack_remove_note">Язык можно будет снова установить по ссылке.</string>
 </resources>

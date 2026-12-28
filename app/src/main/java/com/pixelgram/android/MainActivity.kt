@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         graph.music.cast.init()
-        handle(intent)
+        if (savedInstanceState == null || intent?.action != android.content.Intent.ACTION_VIEW) handle(intent)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
