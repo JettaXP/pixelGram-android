@@ -60,7 +60,7 @@ internal class RateContext(
 private fun RateContext.tokens(text: String): List<ChatToken> {
     val local = ChatConversions.matches(text, conversions)
     if (!highlight) return local
-    val currency = ChatRates.amounts(text).filterNot { ChatConversions.hidesMassAlias(text, it, conversions) }
+    val currency = ChatRates.amounts(text, home).filterNot { ChatConversions.hidesMassAlias(text, it, conversions) }
     if (local.isEmpty()) return currency
     return (local + currency.filter { p -> local.none { it.range.first <= p.range.last && it.range.last >= p.range.first } })
         .sortedBy { it.range.first }
@@ -98,7 +98,7 @@ internal fun rateSuggestion(text: String): String? {
     val local = remember(text, rates.conversions) { ChatConversions.suggestion(text, rates.conversions) }
     if (local != null) return local
     if (!rates.suggest) return null
-    val price = remember(text) { ChatRates.expression(text) } ?: return null
+    val price = remember(text, rates.home) { ChatRates.expression(text, rates.home) } ?: return null
     val target = price.target(rates.home)
     return key(rates, text, target) {
         val suggestion by produceState<String?>(null) {

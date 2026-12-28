@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.rounded.Bookmark
+import com.pixelgram.android.ui.components.FolderChips
+import com.pixelgram.android.ui.components.FolderTab
+import com.pixelgram.android.settings.FolderTitle
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -106,7 +109,11 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
     val resultEnter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val resultExit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(query) {
+    val savedTitle = stringResource(R.string.drawer_saved)
+    val snapshot by graph.store.snapshot.collectAsState()
+    val meId = snapshot.meId
+    val me = snapshot.users[meId]
+    LaunchedEffect(query, meId, me?.name, me?.username, savedTitle) {
         val text = query.trim()
         if (text.isEmpty()) {
             loading = false
@@ -120,6 +127,7 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
             results = coroutineScope {
                 val local = async {
                     val ids = LinkedHashSet<Long>()
+                    if (meId != 0L && matchesSavedChat(text, savedTitle, me?.name, me?.username)) ids.add(meId)
                     text.trim().removePrefix("tg://user?id=").toLongOrNull()?.takeIf { kotlin.math.abs(it) >= 1000 }?.let { raw ->
                         val user = runCatching { graph.td.send(TdApi.GetUser(raw)) }.getOrNull()
                         if (user != null) runCatching { graph.td.send(TdApi.CreatePrivateChat(raw, true)) }.getOrNull()?.let { ids.add(it.id) }
@@ -163,7 +171,7 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                     }.getOrDefault(emptyList())
                 }
                 val hidden = graph.store.hidden.value
-                val l = local.await().filterNot { it.id in hidden }
+                val l = local.await().filterNot { it.id in hidden }.sortedByDescending { it.isSavedChat(meId) }
                 val g = global.await().filter { c -> c.id !in hidden && l.none { it.id == c.id } }
                 Results(l, g, messages.await().filterNot { it.chatId in hidden }, media.await().filterNot { it.chatId in hidden }, files = files.await().filterNot { it.chatId in hidden })
             }
@@ -203,19 +211,13 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         modifier = Modifier.weight(1f).focusRequester(focus),
                     )
                 }
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(SearchTab.entries) { t ->
-                        androidx.compose.material3.FilterChip(
-                            selected = t == tab,
-                            onClick = { tab = t },
-                            label = { Text(stringResource(t.title)) },
-                        )
-                    }
-                }
+                FolderChips(
+                    tabs = SearchTab.entries.map { FolderTab(it.ordinal, stringResource(it.title), "") },
+                    selected = tab.ordinal,
+                    mode = FolderTitle.Names,
+                    onSelect = { tab = SearchTab.entries[it] },
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
             }
         },
     ) { padding ->
@@ -254,7 +256,7 @@ fun SearchScreen(graph: AppGraph, navigator: Navigator) {
                         if (global.isNotEmpty()) {
                             item(key = "gh") { Header(stringResource(R.string.search_global), if (global.size > 3) stringResource(if (showAllGlobal) R.string.search_show_less else R.string.search_show_more) else null) { showAllGlobal = !showAllGlobal } }
                             items(if (showAllGlobal) global else global.take(3), key = { "g" + it.id }) { chat ->
-                                ChatRowItem(graph, chat, publicSubtitle(graph, chat)) { navigator.open(ChatKey(chat.id)) }
+                                ChatRowItem(graph, chat, if (chat.isSavedChat(meId)) null else publicSubtitle(graph, chat)) { navigator.open(ChatKey(chat.id)) }
                             }
                         }
                         if (!loading && query.isNotBlank() && local.isEmpty() && global.isEmpty()) {
@@ -302,9 +304,30 @@ private fun Header(title: String, action: String? = null, onAction: () -> Unit =
     }
 }
 
+internal fun matchesSavedChat(query: String, title: String, name: String?, username: String?): Boolean {
+    val term = query.trim().removePrefix("@")
+    if (term.isBlank()) return false
+    return username?.startsWith(term, ignoreCase = true) == true ||
+        (!query.startsWith("@") && listOfNotNull(title, "Saved Messages", name).any { it.startsWith(term, ignoreCase = true) })
+}
+
+internal fun TdApi.Chat.isSavedChat(meId: Long) =
+    meId != 0L && (type as? TdApi.ChatTypePrivate)?.userId == meId
+
+@Composable
+private fun searchTitle(graph: AppGraph, chat: TdApi.Chat): String {
+    val snapshot by graph.store.snapshot.collectAsState()
+    return if (chat.isSavedChat(snapshot.meId)) stringResource(R.string.drawer_saved) else graph.store.displayTitle(chat)
+}
+
 @Composable
 private fun ChatAvatar(graph: AppGraph, chat: TdApi.Chat, size: androidx.compose.ui.unit.Dp) {
     val snapshot by graph.store.snapshot.collectAsState()
+    if (chat.isSavedChat(snapshot.meId)) {
+        Avatar(stringResource(R.string.drawer_saved), chat.id, null, null, size,
+            icon = Icons.Rounded.Bookmark, kind = com.pixelgram.android.td.ChatKind.Saved)
+        return
+    }
     val photoId = chat.photo?.small?.id ?: 0
     Avatar(graph.store.displayTitle(chat), chat.id, snapshot.files[photoId], chat.photo?.minithumbnail?.data, size, onNeedFile = { if (photoId != 0) graph.store.requestFileAsync(photoId) })
 }
@@ -314,7 +337,7 @@ private fun ChatRowItem(graph: AppGraph, chat: TdApi.Chat, subtitle: String?, on
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp)) {
         ChatAvatar(graph, chat, 48.dp)
         Column(Modifier.weight(1f)) {
-            Text(graph.store.displayTitle(chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(searchTitle(graph, chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
         }
     }
@@ -327,7 +350,7 @@ private fun MessageRow(graph: AppGraph, message: TdApi.Message, onClick: () -> U
         if (chat != null) ChatAvatar(graph, chat, 48.dp)
         Column(Modifier.weight(1f)) {
             Row {
-                Text(chat?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(chat?.let { searchTitle(graph, it) }.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(chatListTime(message.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(com.pixelgram.android.td.contentPreviewLabel(message.content).replace('\n', ' '), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -358,7 +381,7 @@ private fun AppRow(graph: AppGraph, chat: TdApi.Chat, navigator: Navigator) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().clickable { navigator.open(ChatKey(chat.id)) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
         ChatAvatar(graph, chat, 48.dp)
         Column(Modifier.weight(1f)) {
-            Text(graph.store.displayTitle(chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(searchTitle(graph, chat), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             user?.username?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
         }
         Button(onClick = { navigator.open(ChatKey(chat.id)) }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(stringResource(R.string.search_open)) }

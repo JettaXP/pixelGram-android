@@ -187,6 +187,37 @@ class MessagePreviewTest {
         assertTrue(rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - image.bottom <= 10f)
     }
 
+    @Config(shadows = [SelectionMagnifier::class])
+    @Test fun secondHoldSelectsTextInsideSelectedBubble() {
+        val graph = AppGraph(context, offline = true)
+        val message = UiMessage(1, 42, false, 3600, "Выделить только слово", emptyList(), TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        val selected = mutableStateOf(false)
+        var holds = 0
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Surface {
+                        MessageBubble(message = message, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = null, replySender = null,
+                            selected = selected.value, selecting = selected.value, inlineSelection = selected.value,
+                            onLongPress = { holds++; selected.value = true }, onTap = { _, _ -> selected.value = false })
+                    }
+                }
+            }
+        }
+        val text = rule.onNodeWithText(message.text, useUnmergedTree = true)
+        text.performTouchInput { longClick() }
+        rule.runOnIdle { assertTrue(selected.value) }
+        rule.onAllNodes(isPopup()).assertCountEquals(0)
+        text.performTouchInput { longClick() }
+        rule.runOnIdle { assertEquals(1, holds); assertTrue(selected.value) }
+        rule.onAllNodes(isPopup()).assertCountEquals(2)
+        text.performTouchInput { click() }
+        rule.runOnIdle { assertFalse(selected.value) }
+    }
+
     @Test fun messageReactionsStayCompactAndRespondToTaps() {
         val graph = AppGraph(context, offline = true)
         val message = UiMessage(1, 42, false, 3600, "Сообщение с реакцией", emptyList(), TdApi.MessageText(), 0,
@@ -539,4 +570,16 @@ class MessagePreviewTest {
         item(R.string.pixel_previews_above).assertIsOn().performClick()
         rule.waitUntil(5000) { !restored.state.value.previewsAboveText }
     }
+}
+
+@org.robolectric.annotation.Implements(android.widget.Magnifier::class)
+class SelectionMagnifier {
+    @org.robolectric.annotation.Implementation
+    fun show(x: Float, y: Float) = Unit
+
+    @org.robolectric.annotation.Implementation
+    fun show(x: Float, y: Float, centerX: Float, centerY: Float) = Unit
+
+    @org.robolectric.annotation.Implementation
+    fun dismiss() = Unit
 }

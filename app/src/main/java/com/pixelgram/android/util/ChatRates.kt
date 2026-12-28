@@ -74,7 +74,9 @@ internal object ChatRates {
         "SHIB" to "shiba-inu", "BCH" to "bitcoin-cash", "NOT" to "notcoin", "LINK" to "chainlink",
     )
     private val codes = java.util.Currency.getAvailableCurrencies().mapTo(mutableSetOf()) { it.currencyCode } + regionCurrencies.values + crypto.keys + names.values + setOf("CZK", "CHF", "THB", "VND", "PHP", "NGN", "KRW", "AZN")
-    private const val number = """[+−-]?(?:[0-9]{1,3}(?:[ \u00a0\u202f.,’'][0-9]{3}){1,5}|[0-9]{1,18})(?:[.,][0-9]{1,18})?"""
+    private const val decimal = """[+−-]?(?:[0-9]{1,3}(?:[ \u00a0\u202f.,’'][0-9]{3}){1,5}|[0-9]{1,18})(?:[.,][0-9]{1,18})?"""
+    private const val number = """$decimal(?:[kKкК])?"""
+    private val standalone = Regex("""\s*($decimal[kKкК])\s*""")
     private val labels = (names.keys + aliases.keys).sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     private val unit = """(?:$labels|[a-zA-Z]{3,5})"""
     private val pattern = Regex("""(?iu)(?<![\p{L}\p{N}_@/])(?<![0-9][.,])(?:($number)[\p{Zs}\t]*($unit)|([+−-]?)($unit)[\p{Zs}\t]*($number))(?![\p{L}\p{M}\p{N}_/]|[.,][0-9])""")
@@ -91,8 +93,15 @@ internal object ChatRates {
         return regionCurrencies[region] ?: regionCurrencies[Locale.getDefault().country] ?: "USD"
     }
 
-    fun amounts(text: String): List<ChatAmount> {
+    fun amounts(text: String, home: String? = null): List<ChatAmount> {
         if (text.none { it in '0'..'9' }) return emptyList()
+        if (home != null) {
+            val short = standalone.matchEntire(text)?.groups?.get(1)
+            if (short != null) {
+                val value = parseAmount(short.value, home) ?: return emptyList()
+                return listOf(ChatAmount(value, home, short.range))
+            }
+        }
         val result = mutableListOf<ChatAmount>()
         var start = 0
         while (start < text.length) {
@@ -112,20 +121,21 @@ internal object ChatRates {
         return result
     }
 
-    private fun parseAmount(raw: String, code: String): BigDecimal? {
+    private fun parseAmount(raw: String, code: String, abbreviated: Boolean = false): BigDecimal? {
+        if (!abbreviated && raw.last() in "kKкК") return parseAmount(raw.dropLast(1), code, abbreviated = true)?.movePointRight(3)
         val digits = raw.replace('−', '-').filterNot { it.isWhitespace() || it == '\'' || it == '’' }
         val separator = digits.indexOfLast { it == ',' || it == '.' }
         if (separator < 0) return digits.toBigDecimalOrNull()
         val whole = digits.take(separator)
         val grouped = digits[separator] in whole ||
-            (digits.length - separator == 4 && code !in crypto && whole.trimStart('+', '-') != "0" &&
+            (!abbreviated && digits.length - separator == 4 && code !in crypto && whole.trimStart('+', '-') != "0" &&
                 '.' !in whole && ',' !in whole)
         val integer = whole.filterNot { it == '.' || it == ',' }
         val fraction = digits.substring(separator + 1)
         return (if (grouped) integer + fraction else "$integer.$fraction").toBigDecimalOrNull()
     }
 
-    fun expression(text: String): ChatAmount? {
+    fun expression(text: String, home: String? = null): ChatAmount? {
         if (!text.endsWith('=')) return null
         val input = text.dropLast(1).trimEnd()
         val targetMatch = explicitTarget.find(input)
@@ -139,7 +149,7 @@ internal object ChatRates {
             val amount = amounts(normalized).lastOrNull()?.takeIf { it.range.last == normalized.lastIndex }
             if (amount != null) return amount.copy(targetCode = targetCode)
         }
-        return amounts(input).lastOrNull()?.takeIf { it.range.last == input.lastIndex }
+        return amounts(input, home).lastOrNull()?.takeIf { it.range.last == input.lastIndex }
     }
 
     fun format(value: BigDecimal, code: String, spaced: Boolean): String {

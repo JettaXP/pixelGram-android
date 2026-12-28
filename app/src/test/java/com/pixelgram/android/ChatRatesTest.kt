@@ -7,6 +7,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRatesTest {
+    @Test fun abbreviatedThousandsWorkInLensAndInlineExpressions() {
+        for ((sample, value) in listOf("1к ₽" to "1000", "1Круб" to "1000", "1,5k USD" to "1500",
+            "€2K" to "2000", "−$1.234к" to "-1234", "0.001k BTC" to "1", "3к злотых" to "3000")) {
+            val text = "Цена: $sample!"
+            val match = ChatRates.amounts(text).single()
+            assertEquals(sample, text.substring(match.range))
+            assertEquals(sample, value, match.amount.toPlainString())
+            assertEquals(sample, match.amount, ChatRates.expression("$sample=")?.amount)
+        }
+        assertEquals("1500", ChatRates.expression("1.5к usd to eur=")?.amount?.toPlainString())
+        assertEquals("PLN", ChatRates.amounts("1к", "PLN").single().code)
+        assertEquals("1000", ChatRates.expression("1к=", "PLN")?.amount?.toPlainString())
+        assertTrue(ChatRates.amounts("4K видео", "PLN").isEmpty())
+        assertEquals("KZT", ChatRates.amounts("1KZT").single().code)
+        assertEquals("1", ChatRates.amounts("1KZT").single().amount.toPlainString())
+        assertTrue(ChatRates.amounts("1кг 2km 3квартиры 4K HDR").isEmpty())
+    }
+
+
     @Test fun currencyLensAliasesAndGrouping() {
         val symbols = listOf("US$" to "USD", "CA$" to "CAD", "AU$" to "AUD", "HK$" to "HKD",
             "NZ$" to "NZD", "CN¥" to "CNY", "JP¥" to "JPY", "R$" to "BRL", "баксов" to "USD")

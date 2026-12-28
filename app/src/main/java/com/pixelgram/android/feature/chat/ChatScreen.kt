@@ -325,6 +325,16 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         }
     }
     var selected by remember(chatId) { mutableStateOf<List<UiMessage>>(emptyList()) }
+    val selectionSource = selected.singleOrNull()?.takeIf {
+        it.text.isNotBlank() && it.content !is TdApi.MessageRichMessage &&
+            chat?.hasProtectedContent == false && chatId !in snapshot.protectedChats
+    }?.let { item -> item.parts.firstOrNull { it.text == item.text } ?: item }
+    var selectableId by remember(controller, selectionSource?.id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(controller, selectionSource?.id) {
+        if (selectionSource != null && controller.properties(selectionSource)?.canBeSaved == true) {
+            selectableId = selectionSource.id
+        }
+    }
     val toggleSelected: (UiMessage) -> Unit = { m -> selected = if (selected.any { it.id == m.id }) selected.filterNot { it.id == m.id } else selected + m }
     var dragAnchor by remember { mutableStateOf<Long?>(null) }
     val chatHaptic = LocalHapticFeedback.current
@@ -950,6 +960,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     onSelectDrag = { y -> dragY = y },
                                     selected = selected.any { it.id == message.id } && message.parts.size < 2,
                                     selecting = selected.isNotEmpty(),
+                                    inlineSelection = selectableId != null && (message.id == selectableId || message.parts.any { it.id == selectableId }),
                                     selectedParts = selected.flatMap { s -> if (s.parts.isNotEmpty()) s.parts.map { it.id } else listOf(s.id) }.toSet(),
                                     onTogglePart = { part ->
                                         selected = selected.filterNot { it.id == message.id && it.parts.isNotEmpty() }
@@ -1630,6 +1641,7 @@ internal fun MessageBubble(
     onTap: (androidx.compose.ui.geometry.Rect, Long) -> Unit = { _, _ -> },
     selected: Boolean = false,
     selecting: Boolean = false,
+    inlineSelection: Boolean = false,
     onPlayAudio: (TdApi.Audio) -> Unit = {},
     onReact: (String) -> Unit = {},
     onReplyClick: () -> Unit = {},
@@ -1647,6 +1659,8 @@ internal fun MessageBubble(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     var rowBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val haptic = LocalHapticFeedback.current
+    val latestInline by androidx.compose.runtime.rememberUpdatedState(inlineSelection)
+    var textBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val latestSelecting by androidx.compose.runtime.rememberUpdatedState(selecting)
     val latestTap by androidx.compose.runtime.rememberUpdatedState(onTap)
     val latestLongPress by androidx.compose.runtime.rememberUpdatedState(onLongPress)
@@ -1693,6 +1707,17 @@ internal fun MessageBubble(
                 .pointerInput(Unit) {
                     val doubleWindow = minOf(TapDelayMs, viewConfiguration.doubleTapTimeoutMillis)
                     awaitEachGesture {
+                        if (latestInline) {
+                            val pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
+                            if (!textBounds.contains(rowBounds.topLeft + down.position)) down.consume()
+                            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                waitForUpOrCancellation(pass)
+                            } ?: return@awaitEachGesture
+                            up.consume()
+                            latestTap(rowBounds, up.uptimeMillis)
+                            return@awaitEachGesture
+                        }
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.isConsumed) return@awaitEachGesture
                         val pointAt = { x: Float, y: Float -> androidx.compose.ui.geometry.Rect(rowBounds.left + x, rowBounds.top + y, rowBounds.left + x, rowBounds.top + y) }
@@ -1937,15 +1962,22 @@ internal fun MessageBubble(
                         val inlineMeta = showMeta && !previewBelow
                         TextWithMeta(lastLine.floatValue, showMeta = inlineMeta, modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (showMeta || previewBelow) 5.dp else 2.dp)) {
                             androidx.compose.animation.Crossfade(text, label = "translation") { shown ->
-                            MessageText(
-                                shown,
-                                if (shown == text) entities else emptyList(),
-                                linkColor,
-                                onContainer,
-                                MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
-                                prefs.messageFontSize.toFloat(),
-                                onLastLine = { if (shown == text) lastLine.floatValue = it },
-                            )
+                                val body: @Composable () -> Unit = {
+                                    MessageText(
+                                        shown,
+                                        if (shown == text) entities else emptyList(),
+                                        linkColor,
+                                        onContainer,
+                                        MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
+                                        prefs.messageFontSize.toFloat(),
+                                        onLastLine = { if (shown == text) lastLine.floatValue = it },
+                                    )
+                                }
+                                if (inlineSelection) {
+                                    Box(Modifier.onGloballyPositioned { textBounds = it.boundsInWindow() }) {
+                                        androidx.compose.foundation.text.selection.SelectionContainer(content = body)
+                                    }
+                                } else body()
                             }
                             if (inlineMeta) meta(onContainer.copy(alpha = 0.7f))
                         }
@@ -2045,7 +2077,7 @@ internal fun MessageBubble(
                 Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { senderAvatar() }
             }
         }
-        if (selecting) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { latestTap(rowBounds, 0L) })
+        if (selecting && !inlineSelection) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { latestTap(rowBounds, 0L) })
     }
 }
 
