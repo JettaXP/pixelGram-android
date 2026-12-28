@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                             else Page(rememberScalingLazyListState(initialCenterItemIndex = 2)) {
                                 item { Text("pixelGram") }
                                 item { Text("Offline demo", style = MaterialTheme.typography.labelSmall) }
-                                if (bot.available) item { Button(onClick = bot::start, label = { Text("Sign in with QR") }) }
+                                if (bot.available) item { Button(enabled = !bot.cancelling, onClick = bot::start, label = { Text("Sign in with QR") }) }
                                 items(chats.size) { index ->
                                     val chat = chats[index]
                                     FilledTonalButton(
@@ -175,8 +175,9 @@ class MainActivity : ComponentActivity() {
         }
         var password by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        androidx.activity.compose.BackHandler(bot.stage == "qr" || bot.stage == "password", bot::cancelLogin)
         if (bot.stage == "qr") {
-            LoginCode(bot.qr)
+            LoginCode(bot.qr, bot::cancelLogin)
         } else Page {
             item { Text("pixelGram") }
             if (bot.stage == "password") {
@@ -188,6 +189,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth(.8f).background(Color.DarkGray, CircleShape).padding(14.dp))
                 }
                 item { Action("Sign in") { scope.launch { bot.attempt { bot.send(T.CheckAuthenticationPassword(password)) } } } }
+                item { ChildButton(onClick = bot::cancelLogin, label = { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }) }
             } else if (bot.error.isBlank()) item { Text("Connecting…") }
             if (bot.error.isNotBlank()) {
                 item { Text(bot.error) }
@@ -198,11 +200,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun LoginCode(link: String) {
+internal fun LoginCode(link: String, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(secondaryContainer = Color.White, primary = Color.Black, onSurfaceVariant = Color.Black, tertiary = Color.DarkGray)) {
-            com.pixelgram.android.ui.components.ExpressiveQrCode(link, Modifier.fillMaxSize(.98f))
+            com.pixelgram.android.ui.components.ExpressiveQrCode(link, Modifier.align(Alignment.TopCenter).fillMaxSize(.79f))
         }
+        ChildButton(
+            onClick = onCancel,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).height(48.dp),
+            label = { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) },
+        )
     }
 }
 

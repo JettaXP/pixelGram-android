@@ -83,7 +83,21 @@ internal class WatchTelegram private constructor(private val context: Context) {
         if (stage == "ready") client?.send(T.SetOption("online", T.OptionValueBoolean(value)), null)
     }
 
+    var cancelling by mutableStateOf(false)
+        private set
+
+    fun cancelLogin() {
+        if (stage != "qr" && stage != "password") return
+        cancelling = true
+        qr = ""
+        error = ""
+        stage = "demo"
+        // Close only this unauthenticated client. Do not log out an existing session.
+        client?.send(T.Close(), null)
+    }
+
     fun start() {
+        if (cancelling) return
         error = ""
         stage = "loading"
         if (client != null) {
@@ -99,6 +113,7 @@ internal class WatchTelegram private constructor(private val context: Context) {
         when (event) {
             is T.UpdateAuthorizationState -> update(event.authorizationState)
             is T.AuthorizationState -> scope.launch {
+                if (cancelling && event !is T.AuthorizationStateClosed) return@launch
                 try {
                     error = ""
                     when (event) {
@@ -128,6 +143,7 @@ internal class WatchTelegram private constructor(private val context: Context) {
                         is T.AuthorizationStateLoggingOut, is T.AuthorizationStateClosing -> stage = "loading"
                         is T.AuthorizationStateClosed -> {
                             prefs.edit().remove("connected").apply()
+                            cancelling = false
                             client = null
                             qr = ""
                             stage = "demo"

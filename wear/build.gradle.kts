@@ -12,13 +12,13 @@ android {
     namespace = "com.pixelgram.wear"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.pixelgram.android"
+        applicationId = "com.pixelgram.wear"
         buildConfigField("int", "API_ID", (keys.getProperty("API_ID")?.toIntOrNull() ?: 0).toString())
         buildConfigField("String", "API_HASH", "\"${keys.getProperty("API_HASH").orEmpty()}\"")
         minSdk = 30
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.1-preview"
+        versionCode = 4
+        versionName = "0.2.2-preview"
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions {

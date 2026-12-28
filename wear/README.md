@@ -1,6 +1,6 @@
 # pixelGram for Wear OS
 
-This standalone preview targets round Wear OS 3+ watches. Use **Sign in with QR** on the watch, then open Telegram on the phone and select **Settings → Devices → Link Desktop Device**. Scan the pixelGram code. If prompted, enter the two-step verification password on the watch.
+This standalone preview (`com.pixelgram.wear`) targets round Wear OS 3+ watches. Use **Sign in with QR** on the watch, then open Telegram on the phone and select **Settings → Devices → Link Desktop Device**. Scan the pixelGram code. If prompted, enter the two-step verification password on the watch. Cancel below the QR code or in the password step to return to demo chats.
 
 The three offline demo chats remain separate. After signing in, messages, voice notes and poll votes go to real Telegram chats. Swipe left in a writable conversation for emoji, microphone and keyboard controls. Confirming text input sends it. Voice notes require microphone access and an explicit tap on Send. Swipe back to cancel. Settings control avatars, previews, photo loading and time stamps.
 

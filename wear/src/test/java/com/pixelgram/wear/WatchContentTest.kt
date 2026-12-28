@@ -38,11 +38,14 @@ class WatchContentTest {
 
     @Test fun loginQr() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { LoginCode("tg://login?token=0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefg") }
+        var cancelled = false
+        rule.setContent { OledTheme { LoginCode("tg://login?token=0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefg") { cancelled = true } } }
         rule.mainClock.advanceTimeBy(3000)
         val file = File("build/screens/wear-qr.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithText("Cancel").assertIsDisplayed().performClick()
+        Assert.assertTrue(cancelled)
     }
 
     @Test fun albumsAndSummaries() {
