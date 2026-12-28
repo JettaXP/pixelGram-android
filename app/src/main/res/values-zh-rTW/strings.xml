@@ -1741,4 +1741,6 @@
     <string name="font_filter">按類別篩選</string>
     <string name="font_all">全部類別</string>
     <string name="font_no_results">未找到字型</string>
+    <string name="video_remove_audio">移除影片聲音</string>
+    <string name="video_restore_audio">還原影片聲音</string>
 </resources>

@@ -1741,4 +1741,6 @@
     <string name="font_all">全部类别</string>
     <string name="font_no_results">未找到字体</string>
     <string name="player_crystal_sub">为本设备播放的所有音乐应用 PFB 卷积</string>
+    <string name="video_remove_audio">移除视频声音</string>
+    <string name="video_restore_audio">恢复视频声音</string>
 </resources>

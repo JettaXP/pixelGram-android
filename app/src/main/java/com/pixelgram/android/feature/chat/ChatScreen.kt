@@ -3735,7 +3735,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SendMediaPreviewContents
         ) {
             Icon(
                 if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                stringResource(R.string.video_sound),
+                stringResource(if (muted) R.string.video_restore_audio else R.string.video_remove_audio),
                 tint = Color.White,
                 modifier = Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(7.dp),
             )

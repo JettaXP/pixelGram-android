@@ -1807,4 +1807,6 @@
     <string name="python_libraries">Встановлені бібліотеки</string>
     <string name="posting_restricted">Цей відправник не може писати в чаті. Виберіть інший акаунт або канал.</string>
     <string name="player_crystal_sub">Застосовувати згортку PFB до всієї музики на цьому пристрої</string>
+    <string name="video_remove_audio">Прибрати звук із відео</string>
+    <string name="video_restore_audio">Повернути звук відео</string>
 </resources>

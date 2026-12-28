@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.369
+## 0.2.370
 
-- Tap the speaker in the preview to mute a video. Single muted clips are sent as looping GIFs without a client-side duration or size cutoff. Albums keep their grouping. Cancel sending if audio removal fails.
+- Tap the speaker in the preview to mute a video. Single muted clips are sent as looping GIFs without a client-side duration or size cutoff. Albums keep their grouping. If audio removal fails, the original stays on your device.
 
 ## 0.2.367
 

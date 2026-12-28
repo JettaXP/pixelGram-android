@@ -1800,4 +1800,6 @@
     <string name="font_all">Усе катэгорыі</string>
     <string name="font_no_results">Шрыфты не знойдзены</string>
     <string name="player_crystal_sub">Ужываць згортку PFB да ўсёй музыкі на гэтай прыладзе</string>
+    <string name="video_remove_audio">Прыбраць гук з відэа</string>
+    <string name="video_restore_audio">Вярнуць гук відэа</string>
 </resources>
