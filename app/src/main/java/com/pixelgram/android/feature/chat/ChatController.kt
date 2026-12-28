@@ -882,7 +882,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
         runCatching { retriever.release() }
         val duration = (durationMs / 1000L).toInt()
-        if (animation && durationMs in 1L..30_000L && java.io.File(path).length() in 1L..10_485_760L) {
+        if (animation) {
             val media = TdApi.InputAnimation(TdApi.InputFileLocal(path), null, intArrayOf(), duration.coerceAtLeast(1), width, height)
             return TdApi.InputMessageAnimation(media, caption, above, false)
         }

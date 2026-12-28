@@ -3535,6 +3535,10 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
     val formatted = remember(draft, captionLimit) { draft.expanded(captionLimit)?.formatted() }
     val edits = remember(paths) { androidx.compose.runtime.mutableStateMapOf<String, PhotoEdit>() }
     val videoEdits = remember(paths) { androidx.compose.runtime.mutableStateMapOf<String, VideoEdit>() }
+    val toggleSound: (String) -> Unit = { path ->
+        val current = videoEdits[path] ?: VideoEdit()
+        videoEdits[path] = current.copy(muted = !current.muted)
+    }
     var hd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
     var editingVideo by remember { mutableStateOf<String?>(null) }
@@ -3644,7 +3648,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                             if (isVideoPath(path)) editingVideo = path else editing = path
                         },
                     ) {
-                        SendMediaPreviewContents(path, edits[path], videoEdits[path]) {
+                        SendMediaPreviewContents(path, edits[path], videoEdits[path], if (exporting) null else toggleSound) {
                             items.remove(path)
                         }
                     }
@@ -3662,7 +3666,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                                 .clip(shape)
                                 .clickable { if (video) editingVideo = path else editing = path },
                         ) {
-                            SendMediaPreviewContents(path, edits[path], videoEdits[path], if (items.size > 1) ({ items.remove(path) }) else null)
+                            SendMediaPreviewContents(path, edits[path], videoEdits[path], if (exporting) null else toggleSound, if (items.size > 1) ({ items.remove(path) }) else null)
                         }
                     }
                 }
@@ -3702,7 +3706,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SendMediaPreviewContents(path: String, edit: PhotoEdit?, videoEdit: VideoEdit?, onRemove: (() -> Unit)?) {
+private fun androidx.compose.foundation.layout.BoxScope.SendMediaPreviewContents(path: String, edit: PhotoEdit?, videoEdit: VideoEdit?, toggleSound: ((String) -> Unit)?, onRemove: (() -> Unit)?) {
     val video = isVideoPath(path)
     val rendered by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path, edit) {
         value = if (edit == null || edit.untouched) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { PhotoRenderer.render(path, edit, 480) }.getOrNull() }
@@ -3722,6 +3726,20 @@ private fun androidx.compose.foundation.layout.BoxScope.SendMediaPreviewContents
     Icon(Icons.Rounded.Edit, stringResource(R.string.action_edit), tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(36.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(8.dp))
     if (video) {
         Icon(androidx.compose.material.icons.Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(48.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(8.dp))
+        val muted = videoEdit?.muted == true
+        androidx.compose.material3.IconToggleButton(
+            checked = muted,
+            onCheckedChange = { toggleSound?.invoke(path) },
+            enabled = toggleSound != null,
+            modifier = Modifier.align(Alignment.TopStart).padding(2.dp).size(48.dp),
+        ) {
+            Icon(
+                if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                stringResource(R.string.video_sound),
+                tint = Color.White,
+                modifier = Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(7.dp),
+            )
+        }
         val length = remember(path) { videoInfo(path).durationMs }
         val shown = if (videoEdit == null) length else (if (videoEdit.endMs > 0) videoEdit.endMs else length) - videoEdit.startMs
         Text(
