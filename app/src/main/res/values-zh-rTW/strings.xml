@@ -322,6 +322,8 @@
     <string name="player_lyrics_api">備用歌詞 API</string>
     <string name="player_lyrics_api_sub">從其他來源取得歌詞，即將推出</string>
     <string name="player_lyrics_api_soon">即將推出</string>
+    <string name="player_lyrics_blur">歌詞模糊</string>
+    <string name="player_lyrics_blur_sub">模糊非目前行，並為目前歌詞加入光暈</string>
     <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
     <string name="player_touchwiz_sub">為沒有封面的歌曲使用三星插圖</string>
     <string name="player_crystal_sub">為此裝置播放的所有音樂套用 PFB 卷積</string>

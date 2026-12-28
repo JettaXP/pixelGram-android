@@ -322,6 +322,8 @@
     <string name="player_lyrics_api">Alternative lyrics API</string>
     <string name="player_lyrics_api_sub">Fetch lyrics from another source — coming soon</string>
     <string name="player_lyrics_api_soon">Coming soon</string>
+    <string name="player_lyrics_blur">Blur lyrics</string>
+    <string name="player_lyrics_blur_sub">Soften inactive lines and add a glow to the current words</string>
     <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
     <string name="player_touchwiz_sub">Use Samsung artwork for tracks without a cover</string>
     <string name="player_cover_colors">Colors from the cover</string>

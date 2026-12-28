@@ -322,6 +322,8 @@
     <string name="player_lyrics_api">备用歌词 API</string>
     <string name="player_lyrics_api_sub">从其他来源获取歌词，即将推出</string>
     <string name="player_lyrics_api_soon">即将推出</string>
+    <string name="player_lyrics_blur">歌词模糊</string>
+    <string name="player_lyrics_blur_sub">模糊非当前行，并为当前歌词添加辉光</string>
     <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
     <string name="player_touchwiz_sub">为没有封面的歌曲使用三星插图</string>
     <string name="player_cover_colors">封面配色</string>

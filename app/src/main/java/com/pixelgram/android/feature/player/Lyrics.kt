@@ -519,7 +519,11 @@ private fun LyricRow(
         }
     }
     val alpha by animateFloatAsState(target, tween(LineFadeMs))
-    val blur by animateFloatAsState(if (active || !auto) 0f else (distance * BlurStep).coerceAtMost(BlurMax), tween(ShiftMs, easing = FastOutSlowInEasing))
+    val blurEnabled = com.pixelgram.android.ui.theme.LocalAppearance.current.lyricsBlur
+    val blur = if (blurEnabled) animateFloatAsState(
+        if (active || !auto) 0f else (distance * BlurStep).coerceAtMost(BlurMax),
+        tween(ShiftMs, easing = FastOutSlowInEasing),
+    ).value else 0f
     val style = TextStyle(
         fontSize = LyricSize,
         fontWeight = FontWeight.Bold,
@@ -551,7 +555,7 @@ private fun LyricRow(
         Modifier
             .fillMaxWidth()
             .onSizeChanged { onSize(it.height) }
-            .blur(blur.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)
+            .then(if (blur > 0f) Modifier.blur(blur.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = LinePad, vertical = 12.dp),
@@ -652,7 +656,7 @@ private fun LyricRow(
                         translate(used[row] + box.left, top)
                         if (w != -1) scale(scaleX, scaleY, pivot = Offset(box.width / 2f, lh))
                     }) {
-                        if (w != -1 && !sung[w] && progress[w] > 0.001f) {
+                        if (blurEnabled && w != -1 && !sung[w] && progress[w] > 0.001f) {
                             val word = words[w]
                             val duration = (word.end - word.start) * 1000f
                             val perLetter = duration / word.text.length.coerceAtLeast(1)

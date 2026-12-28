@@ -346,10 +346,16 @@ class ChatLayoutTest {
             assertEquals(R.drawable.music_player_thumb_05, full)
             assertEquals(R.drawable.music_play_grid_thumb_05, grid)
         }
+        rule.onNodeWithText("Blur lyrics").performClick()
+        rule.waitUntil(5000) { !graph.appearance.state.value.lyricsBlur }
+        rule.runOnIdle { assertEquals(R.drawable.music_player_thumb_05, full) }
         rule.onNodeWithText("Samsung TouchWiz Artworks").performClick()
         rule.waitUntil(5000) { !graph.appearance.state.value.touchWizArtworks && full == null && grid == null }
         rule.onNodeWithText("Samsung TouchWiz Artworks").performClick()
         rule.waitUntil(5000) { full == R.drawable.music_player_thumb_05 && grid == R.drawable.music_play_grid_thumb_05 }
+        rule.runOnIdle { assertEquals(false, graph.appearance.state.value.lyricsBlur) }
+        rule.onNodeWithText("Blur lyrics").performClick()
+        rule.waitUntil(5000) { graph.appearance.state.value.lyricsBlur }
     }
 
     @Test fun musicAttachmentSearchesProfileInOrderAndSendsAudio() {

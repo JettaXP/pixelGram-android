@@ -321,6 +321,8 @@
     <string name="player_lyrics_api">Альтэрнатыўны API тэкстаў</string>
     <string name="player_lyrics_api_sub">Браць тэксты песень з іншай крыніцы — хутка</string>
     <string name="player_lyrics_api_soon">Хутка</string>
+    <string name="player_lyrics_blur">Размыццё тэксту песні</string>
+    <string name="player_lyrics_blur_sub">Размываць неактыўныя радкі і дадаваць ззянне бягучым словам</string>
     <string name="player_touchwiz">Samsung TouchWiz Artworks</string>
     <string name="player_touchwiz_sub">Паказваць выявы Samsung для трэкаў без вокладкі</string>
     <string name="player_cover_colors">Колеры з вокладкі</string>
