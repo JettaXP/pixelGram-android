@@ -1,5 +1,6 @@
 package com.pixelgram.wear
 
+import androidx.compose.foundation.layout.fillMaxSize
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
@@ -18,20 +19,21 @@ import java.io.File
 class WatchContentTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun swipeLeftAndTextOpenSystemInput() {
+    @Test fun swipeLeftOpensProfileAndAaOpensSystemInput() {
         var requests = 0
+        var profile = 0L
         rule.setContent {
             OledTheme {
                 androidx.wear.compose.material3.AppScaffold {
                     Conversation(WatchTelegram.get(androidx.compose.ui.platform.LocalContext.current),
-                        Room(42, "Demo"), "", { requests++ }, {}, {})
+                        Room(42, "Demo"), "", { requests++ }, {}, { profile = it }, {})
                 }
             }
         }
         rule.onNodeWithText("Aa").assertIsDisplayed().performClick()
-        rule.onNodeWithContentDescription("Record voice").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Record voice").assertIsDisplayed().assertIsNotEnabled()
         rule.onRoot().performTouchInput { swipeLeft() }
-        rule.runOnIdle { Assert.assertEquals(2, requests) }
+        rule.runOnIdle { Assert.assertEquals(1, requests); Assert.assertEquals(42L, profile) }
         val file = File("build/screens/wear-reply.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -49,6 +51,28 @@ class WatchContentTest {
         rule.onNodeWithText("DM").assertIsDisplayed()
         rule.onNodeWithContentDescription("Previous folder").performClick()
         rule.onNodeWithText("All Chats").assertIsDisplayed()
+    }
+
+    @Test fun savedAndChatIndicators() {
+        var held = false
+        rule.setContent {
+            OledTheme {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    RoomRow(WatchTelegram.get(androidx.compose.ui.platform.LocalContext.current),
+                        Room(1L, "Owner", "Note", saved = true, unread = 12, pins = setOf(0), muted = true),
+                        allChats, {}, { held = true })
+                }
+            }
+        }
+        rule.onNodeWithText("Saved Messages").assertIsDisplayed()
+        rule.onNodeWithText("12").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Pinned").assertExists()
+        rule.onNodeWithContentDescription("Muted").assertExists()
+        rule.onNodeWithText("Saved Messages").performTouchInput { longClick() }
+        rule.runOnIdle { Assert.assertTrue(held) }
+        val file = File("build/screens/wear-indicators.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun loginQr() {

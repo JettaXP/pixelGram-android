@@ -17,8 +17,17 @@ android {
         buildConfigField("String", "API_HASH", "\"${keys.getProperty("API_HASH").orEmpty()}\"")
         minSdk = 30
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.3.0-preview"
+        versionCode = providers.environmentVariable("WEAR_CODE").orNull?.toInt() ?: 6
+        versionName = "0.4.0-preview"
+    }
+    if (keys.containsKey("RELEASE_STORE_FILE")) {
+        val signing = signingConfigs.create("wearRelease") {
+            storeFile = rootProject.file(keys.getProperty("RELEASE_STORE_FILE"))
+            storePassword = keys.getProperty("RELEASE_STORE_PASSWORD")
+            keyAlias = keys.getProperty("RELEASE_KEY_ALIAS")
+            keyPassword = keys.getProperty("RELEASE_KEY_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signing
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions {

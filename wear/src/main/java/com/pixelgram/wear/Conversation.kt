@@ -4,7 +4,9 @@ import android.net.Uri
 import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -31,12 +33,16 @@ import java.util.*
 
 @Composable
 internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose: () -> Unit,
-                          clear: () -> Unit, comments: (Room) -> Unit) {
+                          clear: () -> Unit, profile: (Long) -> Unit = {}, comments: (Room) -> Unit) {
     val scope = rememberCoroutineScope()
     var messages by remember(room) { mutableStateOf(emptyList<T.Message>()) }
     var reload by remember { mutableIntStateOf(0) }
     var older by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
+    var actions by remember(room) { mutableStateOf<T.Message?>(null) }
+    var target by remember(room) { mutableLongStateOf(0L) }
+    val russian = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ru"
+    val formatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var awaitingText by remember(room) { mutableStateOf(false) }
     fun write() {
         awaitingText = true
@@ -48,8 +54,19 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
     }
     suspend fun refresh() {
         val page = bot.history(room)
+        if (room.thread == 0L && bot.activeChat == room.id && page.isNotEmpty() && state.centerItemIndex <= 2)
+            bot.send(T.ViewMessages(room.id, longArrayOf(page.first().id), null, false))
         messages = page + messages.filter { it.id < (page.lastOrNull()?.id ?: 0L) }
         if (messages.size in 1..4) merge(bot.history(room, messages.last().id))
+    }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(room, owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) bot.activeChat = room.id
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && bot.activeChat == room.id) bot.activeChat = 0L
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); if (bot.activeChat == room.id) bot.activeChat = 0L }
     }
     LaunchedEffect(room, reload) {
         bot.attempt {
@@ -70,7 +87,8 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
         awaitingText = false
         scope.launch {
             bot.attempt {
-                bot.post(room, body)
+                bot.post(room, body, target)
+                target = 0
                 state.scrollToItem(0)
             }
         }
@@ -79,34 +97,41 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
         if (awaitingText && reply.isNotBlank()) { clear(); submit(reply) }
     }
     val groups = remember(messages) { albums(messages) }
-    Box(Modifier.fillMaxSize().pointerInput(room) {
-        if (!room.writable) return@pointerInput
-        var distance = 0f
-        detectHorizontalDragGestures(onDragStart = { distance = 0f },
-            onDragEnd = { if (distance < -size.width * .2f) write() }) { change, dx ->
-            distance += dx
-            if (distance < 0) change.consume()
-        }
-    }) {
-        Page(state, reverse = true) {
+    val selected = actions
+    if (selected != null) {
+        androidx.activity.compose.BackHandler { actions = null }
+        MessageActions(bot, room, selected, { actions = null }, {
+            actions = null
+            target = selected.id
+            write()
+        }, profile) { messages = messages.filterNot { it.id == selected.id }; actions = null }
+        return
+    }
+    Box(Modifier.fillMaxSize().swipeLeft { profile(room.id) }) {
+        Page(state, reverse = true, wide = true) {
             if (room.writable) item { Spacer(Modifier.height(46.dp)) }
-            else item { ChildButton(onClick = { reload++ }, label = { Text("Refresh") }) }
-            if (bot.error.isNotEmpty()) item { Action(bot.error + " · Retry") { reload++ } }
-            if (groups.isEmpty()) item { Text("No messages yet") }
+            else item { ChildButton(onClick = { reload++ }, label = { Text(tr("Refresh", "Обновить")) }) }
+            if (bot.error.isNotEmpty()) item { Action(bot.error + tr(" · Retry", " · Повторить")) { reload++ } }
+            if (groups.isEmpty()) item { Text(tr("No messages yet", "Нет сообщений")) }
             items(groups.size, key = { groups[it].first().id }) { index ->
                 val group = groups[index].asReversed()
                 val message = group.first()
                 val post = group.firstOrNull { it.isChannelPost && it.interactionInfo?.replyInfo != null }
                 val colors = MaterialTheme.colorScheme
-                val container = if (message.isOutgoing) colors.primaryContainer else colors.surfaceContainer
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(container).padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val sender = message.senderId
-                    if (!message.isOutgoing && !message.isChannelPost && sender is T.MessageSenderUser && room.id < 0) {
-                        val name by produceState("", sender.userId) {
-                            value = runCatching { bot.send(T.GetUser(sender.userId)).firstName }.getOrDefault("")
+                val mine = message.isOutgoing
+                val container = if (mine) colors.primaryContainer else colors.surfaceContainer
+                val shape = RoundedCornerShape(18.dp, 18.dp, if (mine) 5.dp else 18.dp, if (mine) 18.dp else 5.dp)
+                Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                Column(Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * .80f)
+                    .clip(shape).background(container)
+                    .combinedClickable(onClick = {}, onLongClick = { actions = message }).padding(9.dp),
+                    horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val sender = message.senderProfile()
+                    if (!mine && sender != null && room.id < 0 && !message.isChannelPost) {
+                        val name by produceState("", sender) {
+                            value = runCatching { if (sender > 0) bot.send(T.GetUser(sender)).displayName() else bot.room(sender).title }.getOrDefault("")
                         }
-                        if (name.isNotBlank()) Text(name, color = colors.primary, style = MaterialTheme.typography.labelSmall)
+                        if (name.isNotBlank()) Text(name, Modifier.clickable { profile(sender) }, color = colors.primary, style = MaterialTheme.typography.labelSmall)
                     }
                     val media = group.filter { it.content is T.MessagePhoto || it.content is T.MessageVideo }
                     if (media.isNotEmpty()) {
@@ -121,27 +146,34 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
                             else -> null
                         } }.filter(String::isNotBlank).distinct().forEach { Text(it) }
                     } else when (val content = message.content) {
+                        is T.MessageAudio -> {
+                            val track = content.audio
+                            Text(track.title.ifBlank { track.fileName }, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (track.performer.isNotBlank()) Line(track.performer)
+                            Playback(bot, track.audio, false, track.duration)
+                        }
                         is T.MessageVoiceNote -> {
                             Playback(bot, content.voiceNote.voice, false, content.voiceNote.duration)
                             content.caption?.text?.takeIf(String::isNotBlank)?.let { Text(it) }
                         }
                         is T.MessagePoll -> Poll(bot, message, content.poll) { reload++ }
                         is T.MessageText -> Text(content.text.text)
-                        else -> Text(summary(content), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        else -> Text(summary(content, russian), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                     if (bot.prefs.getBoolean("time", true)) Text(
-                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.date * 1000L)),
+                        formatter.format(Date(message.date * 1000L)) + if (mine) " ✓" else "",
                         style = MaterialTheme.typography.labelSmall)
-                    if (post != null && room.thread == 0L) Action("Comments · ${post.interactionInfo?.replyInfo?.replyCount ?: 0}") {
+                    if (post != null && room.thread == 0L) Action(tr("Comments", "Комментарии") + " · ${post.interactionInfo?.replyInfo?.replyCount ?: 0}") {
                         scope.launch { bot.attempt {
                             val info = bot.send(T.GetMessageThread(room.id, post.id))
-                            comments(Room(info.chatId, "Comments", thread = info.messageThreadId))
+                            comments(Room(info.chatId, if (russian) "Комментарии" else "Comments", thread = info.messageThreadId))
                         } }
                     }
                 }
             }
+            }
             if (older && messages.isNotEmpty()) item {
-                Action(if (loading) "Loading…" else "Earlier messages") {
+                Action(if (loading) tr("Loading…", "Загрузка…") else tr("Earlier messages", "Ранее")) {
                     if (!loading) scope.launch {
                         loading = true
                         bot.attempt {
@@ -157,11 +189,11 @@ internal fun Conversation(bot: WatchTelegram, room: Room, reply: String, compose
         Box(Modifier.align(Alignment.TopCenter).padding(top = 24.dp).fillMaxWidth(.62f)
             .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp))
             .padding(horizontal = 9.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-            Text(room.title, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            Text(room.label(), Modifier.clickable { profile(room.id) }, style = MaterialTheme.typography.labelSmall, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (room.writable) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) {
-            ReplyControls(bot, room, ::write)
+            ReplyControls { target = 0; write() }
         }
     }
 }
@@ -180,7 +212,7 @@ private fun Poll(bot: WatchTelegram, message: T.Message, poll: T.Poll, reload: (
             selected = if (!poll.allowsMultipleAnswers) listOf(i) else if (i in selected) selected - i else selected + i
         } else Text(text)
     }
-    if (canVote && selected.isNotEmpty()) Action("Vote") {
+    if (canVote && selected.isNotEmpty()) Action(tr("Vote", "Голосовать")) {
         scope.launch { bot.attempt {
             bot.send(T.SetPollAnswer(message.chatId, message.id, selected.sorted().toIntArray()))
             reload()
@@ -192,23 +224,23 @@ private fun Poll(bot: WatchTelegram, message: T.Message, poll: T.Poll, reload: (
 @Composable
 private fun Media(bot: WatchTelegram, content: T.MessageContent) {
     if (content is T.MessageVideo) {
-        if (content.isSecret) Text("Open on phone")
+        if (content.isSecret) Text(tr("Open on phone", "Открыть на телефоне"))
         else Playback(bot, content.video.video, true, content.video.duration)
         return
     }
     val photo = content as T.MessagePhoto
-    if (photo.isSecret) { Text("Open on phone"); return }
+    if (photo.isSecret) { Text(tr("Open on phone", "Открыть на телефоне")); return }
     val file = photo.photo.sizes.minByOrNull { kotlin.math.abs(it.width - 480) }?.photo ?: return
     var load by remember(file.id) { mutableStateOf(bot.prefs.getBoolean("pictures", true) && !photo.hasSpoiler) }
     var path by remember(file.id) { mutableStateOf<String?>(null) }
-    if (!load) Action("Photo") { load = true }
+    if (!load) Action(tr("Photo", "Фото")) { load = true }
     else {
         LaunchedEffect(file.id) {
             try { path = bot.path(file) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { load = false }
         }
-        if (path == null) Text("Loading…")
+        if (path == null) Text(tr("Loading…", "Загрузка…"))
         else {
             var zoom by remember { mutableStateOf(false) }
             AsyncImage(File(path!!), "Photo", Modifier.fillMaxWidth().aspectRatio(1f).clickable { zoom = true })
@@ -258,12 +290,22 @@ private fun Playback(bot: WatchTelegram, file: T.File, video: Boolean, duration:
         if (video) AndroidView(factory = { SurfaceView(it) }, modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             update = { player?.setVideoSurfaceView(it) })
     }
-    Action(when {
-        playing -> "Pause"
-        open && player == null -> "Cancel"
-        else -> (if (video) "Video" else "Voice") + " · ${duration}s"
-    }) {
-        val current = player
-        if (current == null) open = !open else if (playing) current.pause() else current.play()
+    val pending = open && player == null
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilledIconButton(onClick = {
+            val current = player
+            if (current == null) open = !open else if (playing) current.pause() else current.play()
+        }, modifier = Modifier.size(38.dp)) {
+            Icon(when {
+                pending -> Icons.Rounded.Close
+                playing -> Icons.Rounded.Pause
+                else -> Icons.Rounded.PlayArrow
+            }, when {
+                pending -> tr("Cancel", "Отмена")
+                playing -> tr("Pause", "Пауза")
+                else -> tr("Play", "Воспроизвести")
+            })
+        }
+        Text("%d:%02d".format(duration / 60, duration % 60))
     }
 }

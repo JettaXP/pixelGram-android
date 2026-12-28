@@ -1,7 +1,7 @@
 package com.pixelgram.wear
 
 import android.app.RemoteInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
@@ -47,11 +48,17 @@ private fun ChatAvatar(chat: DemoChat) {
     val background = when (chat.avatar) {
         R.drawable.ic_bookmark -> colors.secondaryContainer
         R.drawable.ic_pixelgram -> colors.primaryContainer
-        else -> colors.tertiaryContainer
+        else -> when (Math.floorMod(chat.title.hashCode(), 5)) {
+            0 -> Color(0xFFAD4D61)
+            1 -> Color(0xFF227B70)
+            2 -> Color(0xFF6556B3)
+            3 -> Color(0xFFB05D2F)
+            else -> Color(0xFF236DA5)
+        }
     }
     Box(Modifier.size(32.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
         if (chat.avatar == null) {
-            Text(chat.title.take(1), color = colors.onTertiaryContainer)
+            Text(chat.title.take(1), color = Color.White)
         } else {
             Icon(
                 painterResource(chat.avatar), null, Modifier.size(20.dp),
@@ -74,38 +81,57 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OledTheme {
+            CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides this@MainActivity) { WearLanguage { OledTheme {
                 val bot = telegram
                 val scope = rememberCoroutineScope()
                 val nav = rememberSwipeDismissableNavController()
-                val chats = remember { listOf(DemoChat("Saved Messages", "A note for later", R.drawable.ic_bookmark), DemoChat("pixelGram", "Welcome to Wear", R.drawable.ic_pixelgram), DemoChat("Alex", "See you soon")) }
+                val chats = listOf(DemoChat(tr("Saved Messages", "Избранное"), tr("A note for later", "Заметка на потом"), R.drawable.ic_bookmark), DemoChat("pixelGram", tr("Welcome to Wear", "Добро пожаловать на часы"), R.drawable.ic_pixelgram), DemoChat(tr("Alex", "Алекс"), tr("See you soon", "До скорого")))
                 var selected by rememberSaveable { mutableIntStateOf(0) }
                 var room by remember { mutableStateOf<Room?>(null) }
+                var profileId by rememberSaveable { mutableLongStateOf(0L) }
                 var thread by remember { mutableStateOf<Room?>(null) }
+                var folderId by rememberSaveable { mutableIntStateOf(0) }
                 val ready = bot.stage == "ready"
-                fun compose() {
-                    input.launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also {
-                        RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(RemoteInput.Builder("reply").setLabel("Message").setAllowFreeFormInput(true).build()))
-                    })
+                val messageLabel = tr("Message", "Сообщение")
+                LaunchedEffect(messageLabel) { bot.languageChanged() }
+                fun openRoom(value: Room) {
+                    room = value
+                    reply = ""
+                    nav.popBackStack("chats", false)
+                    nav.navigate("room")
+                }
+                val notifications = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+                    bot.prefs.edit().putBoolean("messages", allowed).apply()
                 }
                 LaunchedEffect(ready) {
+                    if (ready && android.os.Build.VERSION.SDK_INT >= 33 && !bot.prefs.contains("messages"))
+                        notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                fun compose() {
+                    input.launch(RemoteInputIntentHelper.createActionRemoteInputIntent().also {
+                        RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(RemoteInput.Builder("reply").setLabel(messageLabel).setAllowFreeFormInput(true).build()))
+                    })
+                }
+                LaunchedEffect(bot.stage) {
                     if (ready || bot.stage == "demo") {
                         nav.popBackStack("chats", false)
                         reply = ""
+                        val requested = intent.getLongExtra("openChat", 0)
+                        if (ready && requested != 0L && intent.getLongExtra("owner", 0) == bot.me?.id) {
+                            intent.removeExtra("openChat")
+                            bot.attempt { openRoom(bot.room(requested)) }
+                        }
                     }
                 }
                 AppScaffold {
                     SwipeDismissableNavHost(navController = nav, startDestination = "chats") {
                         composable("chats") {
-                            if (ready) Rooms(bot, { nav.navigate("settings") }) {
-                                room = it
-                                reply = ""
-                                nav.navigate("room")
-                            } else if (bot.stage != "demo") Login(bot)
-                            else Page(rememberScalingLazyListState(initialCenterItemIndex = 2)) {
+                            if (ready) Rooms(bot, folderId, { folderId = it }, { nav.navigate("menu") }, ::openRoom)
+                            else if (bot.stage != "demo") Login(bot)
+                            else Box(Modifier.fillMaxSize().swipeLeft { nav.navigate("menu") }) { Page(rememberScalingLazyListState(initialCenterItemIndex = 2), wide = true) {
                                 item { Text("pixelGram") }
-                                item { Text("Offline demo", style = MaterialTheme.typography.labelSmall) }
-                                if (bot.available) item { Button(enabled = !bot.cancelling, onClick = bot::start, label = { Text("Sign in with QR") }) }
+                                item { Text(tr("Offline demo", "Демо без сети"), style = MaterialTheme.typography.labelSmall) }
+                                if (bot.available) item { Button(enabled = !bot.cancelling, onClick = bot::start, label = { Text(tr("Sign in with QR", "Войти по QR-коду")) }) }
                                 items(chats.size) { index ->
                                     val chat = chats[index]
                                     FilledTonalButton(
@@ -116,41 +142,52 @@ class MainActivity : ComponentActivity() {
                                         secondaryLabel = { Line(chat.preview) },
                                     )
                                 }
-                                item { Action("Settings") { nav.navigate("settings") } }
+                                item { Entry(Icons.Rounded.Menu, tr("Menu", "Меню")) { nav.navigate("menu") } }
+                            } }
+                        }
+                        composable("language") { LanguagePage() }
+                        composable("updates") { UpdatePage() }
+                        for (route in listOf("menu", "accounts", "folders", "settings", "chatSettings", "preferences")) {
+                            composable(route) {
+                                Options(bot, route, { dest ->
+                                    when {
+                                        dest.startsWith("folder/") -> {
+                                            folderId = dest.substringAfter('/').toInt()
+                                            nav.popBackStack("chats", false)
+                                        }
+                                        dest == "saved" -> scope.launch { bot.attempt {
+                                            val me = bot.send(T.GetMe())
+                                            openRoom(bot.room(bot.send(T.CreatePrivateChat(me.id, false)).id))
+                                        } }
+                                        else -> nav.navigate(dest)
+                                    }
+                                }, { id ->
+                                    nav.popBackStack("chats", false)
+                                    folderId = 0
+                                    bot.switchAccount(id)
+                                    val next = WatchTelegram.get(this@MainActivity)
+                                    if (next.stage == "demo") next.start()
+                                    recreate()
+                                })
                             }
                         }
-                        composable("settings") {
-                            var confirm by remember { mutableStateOf(false) }
-                            Page {
-                                item { Text("Settings") }
-                                for ((key, title) in listOf("avatars" to "Chat photos", "previews" to "Message previews", "pictures" to "Load photos", "time" to "Time stamps")) {
-                                    item {
-                                        var value by remember { mutableStateOf(bot.prefs.getBoolean(key, true)) }
-                                        Action(title + if (value) " · On" else " · Off") {
-                                            value = !value
-                                            bot.prefs.edit().putBoolean(key, value).apply()
-                                        }
-                                    }
-                                }
-                                if (ready) item {
-                                    Action(if (confirm) "Confirm sign out" else "Sign out") {
-                                        if (confirm) scope.launch { bot.attempt { bot.send(T.LogOut()) } }
-                                        else confirm = true
-                                    }
-                                }
-                                item { Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelSmall) }
+                        composable("profile") {
+                            if (ready) ProfilePage(bot, profileId, ::openRoom)
+                            else Page {
+                                item { ChatAvatar(chats[selected]) }
+                                item { Text(chats[selected].title) }
                             }
                         }
                         composable("chat") {
-                            Page(rememberScalingLazyListState(initialCenterItemIndex = 2)) {
-                                item { ChatAvatar(chats[selected]) }
-                                item { Text(chats[selected].title) }
-                                item { Text(chats[selected].preview) }
-                                item { Text("Replies stay on this watch.", textAlign = TextAlign.Center) }
-                                if (reply.isNotEmpty()) item { Text("Draft: $reply") }
-                                item { Button(onClick = ::compose, label = { Text("Reply") }) }
-                                item { Action("On my way") { reply = "On my way" } }
-                                item { ChildButton(onClick = { reply = "" }, label = { Text("Clear draft") }) }
+                            Box(Modifier.fillMaxSize().swipeLeft { nav.navigate("profile") }) {
+                                Page {
+                                    item { ChatAvatar(chats[selected]) }
+                                    item { Text(chats[selected].title) }
+                                    item { Text(chats[selected].preview) }
+                                    if (reply.isNotEmpty()) item { Text(tr("Draft: $reply", "Черновик: $reply")) }
+                                    item { Spacer(Modifier.height(52.dp)) }
+                                }
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) { ReplyControls(::compose) }
                             }
                         }
                         for (route in listOf("room", "comments")) {
@@ -158,7 +195,7 @@ class MainActivity : ComponentActivity() {
                                 val current = if (route == "room") room else thread
                                 if (current == null || !ready) {
                                     LaunchedEffect(Unit) { nav.popBackStack("chats", false) }
-                                } else Conversation(bot, current, reply, ::compose, { reply = "" }) {
+                                } else Conversation(bot, current, reply, ::compose, { reply = "" }, { profileId = it; nav.navigate("profile") }) {
                                     thread = it
                                     reply = ""
                                     nav.navigate("comments")
@@ -169,7 +206,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
+    } } }
 
     @Composable
     private fun Login(bot: WatchTelegram) {
@@ -185,19 +222,19 @@ class MainActivity : ComponentActivity() {
         } else Page {
             item { Text("pixelGram") }
             if (bot.stage == "password") {
-                item { Text("Two-step password") }
+                item { Text(tr("Two-step password", "Пароль двухэтапной проверки")) }
                 item {
                     BasicTextField(password, { password = it }, singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(.8f).background(Color.DarkGray, CircleShape).padding(14.dp))
                 }
-                item { Action("Sign in") { scope.launch { bot.attempt { bot.send(T.CheckAuthenticationPassword(password)) } } } }
+                item { Action(tr("Sign in", "Войти")) { scope.launch { bot.attempt { bot.send(T.CheckAuthenticationPassword(password)) } } } }
                 item { ChildButton(onClick = bot::cancelLogin, label = { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }) }
-            } else if (bot.error.isBlank()) item { Text("Connecting…") }
+            } else if (bot.error.isBlank()) item { Text(tr("Connecting…", "Подключение…")) }
             if (bot.error.isNotBlank()) {
                 item { Text(bot.error) }
-                item { Action("Retry", bot::start) }
+                item { Action(tr("Retry", "Повторить"), bot::start) }
             }
         }
     }
@@ -227,10 +264,10 @@ internal fun Action(label: String, click: () -> Unit) {
 
 @Composable
 internal fun Page(state: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 1),
-                  reverse: Boolean = false, content: ScalingLazyListScope.() -> Unit) {
+                  reverse: Boolean = false, wide: Boolean = false, content: ScalingLazyListScope.() -> Unit) {
     ScreenScaffold(scrollState = state) {
         ScalingLazyColumn(state = state, reverseLayout = reverse, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 32.dp), content = content)
+            contentPadding = PaddingValues(horizontal = if (wide) 7.dp else 14.dp, vertical = 32.dp), content = content)
     }
 }
 
@@ -241,42 +278,36 @@ internal suspend fun WatchTelegram.attempt(action: suspend () -> Unit) {
 }
 
 @Composable
-private fun Rooms(bot: WatchTelegram, settings: () -> Unit, open: (Room) -> Unit) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+private fun Rooms(bot: WatchTelegram, selected: Int, select: (Int) -> Unit, menu: () -> Unit, open: (Room) -> Unit) {
     val folders = bot.folders
     val folder = if (selected == archive.id) archive else folders.find { it.id == selected } ?: allChats
-    androidx.activity.compose.BackHandler(selected != 0) { selected = 0 }
+    androidx.activity.compose.BackHandler(selected != 0) { select(0) }
     key(folder.id) {
-        FolderPage(bot, folder, folders, { selected = it }, settings, open)
+        FolderPage(bot, folder, folders, select, menu, open)
     }
 }
 
 @Composable
-internal fun FolderPicker(folders: List<Folder>, folder: Folder, select: (Int) -> Unit, content: @Composable () -> Unit) {
+internal fun FolderPicker(folders: List<Folder>, folder: Folder, select: (Int) -> Unit, menu: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val index = folders.indexOf(folder)
     fun move(step: Int) {
         if (folder == archive) select(0)
         else folders.getOrNull(index + step)?.let { select(it.id) }
     }
-    Box(Modifier.fillMaxSize().pointerInput(folders, index) {
-        var dx = 0f
-        detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
-            if (kotlin.math.abs(dx) >= size.width * .18f) move(if (dx < 0) 1 else -1)
-        }) { change, amount -> dx += amount; change.consume() }
-    }) {
+    Box(Modifier.fillMaxSize().swipeLeft { if (menu != null) menu() else move(1) }) {
         content()
         Row(Modifier.align(Alignment.TopCenter).padding(top = 23.dp).fillMaxWidth(.68f)
             .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
             verticalAlignment = Alignment.CenterVertically) {
             if (folder == archive || folders.size > 1) IconButton(onClick = { move(-1) },
                 enabled = index != 0, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.ChevronLeft, "Previous folder", Modifier.size(16.dp))
+                Icon(Icons.Rounded.ChevronLeft, tr("Previous folder", "Предыдущая папка"), Modifier.size(16.dp))
             }
-            Text(folder.title, Modifier.weight(1f).padding(vertical = 5.dp), textAlign = TextAlign.Center,
+            Text(folder.label(), Modifier.weight(1f).then(if (menu != null) Modifier.clickable(onClick = menu) else Modifier).padding(vertical = 5.dp), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (folders.size > 1 && folder != archive) IconButton(onClick = { move(1) },
                 enabled = index < folders.lastIndex, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.ChevronRight, "Next folder", Modifier.size(16.dp))
+                Icon(Icons.Rounded.ChevronRight, tr("Next folder", "Следующая папка"), Modifier.size(16.dp))
             }
         }
     }
@@ -284,48 +315,103 @@ internal fun FolderPicker(folders: List<Folder>, folder: Folder, select: (Int) -
 
 @Composable
 private fun FolderPage(bot: WatchTelegram, folder: Folder, folders: List<Folder>, select: (Int) -> Unit,
-                       settings: () -> Unit, open: (Room) -> Unit) {
+                       menu: () -> Unit, open: (Room) -> Unit) {
     var rooms by remember { mutableStateOf(emptyList<Room>()) }
-    var limit by remember { mutableIntStateOf(20) }
+    var limit by rememberSaveable { mutableIntStateOf(24) }
+    var more by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(limit, retry) {
-        val list = folder.list()
+    var actions by remember { mutableStateOf<Room?>(null) }
+    val list = remember(folder.id) { folder.list() }
+    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    LaunchedEffect(folder.id, retry) {
+        if (folder == allChats) launch { runCatching { bot.send(T.LoadChats(archive.list(), 3)) } }
         bot.attempt {
-            runCatching { bot.send(T.LoadChats(list, limit)) }
             rooms = bot.chats(list, limit)
+            if (rooms.size < limit) {
+                loading = true
+                try { more = bot.loadMore(list) } finally { loading = false }
+            }
         }
-        bot.changes.conflate().collect {
-            delay(700)
-            bot.attempt { rooms = bot.chats(list, limit) }
+        combine(bot.revisions, snapshotFlow { limit }) { _, count -> count }.conflate().collect { count ->
+            if (rooms.isNotEmpty()) delay(300)
+            try { rooms = bot.chats(list, count) } catch (e: TdFailure) { bot.error = e.message.orEmpty() }
         }
     }
-    FolderPicker(folders, folder, select) {
-      Page {
-        item { Spacer(Modifier.height(40.dp)) }
-        if (folder == allChats) item {
-            FilledTonalButton(onClick = { select(archive.id) }, modifier = Modifier.fillMaxWidth(),
-                icon = { Icon(Icons.Rounded.Archive, null) }, label = { Line(archive.title) })
+    val selected = actions
+    if (selected != null) {
+        androidx.activity.compose.BackHandler { actions = null }
+        ChatActions(bot, selected, folder) { actions = null }
+        return
+    }
+    FolderPicker(folders, folder, select, menu) {
+        Page(state, wide = true) {
+            item { Spacer(Modifier.height(40.dp)) }
+            if (folder == allChats && bot.archiveCount != 0) item {
+                Entry(Icons.Rounded.Archive, archive.label() + if (bot.archiveUnread > 0) " · ${bot.archiveUnread}" else "") { select(-1) }
+            }
+            if (bot.error.isNotBlank()) item { Action(tr("Retry", "Повторить") + " · " + bot.error) { retry++ } }
+            items(rooms.size, key = { rooms[it].id }) { i ->
+                val room = rooms[i]
+                RoomRow(bot, room, folder, { open(room) }, { actions = room })
+            }
+            if (rooms.isNotEmpty() && more && bot.error.isEmpty()) item {
+                LaunchedEffect(rooms.size, retry) {
+                    if (loading) return@LaunchedEffect
+                    loading = true
+                    try {
+                        bot.attempt {
+                            val before = rooms.size
+                            if (limit <= before) limit += 24
+                            if (bot.send(T.GetChats(list, limit)).chatIds.size <= before) {
+                                more = bot.loadMore(list)
+                                bot.revisions.update { it + 1 }
+                            }
+                        }
+                    } finally { loading = false }
+                }
+                if (loading) Text(tr("Loading…", "Загрузка…"))
+            }
+            if (rooms.isEmpty() && !more) item { Text(tr("No chats", "Нет чатов")) }
         }
-        if (bot.error.isNotBlank()) item { Action("Retry · " + bot.error) { retry++ } }
-        if (rooms.isEmpty()) item { Action("Refresh chats") { retry++ } }
-        items(rooms.size, key = { rooms[it].id }) { i ->
-            val room = rooms[i]
-            FilledTonalButton(
-                onClick = { open(room) }, modifier = Modifier.fillMaxWidth(),
-                icon = {
-                    var path by remember(room.photo?.id) { mutableStateOf<String?>(null) }
-                    if (bot.prefs.getBoolean("avatars", true)) LaunchedEffect(room.photo?.id) {
-                        path = room.photo?.let { runCatching { bot.path(it) }.getOrNull() }
-                    }
-                    if (path == null) ChatAvatar(DemoChat(room.title, ""))
-                    else AsyncImage(File(path!!), null, Modifier.size(32.dp).clip(CircleShape))
-                },
-                label = { Line(room.title) },
-                secondaryLabel = { if (bot.prefs.getBoolean("previews", true)) Line(room.preview) }
-            )
+        val status = when (bot.connection) {
+            is T.ConnectionStateWaitingForNetwork -> tr("Offline", "Нет сети")
+            is T.ConnectionStateUpdating -> tr("Updating…", "Обновление…")
+            is T.ConnectionStateReady -> if (loading) tr("Loading…", "Загрузка…") else ""
+            else -> tr("Connecting…", "Подключение…")
         }
-        if (rooms.size >= limit) item { Action("More chats") { limit += 20 } }
-        item { ChildButton(onClick = settings, label = { Text("Settings") }) }
-      }
+        if (status.isNotEmpty()) TimeText { timeTextCurvedText(status) }
+    }
+}
+
+@Composable
+internal fun RoomRow(bot: WatchTelegram, room: Room, folder: Folder, open: () -> Unit, actions: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceContainer)
+        .combinedClickable(onClick = open, onLongClick = actions)
+        .heightIn(min = 45.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        var path by remember(room.photo?.id) { mutableStateOf<String?>(null) }
+        if (!room.saved && bot.prefs.getBoolean("avatars", true)) LaunchedEffect(room.photo?.id) {
+            path = room.photo?.let { runCatching { bot.path(it) }.getOrNull() }
+        }
+        if (path == null) ChatAvatar(DemoChat(room.title, "", if (room.saved) R.drawable.ic_bookmark else null))
+        else AsyncImage(File(path!!), null, Modifier.size(32.dp).clip(CircleShape))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(room.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (room.muted) Icon(Icons.Rounded.NotificationsOff, tr("Muted", "Без звука"), Modifier.size(12.dp))
+                if (folder.id in room.pins) Icon(Icons.Rounded.PushPin, tr("Pinned", "Закреплено"), Modifier.size(12.dp))
+            }
+            if (bot.prefs.getBoolean("previews", true) && room.preview.isNotBlank())
+                Text(room.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (room.unread > 0 || room.marked) {
+            val bg = if (room.muted) colors.surfaceContainerHigh else colors.primary
+            Box(Modifier.background(bg, CircleShape).defaultMinSize(18.dp, 18.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                Text(if (room.unread == 0) "•" else if (room.unread > 99) "99+" else room.unread.toString(),
+                    color = if (room.muted) colors.onSurface else colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }

@@ -27,6 +27,7 @@ class WearPreviewTest {
         rule.onNodeWithText("Saved Messages").performClick()
         repeat(30) { rule.mainClock.advanceTimeBy(50) }
         File(dir, "wear-chat.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-        rule.onNodeWithText("Reply").assertExists()
+        rule.onNodeWithText("Aa").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Record voice").assertIsNotEnabled()
     }
 }

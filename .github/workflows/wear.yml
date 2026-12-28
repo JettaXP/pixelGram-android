@@ -2,11 +2,11 @@ name: Wear preview
 on:
   push:
     branches: [main]
-    paths: ['wear/**', 'gradle/**', 'settings.gradle.kts', 'build.gradle.kts', '.github/workflows/wear.yml']
+    paths: ['wear/**', 'tdlib/**', 'app/src/main/java/com/pixelgram/android/ui/components/ExpressiveQrCode.kt', 'gradle/**', 'settings.gradle.kts', 'build.gradle.kts', '.github/workflows/wear.yml']
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: wear-${{ github.ref }}
   cancel-in-progress: true
@@ -30,13 +30,43 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           KEYS: ${{ secrets.KEYS }}
+          KEYSTORE: ${{ secrets.KEYSTORE }}
         run: |
+          echo "WEAR_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+          test -n "$KEYSTORE"
+          printf '%s' "$KEYSTORE" | base64 -d > release.keystore
           mkdir -p tdlib/src/main/jniLibs
           cp -r tdlib-out/* tdlib/src/main/jniLibs/
-          printf '%s\n' "$KEYS" | grep -E '^API_(ID|HASH)=' > local.properties
+          printf '%s\n' "$KEYS" | grep -E '^(API_(ID|HASH)|RELEASE_(STORE_PASSWORD|KEY_ALIAS|KEY_PASSWORD))=' > local.properties
+          echo 'RELEASE_STORE_FILE=release.keystore' >> local.properties
           test -s tdlib/src/main/jniLibs/armeabi-v7a/libtdjni.so
-      - run: ./gradlew --no-daemon :wear:testDebugUnitTest :wear:assembleDebug
+      - run: ./gradlew --no-daemon :wear:testDebugUnitTest :wear:assembleRelease
+      - name: Stage signed Wear preview
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          apk="pixelGram-Wear-$WEAR_CODE.apk"
+          cp wear/build/outputs/apk/release/wear-release.apk "$apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: pixelGram-Wear-preview
-          path: wear/build/outputs/apk/debug/*.apk
+          path: pixelGram-Wear-*.apk
+          if-no-files-found: error
+      - name: Publish watch update
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="pixelGram-Wear-$WEAR_CODE.apk"
+          if gh release view wear-preview >/dev/null 2>&1; then
+            gh release upload wear-preview "$apk" --clobber
+            gh release view wear-preview --json assets --jq '.assets[].name' |
+              while read -r old; do
+                if [[ "$old" =~ ^pixelGram-Wear-([0-9]+)\.apk$ ]] && (( BASH_REMATCH[1] < WEAR_CODE )); then
+                  gh release delete-asset wear-preview "$old" --yes
+                fi
+              done
+          else
+            gh release create wear-preview "$apk" --target "$GITHUB_SHA" --prerelease --latest=false --title 'pixelGram for Wear OS · Preview' --notes 'Standalone Wear OS preview for round watches. Install the signed APK, then use Settings → Updates on your watch. Earlier debug builds have a different signature.'
+          fi
