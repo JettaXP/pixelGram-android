@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            OledTheme {
                 val bot = telegram
                 val scope = rememberCoroutineScope()
                 val nav = rememberSwipeDismissableNavController()
@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                                 reply = ""
                                 nav.navigate("room")
                             } else if (bot.stage != "demo") Login(bot)
-                            else Page {
+                            else Page(rememberScalingLazyListState(initialCenterItemIndex = 2)) {
                                 item { Text("pixelGram") }
                                 item { Text("Offline demo", style = MaterialTheme.typography.labelSmall) }
                                 if (bot.available) item { Button(onClick = bot::start, label = { Text("Sign in with QR") }) }
@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         composable("chat") {
-                            Page {
+                            Page(rememberScalingLazyListState(initialCenterItemIndex = 2)) {
                                 item { ChatAvatar(chats[selected]) }
                                 item { Text(chats[selected].title) }
                                 item { Text(chats[selected].preview) }
@@ -199,8 +199,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 internal fun LoginCode(link: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme()) {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(secondaryContainer = Color.White, primary = Color.Black, onSurfaceVariant = Color.Black, tertiary = Color.DarkGray)) {
             com.pixelgram.android.ui.components.ExpressiveQrCode(link, Modifier.fillMaxSize(.98f))
         }
     }

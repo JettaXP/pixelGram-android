@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.wear.compose.material3.MaterialTheme
 import org.junit.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,7 +20,7 @@ class WatchContentTest {
 
     @Test fun swipeLeftOffersThreeReplyModes() {
         rule.setContent {
-            MaterialTheme {
+            OledTheme {
                 androidx.wear.compose.material3.AppScaffold {
                     Conversation(WatchTelegram.get(androidx.compose.ui.platform.LocalContext.current),
                         Room(42, "Demo"), "", {}, {}, {})

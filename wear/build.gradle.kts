@@ -17,8 +17,8 @@ android {
         buildConfigField("String", "API_HASH", "\"${keys.getProperty("API_HASH").orEmpty()}\"")
         minSdk = 30
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0-preview"
+        versionCode = 3
+        versionName = "0.2.1-preview"
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions {
