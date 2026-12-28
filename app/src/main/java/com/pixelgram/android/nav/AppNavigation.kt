@@ -9,7 +9,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import android.os.Build
+import android.view.RoundedCorner
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -535,9 +541,27 @@ class PredictiveBack {
     }
 }
 
+@Composable
+private fun rememberBackCorners(predictive: PredictiveBack): AbsoluteRoundedCornerShape? {
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
+    val active by remember(predictive) { derivedStateOf { predictive.phase != PredictiveBack.Idle } }
+    return remember(view, configuration, active) {
+        if (!active || Build.VERSION.SDK_INT < 31) return@remember null
+        val insets = view.rootWindowInsets ?: return@remember null
+        fun radius(position: Int) = insets.getRoundedCorner(position)?.radius?.toFloat() ?: 0f
+        val tl = radius(RoundedCorner.POSITION_TOP_LEFT)
+        val tr = radius(RoundedCorner.POSITION_TOP_RIGHT)
+        val br = radius(RoundedCorner.POSITION_BOTTOM_RIGHT)
+        val bl = radius(RoundedCorner.POSITION_BOTTOM_LEFT)
+        if (tl + tr + br + bl == 0f) null else AbsoluteRoundedCornerShape(tl, tr, br, bl)
+    }
+}
+
 private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.navigation3.runtime.NavEntryDecorator<NavKey>(
     decorate = { entry ->
         val key = entry.contentKey.toString()
+        val corners = rememberBackCorners(predictive)
         val dark = com.pixelgram.android.ui.theme.LocalDarkTheme.current
         androidx.compose.runtime.DisposableEffect(key) {
             onDispose { if (predictive.matches(key, predictive.hidden)) predictive.hidden = null }
@@ -585,7 +609,7 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                             translationX = closeLeft + shift * c
                             translationY = closeTop * (1f - c)
                             alpha = maxOf(1f - 5f * raw, 0f)
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
+                            shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
                             clip = true
                         } else {
                             val scale = enterScale + (1f - enterScale) * c
@@ -593,7 +617,7 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                             scaleY = scale
                             translationX = (enterCx - w * enterScale / 2f) * (1f - c)
                             translationY = (enterCy - h * enterScale / 2f) * (1f - c)
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
+                            shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
                             clip = c < 1f
                         }
                     } else if (closing) {
@@ -601,14 +625,14 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                         scaleY = closeScale
                         translationX = closeLeft
                         translationY = closeTop
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
                         clip = true
                     } else {
                         scaleX = enterScale
                         scaleY = enterScale
                         translationX = enterCx - w * enterScale / 2f
                         translationY = enterCy - h * enterScale / 2f
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
                         clip = true
                     }
                 }

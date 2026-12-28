@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +55,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -206,21 +207,24 @@ fun ChatsTab(
         floatingActionButton = {
             val visible = !archive && !tracker.hidden && !ChatSelection.active
             var pencil by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-            var frame by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            var frame by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val bottomBar = com.pixelgram.android.ui.components.LocalBottomBarPadding.current
             val gap = with(density) { CameraGap.roundToPx() }
             Box(
                 contentAlignment = Alignment.BottomEnd,
                 modifier = Modifier
                     .padding(
-                        bottom = (com.pixelgram.android.ui.components.LocalBottomBarPadding.current -
+                        bottom = (bottomBar -
                             androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - FabLift).coerceAtLeast(0.dp),
                     )
-                    .onGloballyPositioned { if (!fabMenu) frame = it.boundsInRoot() },
+                    .offset(y = if (bottomBar == 0.dp) 12.dp else 0.dp)
+                    .animateFloatingActionButton(visible, Alignment.BottomEnd)
+                    .onGloballyPositioned { frame = it },
             ) {
                 androidx.compose.material3.FloatingActionButtonMenu(
                     expanded = fabMenu,
                     horizontalAlignment = Alignment.End,
-                    modifier = Modifier.padding(top = CameraSize + CameraGap).animateFloatingActionButton(visible, Alignment.BottomEnd),
+                    modifier = Modifier.padding(top = CameraSize + CameraGap),
                     button = {
                         val fabContainer = MaterialTheme.colorScheme.primary
                         val pencilTint = MaterialTheme.colorScheme.onPrimary
@@ -229,7 +233,12 @@ fun ChatsTab(
                             onCheckedChange = { fabMenu = it },
                             containerSize = androidx.compose.material3.ToggleFloatingActionButtonDefaults.containerSize(PencilSize, PencilOpenSize),
                             containerColor = { fabContainer },
-                            modifier = Modifier.onGloballyPositioned { if (!fabMenu) pencil = it.boundsInRoot() },
+                            modifier = Modifier.onGloballyPositioned { button ->
+                                val parent = frame
+                                if (!fabMenu && parent != null && parent.isAttached) {
+                                    pencil = parent.localBoundingBoxOf(button, clipBounds = false)
+                                }
+                            },
                         ) {
                             val progress = checkedProgress
                             Icon(
@@ -257,7 +266,7 @@ fun ChatsTab(
                     }
                 }
                 val anchor = pencil
-                val box = frame
+                val box = frame?.size
                 androidx.compose.material3.SmallFloatingActionButton(
                     onClick = { com.pixelgram.android.feature.stories.StoryComposer.open = true },
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -268,13 +277,13 @@ fun ChatsTab(
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, placeable.height) {
                                 if (anchor != null && box != null) {
-                                    val x = placeable.width / 2f - (box.right - anchor.center.x)
-                                    val y = -(box.bottom - anchor.top) - gap
+                                    val x = placeable.width / 2f - (box.width - anchor.center.x)
+                                    val y = -(box.height - anchor.top) - gap
                                     placeable.place(x.toInt(), y.toInt())
                                 }
                             }
                         }
-                        .animateFloatingActionButton(visible && !fabMenu && anchor != null && box != null, Alignment.Center),
+                        .animateFloatingActionButton(!fabMenu && anchor != null && box != null, Alignment.Center),
                 ) { Icon(Icons.Rounded.PhotoCamera, stringResource(R.string.stories_new)) }
             }
         },
