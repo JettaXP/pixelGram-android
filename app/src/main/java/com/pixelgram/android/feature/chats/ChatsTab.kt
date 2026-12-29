@@ -741,14 +741,14 @@ private fun androidx.compose.foundation.layout.BoxScope.ChatSelectionBars(graph:
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, selected: Boolean = false) {
+fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNeedPhoto: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, selected: Boolean = false, forumPreview: (@Composable () -> Unit)? = null) {
     val container by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer, label = "chat-selected")
     val check by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chat-check")
     SegmentedListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        modifier = modifier,
+        modifier = modifier.height(if (com.pixelgram.android.ui.theme.LocalAppearance.current.threeLines) 88.dp else 72.dp),
         colors = com.pixelgram.android.ui.components.segmentedColors(container),
         leadingContent = {
             Box {
@@ -792,21 +792,18 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                 }
             }
         },
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (row.outbox != 0 && row.kind != ChatKind.Saved) Icon(
-                        when (row.outbox) {
-                            4 -> Icons.Rounded.ErrorOutline
-                            3 -> Icons.Rounded.Schedule
-                            2 -> Icons.Rounded.DoneAll
-                            else -> Icons.Rounded.Done
-                        },
-                        null,
-                        Modifier.size(16.dp),
-                        tint = if (row.outbox == 4) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
-                    Text(chatListTime(row.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        supportingContent = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f)) {
+                    val rowContext = androidx.compose.ui.platform.LocalContext.current
+                    val hidden = com.pixelgram.android.feature.security.ChatLock.isLocked(rowContext, row.id) &&
+                        !com.pixelgram.android.feature.security.ChatLock.preview(rowContext, row.id)
+                    if (hidden) {
+                        Text(stringResource(R.string.chat_lock_locked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (forumPreview != null && row.activity == null) forumPreview()
+                    else androidx.compose.animation.Crossfade(row.activity, label = "typing") { action ->
+                        if (action != null) TypingLine(com.pixelgram.android.feature.chat.activityLabel(action)) else PreviewText(row, Modifier.fillMaxWidth().then(with(com.pixelgram.android.feature.chat.FadeEnd) { Modifier.fade() }))
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ActivityBadges(row.mentions, row.unreadReactions, row.muted)
@@ -819,30 +816,36 @@ fun ChatListItem(row: ChatRow, index: Int, count: Int, onClick: () -> Unit, onNe
                 }
             }
         },
-        supportingContent = {
-            val rowContext = androidx.compose.ui.platform.LocalContext.current
-            val hidden = com.pixelgram.android.feature.security.ChatLock.isLocked(rowContext, row.id) &&
-                !com.pixelgram.android.feature.security.ChatLock.preview(rowContext, row.id)
-            if (hidden) {
-                Text(stringResource(R.string.chat_lock_locked), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else androidx.compose.animation.Crossfade(row.activity, label = "typing") { action ->
-                if (action != null) TypingLine(com.pixelgram.android.feature.chat.activityLabel(action)) else PreviewText(row, Modifier.fillMaxWidth().then(with(com.pixelgram.android.feature.chat.FadeEnd) { Modifier.fade() }))
-            }
-        },
     ) {
-        Row(Modifier.height(24.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            com.pixelgram.android.ui.components.MarqueeText(
-                when {
-                    row.kind == ChatKind.Saved -> stringResource(R.string.drawer_saved)
-                    row.deleted -> stringResource(R.string.chat_deleted_account)
-                    else -> row.title
-                },
-                scroll = com.pixelgram.android.ui.theme.LocalAppearance.current.scrollChatTitles,
-                fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (row.kind != ChatKind.Saved) NameBadges(row.userId, row.verified, 18.dp, row.scam, row.fake, official = row.official)
-            if (row.muted) Icon(Icons.Rounded.VolumeOff, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+        Row(Modifier.fillMaxWidth().height(24.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.pixelgram.android.ui.components.MarqueeText(
+                    when {
+                        row.kind == ChatKind.Saved -> stringResource(R.string.drawer_saved)
+                        row.deleted -> stringResource(R.string.chat_deleted_account)
+                        else -> row.title
+                    },
+                    scroll = com.pixelgram.android.ui.theme.LocalAppearance.current.scrollChatTitles,
+                    fontWeight = if (row.unread > 0) FontWeight.SemiBold else FontWeight.Medium,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (row.kind != ChatKind.Saved) NameBadges(row.userId, row.verified, 18.dp, row.scam, row.fake, official = row.official)
+                if (row.muted) Icon(Icons.Rounded.VolumeOff, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (row.outbox != 0 && row.kind != ChatKind.Saved) Icon(
+                    when (row.outbox) {
+                        4 -> Icons.Rounded.ErrorOutline
+                        3 -> Icons.Rounded.Schedule
+                        2 -> Icons.Rounded.DoneAll
+                        else -> Icons.Rounded.Done
+                    },
+                    null,
+                    Modifier.size(16.dp),
+                    tint = if (row.outbox == 4) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                Text(chatListTime(row.date), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

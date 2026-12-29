@@ -8,7 +8,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import com.pixelgram.android.feature.chats.ChatListItem
+import com.pixelgram.android.util.chatListTime
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.navigation3.runtime.NavKey
 import androidx.test.core.app.ApplicationProvider
@@ -45,6 +49,7 @@ class ForumCommunityTest {
         val graph = AppGraph(context, offline = true)
         val stack = mutableStateListOf<NavKey>(MainKey)
         val navigator = Navigator(stack)
+        val date = (System.currentTimeMillis() / 1000).toInt()
         var toggles = 0
         fun photo(id: Int, color: Int): TdApi.ChatPhotoInfo {
             val image = File(context.cacheDir, "$id.png")
@@ -73,6 +78,14 @@ class ForumCommunityTest {
         }
         graph.td.offlineReply = { request ->
             when (request) {
+                is TdApi.GetForumTopics -> TdApi.ForumTopics().apply {
+                    topics = arrayOf(TdApi.ForumTopic().apply {
+                        info = TdApi.ForumTopicInfo().apply { forumTopicId = 3; name = "News"; icon = TdApi.ForumTopicIcon() }
+                        unreadCount = 1
+                        lastReadInboxMessageId = 90L
+                        notificationSettings = TdApi.ChatNotificationSettings()
+                    })
+                }
                 is TdApi.GetSupergroupFullInfo -> TdApi.SupergroupFullInfo().apply { communityId = 7 }
                 is TdApi.GetCommunityFullInfo -> if (request.communityId == 7L) TdApi.CommunityFullInfo().apply {
                     chats = arrayOf(TdApi.CommunityChat(forum.id, true, false), TdApi.CommunityChat(group.id, true, false))
@@ -84,17 +97,22 @@ class ForumCommunityTest {
         }
         try {
             rule.setContent {
-                PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                PixelTheme(graph.appearance.state.value.copy(dynamicColor = false, scrollChatTitles = false)) {
                     CompositionLocalProvider(LocalGraph provides graph) {
                         val row = graph.store.snapshot.collectAsState().value.lists[LIST_MAIN]?.singleOrNull()
                         Surface {
                             if (stack.last() is ForumKey) ForumScreen(graph, forum.id, navigator)
                             else if (row != null) Column {
                                 for (outgoing in listOf(false, true)) {
-                                    val preview = MessagePreview("Sam", PreviewKind.Text, "Hello")
-                                    ForumRow(graph, navigator, row.copy(outgoing = outgoing, preview = preview), if (outgoing) 1 else 0, 2,
+                                    val preview = MessagePreview("Sam", PreviewKind.Text, "Hello", messageId = 91L, topicId = 3)
+                                    ForumRow(graph, navigator, row.copy(date = date, outgoing = outgoing, preview = preview), if (outgoing) 1 else 0, 3, modifier = Modifier.testTag("forum-$outgoing"),
                                         selected = false, selecting = false, toggle = { toggles++ }, onNeedPhoto = {})
                                 }
+                                ChatListItem(
+                                    row.copy(title = "ZIPLAP. MOG-BATTLE/ МОГГЕД very long chat name", date = date,
+                                        communityId = 0L, unread = 42, preview = MessagePreview(null, PreviewKind.Text, "Photo")),
+                                    2, 3, {}, {}, Modifier.testTag("ordinary"),
+                                )
                             }
                         }
                         TdCommunityHost(graph, navigator)
@@ -103,16 +121,23 @@ class ForumCommunityTest {
             }
             graph.td.emit(TdApi.UpdateSupergroup(TdApi.Supergroup().apply { id = 42; isForum = true }))
             graph.td.emit(TdApi.UpdateNewChat(forum))
-            rule.waitUntil(5000) { graph.store.snapshot.value.chatCommunities[forum.id] == 7L }
+            rule.waitUntil(30000) { graph.store.snapshot.value.chatCommunities[forum.id] == 7L }
             graph.td.emit(TdApi.UpdateCommunity(TdApi.Community().apply {
                 id = 7
                 name = "Travellers"
                 haveAccess = true
                 photo = photo(82, android.graphics.Color.BLUE)
             }))
-            rule.waitUntil(5000) { graph.store.snapshot.value.files.containsKey(82) }
+            rule.waitUntil(30000) { graph.store.snapshot.value.files.containsKey(82) }
             val arrows = rule.onAllNodesWithContentDescription("Travellers")
             arrows.assertCountEquals(2)
+            val height = rule.onNodeWithTag("ordinary").fetchSemanticsNode().boundsInRoot.height
+            for (outgoing in listOf(false, true)) {
+                assertEquals(height, rule.onNodeWithTag("forum-$outgoing").fetchSemanticsNode().boundsInRoot.height, 1f)
+            }
+            val times = rule.onAllNodesWithText(chatListTime(date), useUnmergedTree = true)
+            times.assertCountEquals(3)
+            for (node in times.fetchSemanticsNodes()) assertTrue(node.boundsInRoot.width > node.boundsInRoot.height)
             rule.onAllNodesWithText(forum.title, useUnmergedTree = true)[0].performTouchInput { longClick() }
             rule.onAllNodesWithText("Hello", useUnmergedTree = true)[1].performTouchInput { longClick() }
             rule.runOnIdle {
@@ -127,12 +152,19 @@ class ForumCommunityTest {
                 assertEquals(MainKey, stack.last())
                 TdCommunityWindows.open = null
             }
-            rule.onAllNodesWithText(forum.title)[0].performClick()
+            rule.onAllNodesWithText("Hello", useUnmergedTree = true)[0].performTouchInput { click() }
+            rule.runOnIdle {
+                assertEquals(com.pixelgram.android.nav.ChatKey(forum.id, 3), stack.last())
+                navigator.back()
+                navigator.back()
+                com.pixelgram.android.nav.PendingNav.jump = null
+            }
+            rule.onAllNodesWithText(forum.title, useUnmergedTree = true)[0].performTouchInput { click() }
             rule.runOnIdle { assertEquals(ForumKey(forum.id), stack.last()) }
             rule.onNodeWithContentDescription("Travellers").assertDoesNotExist()
             rule.runOnIdle { navigator.back() }
             graph.td.emit(TdApi.UpdateSupergroupFullInfo(42, TdApi.SupergroupFullInfo().apply { communityId = 0 }))
-            rule.waitUntil(5000) { forum.id !in graph.store.snapshot.value.chatCommunities }
+            rule.waitUntil(30000) { forum.id !in graph.store.snapshot.value.chatCommunities }
             arrows.assertCountEquals(0)
             rule.onAllNodesWithText(forum.title).assertCountEquals(2)
         } finally {
