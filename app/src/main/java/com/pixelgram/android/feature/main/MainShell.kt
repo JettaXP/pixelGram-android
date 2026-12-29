@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Groups
@@ -105,10 +106,33 @@ import kotlinx.coroutines.launch
 
 enum class MainTab { Chats, Contacts, Profile, Settings }
 
+@Composable
+internal fun rememberMainPager(order: List<MainTab>): PagerState {
+    var savedTab by rememberSaveable { mutableStateOf(MainTab.Chats) }
+    val pager = remember(order) {
+        val initial = if (savedTab in order) savedTab else MainTab.Chats
+        PagerState(currentPage = order.indexOf(initial)) { order.size }
+    }
+    val visible = order[pager.currentPage]
+    SideEffect { savedTab = visible }
+    return pager
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainShell(graph: AppGraph, navigator: Navigator) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.Chats) }
+    val appearance by graph.appearance.state.collectAsState()
+    val order = appearance.navTabs
+    val pager = rememberMainPager(order)
+    val tab = order[pager.currentPage]
+    val scope = rememberCoroutineScope()
+    fun selectTab(target: MainTab) {
+        val index = order.indexOf(target)
+        if (index < 0 || (pager.currentPage == index && !pager.isScrollInProgress)) return
+        scope.launch {
+            pager.animateScrollToPage(index, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 700f))
+        }
+    }
     var list by rememberSaveable { mutableStateOf(LIST_MAIN) }
     val shellDensity = LocalDensity.current
     val widthPx = with(shellDensity) { DrawerWidth.toPx() }
@@ -118,9 +142,8 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
         target != DrawerValue.Open || !offset.isFinite() || offset <= -widthPx || drawerDistanceEnough(widthPx + offset, widthPx)
     })
     SideEffect { drawerRef[0] = drawer }
-    val scope = rememberCoroutineScope()
     BackHandler(enabled = navigator.atRoot && !drawer.isOpen && (tab != MainTab.Chats || list == LIST_ARCHIVE)) {
-        if (list == LIST_ARCHIVE) list = LIST_MAIN else tab = MainTab.Chats
+        if (list == LIST_ARCHIVE) list = LIST_MAIN else selectTab(MainTab.Chats)
     }
     val drawerMoving by remember {
         derivedStateOf {
@@ -132,13 +155,12 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
     SideEffect { com.pixelgram.android.feature.chats.ChatSelection.drawer = drawerMoving }
     val darkNow = com.pixelgram.android.ui.theme.LocalDarkTheme.current
     val lockMenuContext = androidx.compose.ui.platform.LocalContext.current
-    val shellPrefs by graph.appearance.state.collectAsState()
     var creatingGroup by rememberSaveable { mutableStateOf(false) }
     if (creatingGroup) {
         com.pixelgram.android.feature.chats.NewChatDialog(graph, navigator, false) { creatingGroup = false }
     }
     SideDrawer(
-        gesturesEnabled = (shellPrefs.showDrawer || drawer.isOpen) && !com.pixelgram.android.feature.chats.ChatSelection.active,
+        gesturesEnabled = (appearance.showDrawer || drawer.isOpen) && !com.pixelgram.android.feature.chats.ChatSelection.active,
         drawerState = drawer,
         drawerContent = {
             DrawerContent(
@@ -149,7 +171,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     when (item) {
                         DrawerItem.Saved -> graph.store.snapshot.value.meId.takeIf { it != 0L }?.let { navigator.open(ChatKey(it)) }
                         DrawerItem.Archive -> {
-                            tab = MainTab.Chats
+                            selectTab(MainTab.Chats)
                             list = LIST_ARCHIVE
                         }
                         DrawerItem.NewGroup -> creatingGroup = true
@@ -165,7 +187,6 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
             )
         },
     ) {
-        val appearance by graph.appearance.state.collectAsState()
         val unread by remember { graph.store.snapshot.map { it.unread[LIST_MAIN]?.chats ?: 0 }.distinctUntilChanged() }.collectAsState(0)
         val labels = mapOf(
             MainTab.Chats to stringResource(R.string.tab_chats),
@@ -181,33 +202,16 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                 MainTab.Settings -> MainTabItem(item, Icons.Rounded.Settings, Icons.Outlined.Settings, labels.getValue(item))
             }
         }
-        LaunchedEffect(appearance.navTabs) { if (tab !in appearance.navTabs) tab = MainTab.Chats }
-        val density = androidx.compose.ui.platform.LocalDensity.current
         MainNavigationLayout(
             tabs = tabs,
             selected = tab,
-            onSelect = { tab = it },
+            onSelect = ::selectTab,
             style = appearance.navBarStyle,
             visible = appearance.showBottomBar,
             inset = appearance.capsuleInset,
             spacing = appearance.capsuleSpacing,
             height = appearance.capsuleHeight,
         ) {
-                val order = appearance.navTabs
-                val pager = androidx.compose.foundation.pager.rememberPagerState(order.indexOf(tab).coerceAtLeast(0)) { order.size }
-                var jumping by remember { mutableStateOf(false) }
-                LaunchedEffect(pager.settledPage, order) { if (!jumping) order.getOrNull(pager.settledPage)?.let { if (it != tab) tab = it } }
-                LaunchedEffect(tab, order) {
-                    val index = order.indexOf(tab)
-                    if (index >= 0 && index != pager.currentPage) {
-                        jumping = true
-                        try {
-                            pager.animateScrollToPage(index, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 700f))
-                        } finally {
-                            jumping = false
-                        }
-                    }
-                }
                 val openDrawer: (() -> Unit)? = if (appearance.showDrawer) ({ scope.launch { drawer.open() } }) else null
                 val drawerPull = remember(openDrawer, widthPx) {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
@@ -237,14 +241,11 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                         }
                     }
                 }
-                androidx.compose.foundation.pager.HorizontalPager(
-                    state = pager,
-                    key = { order[it].name },
-                    beyondViewportPageCount = 1,
+                MainPages(
+                    pager = pager,
+                    order = order,
                     userScrollEnabled = !(openDrawer != null && tab == MainTab.Chats && pager.settledPage == order.indexOf(MainTab.Chats)) && !drawerMoving,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val current = order[page]
+                ) { current ->
                     when (current) {
                         MainTab.Chats -> Box(Modifier.nestedScroll(drawerPull)) { ChatsTab(graph, navigator, list, onOpenDrawer = openDrawer, onCloseArchive = { list = LIST_MAIN }, onOpenArchive = { list = LIST_ARCHIVE }) }
                         MainTab.Contacts -> ContactsTab(graph, navigator, onOpenDrawer = openDrawer)
@@ -256,6 +257,25 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     }
                 }
         }
+    }
+}
+
+@Composable
+internal fun MainPages(
+    pager: PagerState,
+    order: List<MainTab>,
+    modifier: Modifier = Modifier,
+    userScrollEnabled: Boolean = true,
+    content: @Composable (MainTab) -> Unit,
+) {
+    androidx.compose.runtime.key(pager) {
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            key = { order[it].name },
+            beyondViewportPageCount = 1,
+            userScrollEnabled = userScrollEnabled,
+            modifier = modifier.fillMaxSize(),
+        ) { page -> content(order[page]) }
     }
 }
 
