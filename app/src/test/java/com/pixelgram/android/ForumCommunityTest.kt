@@ -1,8 +1,14 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.pixelgram.android
 
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -102,7 +108,10 @@ class ForumCommunityTest {
                         val row = graph.store.snapshot.collectAsState().value.lists[LIST_MAIN]?.singleOrNull()
                         Surface {
                             if (stack.last() is ForumKey) ForumScreen(graph, forum.id, navigator)
-                            else if (row != null) Column {
+                            else if (row != null) Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                            ) {
                                 for (outgoing in listOf(false, true)) {
                                     val preview = MessagePreview("Sam", PreviewKind.Text, "Hello", messageId = 91L, topicId = 3)
                                     ForumRow(graph, navigator, row.copy(date = date, outgoing = outgoing, preview = preview), if (outgoing) 1 else 0, 3, modifier = Modifier.testTag("forum-$outgoing"),
@@ -132,6 +141,9 @@ class ForumCommunityTest {
             val arrows = rule.onAllNodesWithContentDescription("Travellers")
             arrows.assertCountEquals(2)
             val height = rule.onNodeWithTag("ordinary").fetchSemanticsNode().boundsInRoot.height
+            val first = rule.onNodeWithTag("forum-false").fetchSemanticsNode().boundsInRoot
+            val second = rule.onNodeWithTag("forum-true").fetchSemanticsNode().boundsInRoot
+            assertTrue(first.bottom < second.top)
             for (outgoing in listOf(false, true)) {
                 assertEquals(height, rule.onNodeWithTag("forum-$outgoing").fetchSemanticsNode().boundsInRoot.height, 1f)
             }
