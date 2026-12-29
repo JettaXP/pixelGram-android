@@ -16,7 +16,10 @@ class PlaybackService : MediaSessionService() {
             .setAction(OpenPlayerAction)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending = android.app.PendingIntent.getActivity(this, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-        session = MediaSession.Builder(this, (application as PixelApp).graph.music.player).setSessionActivity(pending).build()
+        session = MediaSession.Builder(this, (application as PixelApp).graph.music.player)
+            .setCallback(PlaybackControls)
+            .setSessionActivity(pending)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
