@@ -110,12 +110,18 @@ enum class MainTab { Chats, Contacts, Profile, Settings }
 fun MainShell(graph: AppGraph, navigator: Navigator) {
     var tab by rememberSaveable { mutableStateOf(MainTab.Chats) }
     var list by rememberSaveable { mutableStateOf(LIST_MAIN) }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val shellDensity = LocalDensity.current
+    val widthPx = with(shellDensity) { DrawerWidth.toPx() }
+    val drawerRef = remember(widthPx) { arrayOfNulls<androidx.compose.material3.DrawerState>(1) }
+    val drawer = rememberDrawerState(DrawerValue.Closed, confirmStateChange = { target ->
+        val offset = drawerRef[0]?.currentOffset ?: Float.NaN
+        target != DrawerValue.Open || !offset.isFinite() || offset <= -widthPx || drawerDistanceEnough(widthPx + offset, widthPx)
+    })
+    SideEffect { drawerRef[0] = drawer }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = navigator.atRoot && !drawer.isOpen && (tab != MainTab.Chats || list == LIST_ARCHIVE)) {
         if (list == LIST_ARCHIVE) list = LIST_MAIN else tab = MainTab.Chats
     }
-    val shellDensity = LocalDensity.current
     val drawerMoving by remember {
         derivedStateOf {
             val off = drawer.currentOffset
@@ -203,7 +209,7 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                     }
                 }
                 val openDrawer: (() -> Unit)? = if (appearance.showDrawer) ({ scope.launch { drawer.open() } }) else null
-                val drawerPull = remember(openDrawer) {
+                val drawerPull = remember(openDrawer, widthPx) {
                     object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                         var pulled = 0f
                         var locked = false
@@ -211,23 +217,16 @@ fun MainShell(graph: AppGraph, navigator: Navigator) {
                             if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset(available.x, 0f)
                             if (consumed.x != 0f) locked = true
                             if (locked) return androidx.compose.ui.geometry.Offset(available.x, 0f)
-                            if (openDrawer == null || available.x <= 0f) {
-                                pulled = 0f
-                                return androidx.compose.ui.geometry.Offset.Zero
-                            }
-                            pulled += available.x
-                            if (pulled > with(density) { 48.dp.toPx() }) {
-                                pulled = 0f
-                                openDrawer()
-                            }
+                            if (openDrawer == null) return androidx.compose.ui.geometry.Offset.Zero
+                            pulled = (pulled + available.x).coerceIn(0f, widthPx)
+                            if (available.x <= 0f) return androidx.compose.ui.geometry.Offset.Zero
                             return androidx.compose.ui.geometry.Offset(available.x, 0f)
                         }
 
                         override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                            if (locked) {
-                                locked = false
-                                pulled = 0f
-                            }
+                            if (!locked && available.x >= 0f && drawerDistanceEnough(pulled, widthPx)) openDrawer?.invoke()
+                            locked = false
+                            pulled = 0f
                             return androidx.compose.ui.unit.Velocity.Zero
                         }
 
@@ -495,5 +494,7 @@ private fun DrawerRow(icon: ImageVector, label: String, onClick: () -> Unit) {
         modifier = Modifier.padding(horizontal = 12.dp),
     )
 }
+
+internal fun drawerDistanceEnough(distance: Float, width: Float) = width > 0f && distance >= width * 0.32f
 
 private val DrawerWidth = 300.dp

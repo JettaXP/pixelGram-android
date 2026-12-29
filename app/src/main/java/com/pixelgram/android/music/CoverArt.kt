@@ -15,6 +15,27 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 
+internal fun artworkQuery(audio: TdApi.Audio?): Pair<String, String>? {
+    if (audio == null || audio.albumCoverThumbnail != null || audio.albumCoverMinithumbnail != null ||
+        !audio.externalAlbumCovers.isNullOrEmpty()) return null
+    val artist = audio.performer.orEmpty().trim()
+    val title = audio.title.orEmpty().trim()
+    return if (artist.isBlank() || title.isBlank()) null else artist to title
+}
+
+internal fun matchingArtwork(body: String, artist: String, title: String): String? {
+    val songs = org.json.JSONObject(body).optJSONArray("results") ?: return null
+    for (index in 0 until songs.length()) {
+        val song = songs.optJSONObject(index) ?: continue
+        if (!artist.equals(song.optString("artistName").trim(), true) ||
+            !title.equals(song.optString("trackName").trim(), true)) continue
+        val url = song.optString("artworkUrl100")
+        val uri = runCatching { URI(url) }.getOrNull() ?: continue
+        if (uri.scheme == "https" && uri.host?.endsWith(".mzstatic.com") == true) return url
+    }
+    return null
+}
+
 class CoverArt(context: Context) {
     private val dir = File(context.cacheDir, "covers").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -22,13 +43,13 @@ class CoverArt(context: Context) {
     private val foundFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     val found: StateFlow<Map<String, String>> = foundFlow.asStateFlow()
 
-    fun key(audio: TdApi.Audio?, large: Boolean = false): String? {
-        audio ?: return null
-        if (audio.albumCoverThumbnail != null && !(large && audio.externalAlbumCovers.isNullOrEmpty())) return null
-        val title = audio.title.trim()
-        if (title.isEmpty()) return null
-        val artist = audio.performer.trim()
-        val key = "$artist|$title".lowercase()
+    @androidx.compose.runtime.Composable
+    fun key(audio: TdApi.Audio?): String? =
+        if (com.pixelgram.android.ui.theme.LocalAppearance.current.searchArtwork) request(audio) else null
+
+    internal fun request(audio: TdApi.Audio?): String? {
+        val (artist, title) = artworkQuery(audio) ?: return null
+        val key = "${artist.length}:$artist$title".lowercase()
         if (key !in foundFlow.value && requested.add(key)) {
             scope.launch { fetch(key, artist, title)?.let { path -> foundFlow.update { it + (key to path) } } }
         }
@@ -36,11 +57,11 @@ class CoverArt(context: Context) {
     }
 
     private fun fetch(key: String, artist: String, title: String): String? = runCatching {
-        val file = File(dir, Integer.toHexString(key.hashCode()) + ".jpg")
+        val file = File(dir, "match-" + java.util.UUID.nameUUIDFromBytes(key.toByteArray()) + ".jpg")
         if (file.length() > 0) return file.absolutePath
         val term = URLEncoder.encode("$artist $title".trim(), "UTF-8")
         val body = get("https://itunes.apple.com/search?term=$term&entity=song&limit=5")?.let { String(it) } ?: return null
-        val art = Regex(""""artworkUrl100"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: return null
+        val art = matchingArtwork(body, artist, title) ?: return null
         val image = get(art.replace("100x100bb", "600x600bb")) ?: return null
         file.writeBytes(image)
         file.absolutePath

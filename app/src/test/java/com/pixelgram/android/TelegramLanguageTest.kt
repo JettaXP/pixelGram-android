@@ -134,4 +134,39 @@ class TelegramLanguageTest {
         TelegramLanguages.select(context, "first")
         assertEquals("My settings", AppLanguage.wrap(context).getString(R.string.tab_settings))
     }
+
+    @Test fun languageFileRequiresConfirmationAndPreservesFormatArguments() {
+        val xml = """<resources>
+            <string name="LanguageName">Demo</string>
+            <string name="LanguageBase">ru</string>
+            <string name="Chats">Test list</string>
+            <string name="proxy_host">Address</string>
+            <string name="proxy_latency">Time %1${'$'}d</string>
+            <string name="action_cancel">%s</string>
+            <string name="app_name">Other</string>
+        </resources>"""
+        val pack = readLanguageFile(context, xml.byteInputStream())
+        assertNull(TelegramLanguages.active(context))
+        assertEquals("Test list", pack.strings["tab_chats"])
+        assertEquals("Test list", pack.strings["saved_tab_chats"])
+        assertFalse("action_cancel" in pack.strings)
+        assertFalse("app_name" in pack.strings)
+        val id = TelegramLanguages.saveFile(context, pack)
+        TelegramLanguages.select(context, id)
+        val wrapped = AppLanguage.wrap(context)
+        assertEquals("Address", wrapped.getString(R.string.proxy_host))
+        assertEquals("Test list", wrapped.getString(R.string.tab_chats))
+        assertEquals("Time 50", wrapped.getString(R.string.proxy_latency, 50))
+        assertEquals("Отмена", wrapped.getString(R.string.action_cancel))
+        assertEquals("pixelGram", wrapped.getString(R.string.app_name))
+        TelegramLanguages.select(context, null)
+        TelegramLanguages.remove(context, id)
+        assertTrue(TelegramLanguages.installed(context).isEmpty())
+    }
+
+    @Test fun rejectsUnrelatedOrOversizedLanguageFiles() {
+        for (text in listOf("<resources/>", "<resources><string name='LanguageName'>Test</string></resources>", "x".repeat(1048577))) {
+            assertTrue(runCatching { readLanguageFile(context, text.byteInputStream()) }.isFailure)
+        }
+    }
 }

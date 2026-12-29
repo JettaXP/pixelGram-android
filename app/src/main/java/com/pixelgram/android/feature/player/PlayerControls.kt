@@ -212,6 +212,7 @@ internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Mod
             }
         }
     }
+    val thumbWidth by androidx.compose.animation.core.animateDpAsState(if (drag == null) 4.dp else 2.dp, label = "seek-thumb")
     val anchor = remember { floatArrayOf(fraction) }
     val anchorTime = remember { longArrayOf(System.nanoTime()) }
     var smooth by remember { mutableFloatStateOf(fraction) }
@@ -289,7 +290,7 @@ internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Mod
                 drawLine(colors.secondaryContainer, Offset(rest, mid), Offset(size.width - stroke / 2, mid), stroke, StrokeCap.Round)
             }
             drawCircle(colors.primary, stroke / 2, Offset(size.width - stroke / 2, mid))
-            val thumb = if (drag != null) 6.dp.toPx() else 4.dp.toPx()
+            val thumb = thumbWidth.toPx()
             drawRoundRect(
                 colors.primary,
                 topLeft = Offset(x - thumb / 2, mid - 11.dp.toPx()),

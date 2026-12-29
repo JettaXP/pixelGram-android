@@ -68,6 +68,15 @@ internal object TelegramLanguages {
         prefs(context).edit().remove(Prefix + id).apply()
     }
 
+    fun saveFile(context: Context, file: LanguageFile): String {
+        val id = "file-" + java.util.UUID.nameUUIDFromBytes((file.base + ":" + file.name).toByteArray())
+        val data = JSONObject().put("name", file.name).put("base", file.base)
+            .put("rtl", android.text.TextUtils.getLayoutDirectionFromLocale(Locale.forLanguageTag(file.base)) == 1)
+            .put("strings", JSONObject(file.strings))
+        check(prefs(context).edit().putString(Prefix + id, data.toString()).commit())
+        return id
+    }
+
     fun save(
         context: Context,
         language: TelegramLanguage,
@@ -98,7 +107,12 @@ internal object TelegramLanguages {
         val id = active(context) ?: return null
         val pack = runCatching { JSONObject(prefs(context).getString(Prefix + id, null) ?: return null) }.getOrNull() ?: return null
         val values = pack.optJSONObject("strings") ?: return null
-        val overrides = buildMap {
+        val overrides = if (id.startsWith("file-")) buildMap {
+            for (key in values.keys()) {
+                val res = context.resources.getIdentifier(key, "string", context.packageName)
+                if (res != 0) put(res, values.getString(key))
+            }
+        } else buildMap {
             for ((res, keys) in telegramKeys) {
                 val text = keys.split(' ').firstNotNullOfOrNull { key -> values.optString(key).takeIf { it.isNotBlank() } }
                 if (text != null) put(res, text)
@@ -120,7 +134,7 @@ internal object TelegramLanguages {
 
     fun activate(context: Context, graph: AppGraph, id: String) {
         select(context, id)
-        graph.td.fire(TdApi.SetOption("language_pack_id", TdApi.OptionValueString(id)))
+        graph.td.fire(TdApi.SetOption("language_pack_id", if (id.startsWith("file-")) TdApi.OptionValueEmpty() else TdApi.OptionValueString(id)))
         (context as? Activity)?.recreate()
     }
 }

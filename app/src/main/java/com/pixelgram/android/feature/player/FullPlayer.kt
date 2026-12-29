@@ -52,6 +52,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -230,7 +231,7 @@ fun FullPlayerOverlay(graph: AppGraph) {
 private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
     val audio = state.audio
     val covers by graph.covers.found.collectAsState()
-    val coverKey = graph.covers.key(audio, large = true)
+    val coverKey = graph.covers.key(audio)
     val coverPath = coverKey?.let { covers[it] } ?: state.track?.cover
     val base = MaterialTheme.colorScheme
     val palette = playerPalette(coverPath, audio)
@@ -302,7 +303,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                                 contentAlignment = Alignment.Center,
                                 label = "cover",
                             ) { shown ->
-                                val key = graph.covers.key(shown, large = true)
+                                val key = graph.covers.key(shown)
                                 val path = key?.let { covers[it] } ?: if (shown?.audio?.id == state.audio?.audio?.id) state.track?.cover else null
                                 BigCover(shown, path, state.playing)
                             }
@@ -865,7 +866,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
-                position = com.pixelgram.android.ui.components.segmentPosition(0, 6),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, 7),
                 icon = Icons.Rounded.Lyrics,
                 enabled = false,
                 pill = true,
@@ -874,7 +875,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_lyrics_blur),
                 appearance.lyricsBlur,
                 { value -> graph.appearance.update { it.copy(lyricsBlur = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(1, 6),
+                com.pixelgram.android.ui.components.segmentPosition(1, 7),
                 stringResource(R.string.player_lyrics_blur_sub),
                 icon = Icons.Rounded.Lyrics,
             )
@@ -882,7 +883,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_cover_colors),
                 appearance.playerCoverColors,
                 { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(2, 6),
+                com.pixelgram.android.ui.components.segmentPosition(2, 7),
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
             )
@@ -890,14 +891,22 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_animated_background),
                 appearance.playerAnimatedBackground,
                 { value -> graph.appearance.update { it.copy(playerAnimatedBackground = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(3, 6),
+                com.pixelgram.android.ui.components.segmentPosition(3, 7),
                 icon = Icons.Rounded.Animation,
+            )
+            com.pixelgram.android.ui.components.SettingsSwitch(
+                stringResource(R.string.player_art_search),
+                appearance.searchArtwork,
+                { value -> graph.appearance.update { it.copy(searchArtwork = value) } },
+                com.pixelgram.android.ui.components.segmentPosition(4, 7),
+                stringResource(R.string.player_art_search_sub),
+                icon = androidx.compose.material.icons.Icons.Rounded.Search,
             )
             com.pixelgram.android.ui.components.SettingsSwitch(
                 stringResource(R.string.player_touchwiz),
                 appearance.touchWizArtworks,
                 { value -> graph.appearance.update { it.copy(touchWizArtworks = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(4, 6),
+                com.pixelgram.android.ui.components.segmentPosition(5, 7),
                 stringResource(R.string.player_touchwiz_sub),
                 icon = Icons.Rounded.MusicNote,
             )
@@ -906,7 +915,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 "Crystal Sound",
                 crystal,
                 graph.music::setCrystalSound,
-                com.pixelgram.android.ui.components.segmentPosition(5, 6),
+                com.pixelgram.android.ui.components.segmentPosition(6, 7),
                 stringResource(R.string.player_crystal_sub),
                 icon = Icons.Rounded.Tune,
             )

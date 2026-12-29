@@ -1898,5 +1898,24 @@
     <string name="lang_pack_installed">Пользовательские языки</string>
     <string name="lang_pack_remove">Удалить «%1$s»?</string>
     <string name="lang_pack_restore">После удаления вернётся предыдущий встроенный язык.</string>
-    <string name="lang_pack_remove_note">Язык можно будет снова установить по ссылке.</string>
+    <string name="lang_pack_remove_note">Язык можно будет снова установить по ссылке или из файла.</string>
+    <string name="player_art_search">Искать обложки треков</string>
+    <string name="player_art_search_sub">Если обложки нет, искать её в iTunes по исполнителю и названию трека</string>
+    <string name="proxy_title">Прокси</string>
+    <string name="proxy_sub">SOCKS5, MTProto, HTTP</string>
+    <string name="proxy_note">Через прокси идёт только трафик Telegram. Владелец прокси видит ваш IP-адрес.</string>
+    <string name="proxy_use">Использовать прокси</string>
+    <string name="proxy_add">Добавить прокси</string>
+    <string name="proxy_error">Не удалось выполнить запрос. Проверьте параметры прокси и подключение.</string>
+    <string name="proxy_delete">Удалить прокси?</string>
+    <string name="proxy_connect">Подключить</string>
+    <string name="proxy_test">Проверить соединение</string>
+    <string name="proxy_latency">Задержка %1$d мс</string>
+    <string name="proxy_host">Сервер</string>
+    <string name="proxy_port">Порт</string>
+    <string name="proxy_user">Логин (необязательно)</string>
+    <string name="proxy_password">Пароль (необязательно)</string>
+    <string name="proxy_secret">Секретный ключ</string>
+    <string name="lang_file_label">Языковой файл</string>
+    <string name="lang_file_note">Применить переводы из файла (%1$d строк)? Устанавливайте файлы только из доверенных источников.</string>
 </resources>

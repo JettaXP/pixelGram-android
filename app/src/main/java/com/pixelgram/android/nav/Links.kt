@@ -76,6 +76,9 @@ class LinkOpener(private val graph: AppGraph, private val navigator: Navigator, 
                         else -> InviteJoin.pending = InviteRequest(type.inviteLink, info)
                     }
                 }
+                is TdApi.InternalLinkTypeProxy -> if (type.proxy != null) {
+                    com.pixelgram.android.feature.settings.ProxyLink.pending = type.proxy
+                } else com.pixelgram.android.ui.components.Notice.show(context.getString(com.pixelgram.android.R.string.proxy_error))
                 is TdApi.InternalLinkTypeLanguagePack -> com.pixelgram.android.feature.settings.TelegramLanguages.request = type.languagePackId
                 is TdApi.InternalLinkTypeTheme -> com.pixelgram.android.feature.chat.ThemePreview.open(type.themeName)
                 is TdApi.InternalLinkTypeBotStart -> {

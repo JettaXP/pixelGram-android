@@ -138,6 +138,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
     var showQr by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var ratingOpen by remember { mutableStateOf(false) }
+    var profileLink by remember(chatId) { mutableStateOf<String?>(null) }
     var groupQr by remember { mutableStateOf<String?>(null) }
     var collectible by remember { mutableStateOf<String?>(null) }
     var bannerEditor by remember(userId) { mutableStateOf(false) }
@@ -162,6 +163,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
             ?: graph.store.rawName(userId)
     } else null
     val title = localName ?: contactName ?: graph.store.rawName(userId) ?: user?.name ?: chat?.title.orEmpty()
+    profileLink?.let { com.pixelgram.android.ui.components.SettingLinkDialog(title, it) { profileLink = null } }
     val storedOriginalName = graph.store.originalName(userId)?.trim()
     val originalNeedsRefresh = user?.contact == true && storedOriginalName == title.trim()
     val remoteOriginalName by produceState<String?>(storedOriginalName.takeUnless { originalNeedsRefresh }, userId, user?.contact, user?.usernames, title) {
@@ -388,11 +390,9 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 }
                 val publicName = supergroup?.usernames?.activeUsernames?.firstOrNull()
                 val shareLink = publicName?.let { "https://t.me/$it" } ?: groupFull?.inviteLink?.inviteLink
-                val shareContext = LocalContext.current
                 var joined by remember(chatId) { mutableStateOf<Boolean?>(null) }
                 val member = joined ?: (supergroup?.status?.let { it !is TdApi.ChatMemberStatusLeft && it !is TdApi.ChatMemberStatusBanned } == true)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val shareText = listOfNotNull(groupFull?.description?.takeIf { it.isNotBlank() }, shareLink).joinToString("\n\n")
                     if (!member) ProfileAction(Icons.Rounded.PersonAdd, stringResource(if (group.isChannel) R.string.profile_subscribe else R.string.profile_join)) {
                         joined = true
                         scope.launch { runCatching { graph.td.send(TdApi.JoinChat(chatId)) }.onFailure { joined = false } }
@@ -403,8 +403,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                         ProfileAction(if (group.isChannel) Icons.Rounded.Forum else Icons.Rounded.Campaign, stringResource(if (group.isChannel) R.string.profile_discussion else R.string.profile_channel)) { navigator.open(ChatKey(linked)) }
                     }
                     if (shareLink != null) ProfileAction(Icons.Rounded.Share, stringResource(if (group.isChannel) R.string.profile_link else R.string.profile_share)) {
-                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-                        shareContext.startActivity(android.content.Intent.createChooser(send, null))
+                        profileLink = shareLink
                     }
                     if (com.pixelgram.android.feature.admin.canManage(supergroup?.status)) ProfileAction(Icons.Rounded.Settings, stringResource(R.string.admin_manage)) { navigator.open(com.pixelgram.android.nav.ManageChatKey(chatId)) }
                     else if (member) ProfileAction(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.chat_leave)) { confirmLeave = true }
@@ -441,7 +440,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                                     Icons.Rounded.Link,
                                     pill = true,
                                     onClick = { collectible = name },
-                                    onLongClick = { copy("https://t.me/$name") },
+                                    onLongClick = { profileLink = "https://t.me/$name" },
                                     headlineContent = {
                                         Column {
                                             Text("t.me/$name")
@@ -467,7 +466,7 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                             }
                             row.startsWith("link:") -> {
                                 val link = row.removePrefix("link:")
-                                SettingsItem(link, position, stringResource(R.string.profile_link), Icons.Rounded.Link, pill = true, onLongClick = { copy(link) })
+                                SettingsItem(link, position, stringResource(R.string.profile_link), Icons.Rounded.Link, pill = true, onLongClick = { profileLink = link })
                             }
                             row == "id" -> SettingsItem(chatId.toString(), position, "ID", Icons.Rounded.Tag, pill = true, onLongClick = { copy(chatId.toString()) })
                         }

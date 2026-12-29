@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
@@ -57,7 +60,21 @@ data class PlayerState(
 )
 
 class MusicPlayer(private val context: Context, private val td: TdClient) {
-    var covers: CoverArt? = null
+    internal fun bindArtwork(art: CoverArt, settings: StateFlow<com.pixelgram.android.settings.AppearanceSettings>) {
+        main.launch {
+            combine(stateFlow, settings) { player, appearance -> player.audio to appearance.searchArtwork }
+                .distinctUntilChanged().collectLatest { (audio, enabled) ->
+                    if (artworkQuery(audio) == null) return@collectLatest
+                    if (!enabled) {
+                        if (currentCover != null) updateCover(null)
+                        return@collectLatest
+                    }
+                    val key = art.request(audio) ?: return@collectLatest
+                    val path = withTimeoutOrNull(ArtworkWaitMs) { art.found.first { key in it }[key] }
+                    if (path != null && settings.value.searchArtwork && stateFlow.value.audio === audio) updateCover(path)
+                }
+        }
+    }
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val stateFlow = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = stateFlow.asStateFlow()
@@ -497,12 +514,6 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                 val found = cover?.let { runCatching { td.send(TdApi.DownloadFile(it.id, 16, 0, 0, true)).local.path }.getOrNull() }
                 if (isActive && !found.isNullOrBlank() && currentCover == null) updateCover(found)
             }
-            launch {
-                covers?.let { art ->
-                    val key = art.key(audio, large = true) ?: return@let
-                    withTimeoutOrNull(ArtworkWaitMs) { art.found.first { key in it }[key] }?.let(::updateCover)
-                }
-            }
             val fileId = audio.audio.id
             val file = runCatching { td.send(TdApi.GetFile(fileId)) }.getOrNull() ?: audio.audio
             ensureActive()
@@ -542,7 +553,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         }
     }
 
-    private fun updateCover(path: String) {
+    private fun updateCover(path: String?) {
         currentCover = path
         stateFlow.update { it.copy(track = it.track?.copy(cover = path)) }
     }

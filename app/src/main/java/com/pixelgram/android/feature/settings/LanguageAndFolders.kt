@@ -121,7 +121,7 @@ fun LanguageSection() {
             packs.forEachIndexed { index, pack ->
                 SettingsItem(
                     title = pack.name,
-                    subtitle = pack.id,
+                    subtitle = if (pack.id.startsWith("file-")) stringResource(R.string.lang_file_label) else pack.id,
                     position = segmentPosition(index, packs.size),
                     icon = Icons.Rounded.Language,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,

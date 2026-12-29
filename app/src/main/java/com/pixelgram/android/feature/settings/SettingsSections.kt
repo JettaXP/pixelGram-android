@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.ColorScheme
@@ -102,6 +103,7 @@ enum class SettingsSection(val title: Int, val subtitle: Int, val icon: ImageVec
     Privacy(R.string.section_privacy, R.string.section_privacy_sub, Icons.Rounded.Key, Tone.Indigo),
     Notifications(R.string.section_notifications, R.string.section_notifications_sub, Icons.Rounded.Notifications, Tone.Pink),
     Data(R.string.section_data, R.string.section_data_sub, Icons.Rounded.DataUsage, Tone.Cyan),
+    Proxy(R.string.proxy_title, R.string.proxy_sub, Icons.Rounded.Public, Tone.Teal),
     Folders(R.string.section_folders, R.string.section_folders_sub, Icons.Rounded.Folder, Tone.Orange),
     Power(R.string.section_power, R.string.section_power_sub, Icons.Rounded.BatterySaver, Tone.Green),
     Language(R.string.section_language, R.string.section_language_sub, Icons.Rounded.Language, Tone.Lavender),
@@ -145,6 +147,7 @@ fun SettingsSectionScreen(graph: AppGraph, section: String, navigator: Navigator
             }
             when (current) {
                 SettingsSection.Language -> LanguageSection()
+                SettingsSection.Proxy -> ProxySection(graph)
                 SettingsSection.Folders -> FoldersSection(graph, navigator)
                 SettingsSection.Chats -> ChatSettings(graph, navigator)
                 else -> ComingSoon(current.icon, current.tone)

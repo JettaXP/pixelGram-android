@@ -1801,7 +1801,7 @@ internal fun MessageBubble(
                             color = com.pixelgram.android.LocalGraph.current.store.snapshot.collectAsState().value.users[message.senderId]?.let { com.pixelgram.android.td.AccentColors.colors(it.accentColorId, com.pixelgram.android.ui.theme.LocalDarkTheme.current).first() } ?: com.pixelgram.android.ui.components.avatarColor(message.senderId),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).then(if (onSenderClick != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onSenderClick) else Modifier),
+                            modifier = Modifier.weight(1f, fill = false).then(if (onSenderClick != null) Modifier.clip(RoundedCornerShape(6.dp)).pressClickable(onClick = onSenderClick) else Modifier),
                         )
                         if (senderTag != null) {
                             Spacer(Modifier.width(8.dp))
@@ -2162,6 +2162,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
     var importing by remember { mutableStateOf<File?>(null) }
     val snapshot by graph.store.snapshot.collectAsState()
     val fileId = document.document.id
+    val languagePack = document.fileName.endsWith(".lang", true) || document.fileName.endsWith(".pixelgram.xml", true)
     val iconPack = document.fileName.endsWith(".icons", ignoreCase = true)
     var pendingPack by remember(fileId) { mutableStateOf(false) }
     var packUri by remember(fileId) { mutableStateOf<android.net.Uri?>(null) }
@@ -2174,7 +2175,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            com.pixelgram.android.ui.components.Notice.show(context.getString(R.string.pixel_import_icons_failed))
+            com.pixelgram.android.ui.components.Notice.show(context.getString(if (languagePack) R.string.lang_pack_error else R.string.pixel_import_icons_failed))
         } finally {
             pendingPack = false
         }
@@ -2187,7 +2188,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
     val noApp = stringResource(R.string.file_no_app)
     val open: (String) -> Unit = { file ->
         when {
-            iconPack -> packUri = android.net.Uri.fromFile(File(file))
+            languagePack || iconPack -> packUri = android.net.Uri.fromFile(File(file))
             themeFile -> ThemePreview.open(document)
             backup -> importing = File(file)
             DocumentViewer.accepts(document.fileName) -> DocumentViewer.path = file
@@ -2210,7 +2211,7 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
                 themeFile -> ThemePreview.open(document)
                 path != null -> open(path)
                 downloading -> graph.store.cancelDownload(fileId)
-                iconPack -> pendingPack = true
+                languagePack || iconPack -> pendingPack = true
                 else -> graph.store.download(fileId)
             }
         },
@@ -2294,7 +2295,10 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
             Text(if (downloading) "${android.text.format.Formatter.formatShortFileSize(context, done)} / $size" else size)
         },
     )
-    packUri?.let { uri -> com.pixelgram.android.ui.components.IconPackInstaller(uri) { packUri = null } }
+    packUri?.let { uri ->
+        if (languagePack) com.pixelgram.android.feature.settings.LanguageFileInstaller(graph, uri) { packUri = null }
+        else com.pixelgram.android.ui.components.IconPackInstaller(uri) { packUri = null }
+    }
     importing?.let { file ->
         com.pixelgram.android.ui.components.BackupImportDialog(file) { result ->
             importing = null
@@ -2360,7 +2364,7 @@ private fun ReplyQuote(reply: UiMessage, sender: String, files: Map<Int, String>
         modifier
             .padding(horizontal = if (compact) 4.dp else 10.dp).padding(top = 6.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .pressClickable(onClick = onClick)
             .background(if (compact) main.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface) else main.copy(alpha = 0.14f))
             .drawBehind {
                 val bar = 3.dp.toPx()
@@ -3543,7 +3547,7 @@ private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, 
         onTextLayout = { if (strike) layout = it },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp).drawBehind {
+        modifier = Modifier.fillMaxWidth().pressClickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp).drawBehind {
             if (strike) layout?.let { drawWavyStrike(it, label.indices, tint) }
         },
     )
@@ -4250,7 +4254,7 @@ private fun MessageActions(message: UiMessage, controller: ChatController, onDis
 @Composable
 private fun ActionItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.pressClickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = tint, leadingIconColor = tint),
         leadingContent = { Icon(icon, null) },
         headlineContent = { Text(label) },
@@ -4951,7 +4955,7 @@ private fun AttachSheet(controller: ChatController, onGallery: () -> Unit, onCam
                     val pressed by interaction.collectIsPressedAsState()
                     val corner by androidx.compose.animation.core.animateDpAsState(if (pressed) 14.dp else 28.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f), label = "tile-corner")
                     Box(
-                        Modifier.size(width = 76.dp, height = 56.dp).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceContainerLowest).clickable(interaction, androidx.compose.material3.ripple(), onClick = action),
+                        Modifier.size(width = 76.dp, height = 56.dp).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceContainerLowest).pressClickable(interaction, onClick = action),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
@@ -5352,7 +5356,7 @@ private fun MenuHeader(chatId: Long, message: UiMessage, onDetails: () -> Unit) 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth().clickable(enabled = people.isNotEmpty(), onClick = onDetails).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().pressClickable(enabled = people.isNotEmpty(), onClick = onDetails).padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Icon(if (info.read > 0) Icons.Rounded.DoneAll else if (reactionCount > 0) Icons.Rounded.FavoriteBorder else Icons.Rounded.Visibility, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.weight(1f))
@@ -5378,7 +5382,7 @@ private fun MessageDetails(chatId: Long, message: UiMessage, onBack: () -> Unit)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().pressClickable(onClick = onBack).padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, modifier = Modifier.size(20.dp))
             Text(stringResource(R.string.action_back), style = MaterialTheme.typography.bodyMedium)

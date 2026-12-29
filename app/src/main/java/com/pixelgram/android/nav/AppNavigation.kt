@@ -277,6 +277,7 @@ fun AppNavigation(
     com.pixelgram.android.feature.chat.TagSheetHost()
     InviteJoinHost(graph, navigator)
     com.pixelgram.android.feature.settings.LanguagePackHost(graph)
+    com.pixelgram.android.feature.settings.ProxyLinkHost(graph)
     com.pixelgram.android.feature.chat.ThemePreviewHost(graph)
     com.pixelgram.android.feature.security.SensitiveRequestHost()
     com.pixelgram.android.feature.premium.PaidMessageHost(graph)
@@ -542,8 +543,12 @@ class PredictiveBack {
     }
 }
 
+internal data class BackCorners(val tl: Float, val tr: Float, val br: Float, val bl: Float) {
+    fun scaled(scale: Float) = AbsoluteRoundedCornerShape(tl / scale, tr / scale, br / scale, bl / scale)
+}
+
 @Composable
-private fun rememberBackCorners(predictive: PredictiveBack): AbsoluteRoundedCornerShape? {
+private fun rememberBackCorners(predictive: PredictiveBack): BackCorners? {
     val view = LocalView.current
     val configuration = LocalConfiguration.current
     val active by remember(predictive) { derivedStateOf { predictive.phase != PredictiveBack.Idle } }
@@ -555,7 +560,7 @@ private fun rememberBackCorners(predictive: PredictiveBack): AbsoluteRoundedCorn
         val tr = radius(RoundedCorner.POSITION_TOP_RIGHT)
         val br = radius(RoundedCorner.POSITION_BOTTOM_RIGHT)
         val bl = radius(RoundedCorner.POSITION_BOTTOM_LEFT)
-        if (tl + tr + br + bl == 0f) null else AbsoluteRoundedCornerShape(tl, tr, br, bl)
+        if (tl + tr + br + bl == 0f) null else BackCorners(tl, tr, br, bl)
     }
 }
 
@@ -610,7 +615,7 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                             translationX = closeLeft + shift * c
                             translationY = closeTop * (1f - c)
                             alpha = maxOf(1f - 5f * raw, 0f)
-                            shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
+                            shape = corners?.scaled(scaleX) ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
                             clip = true
                         } else {
                             val scale = enterScale + (1f - enterScale) * c
@@ -618,7 +623,7 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                             scaleY = scale
                             translationX = (enterCx - w * enterScale / 2f) * (1f - c)
                             translationY = (enterCy - h * enterScale / 2f) * (1f - c)
-                            shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
+                            shape = corners?.scaled(scaleX) ?: androidx.compose.foundation.shape.RoundedCornerShape(corner * (1f - c))
                             clip = c < 1f
                         }
                     } else if (closing) {
@@ -626,14 +631,14 @@ private class PredictiveBackDecorator(predictive: PredictiveBack) : androidx.nav
                         scaleY = closeScale
                         translationX = closeLeft
                         translationY = closeTop
-                        shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        shape = corners?.scaled(scaleX) ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
                         clip = true
                     } else {
                         scaleX = enterScale
                         scaleY = enterScale
                         translationX = enterCx - w * enterScale / 2f
                         translationY = enterCy - h * enterScale / 2f
-                        shape = corners ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                        shape = corners?.scaled(scaleX) ?: androidx.compose.foundation.shape.RoundedCornerShape(corner)
                         clip = true
                     }
                 }

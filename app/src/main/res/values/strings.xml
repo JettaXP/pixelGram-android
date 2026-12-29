@@ -1837,5 +1837,24 @@
     <string name="lang_pack_installed">Custom languages</string>
     <string name="lang_pack_remove">Remove “%1$s”?</string>
     <string name="lang_pack_restore">The previous built-in language will be restored.</string>
-    <string name="lang_pack_remove_note">You can reinstall this language from its link.</string>
+    <string name="lang_pack_remove_note">You can reinstall this language from its link or file.</string>
+    <string name="player_art_search">Find missing artwork</string>
+    <string name="player_art_search_sub">Send artist and track title to iTunes only when artwork is missing</string>
+    <string name="proxy_title">Proxy</string>
+    <string name="proxy_sub">SOCKS5, MTProto, HTTP</string>
+    <string name="proxy_note">Only Telegram traffic uses this proxy. The operator can see your IP address.</string>
+    <string name="proxy_use">Use proxy</string>
+    <string name="proxy_add">Add proxy</string>
+    <string name="proxy_error">Could not complete the request. Check the proxy settings and your connection.</string>
+    <string name="proxy_delete">Delete proxy?</string>
+    <string name="proxy_connect">Connect</string>
+    <string name="proxy_test">Check connection</string>
+    <string name="proxy_latency">Ping %1$d ms</string>
+    <string name="proxy_host">Server</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_user">Username (optional)</string>
+    <string name="proxy_password">Password (optional)</string>
+    <string name="proxy_secret">Secret</string>
+    <string name="lang_file_label">Language file</string>
+    <string name="lang_file_note">Apply %1$d translations from this file? Only install files from sources you trust.</string>
 </resources>

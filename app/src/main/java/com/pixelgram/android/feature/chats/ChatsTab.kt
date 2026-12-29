@@ -373,7 +373,7 @@ fun ChatsTab(
                 if (tabs.size > 1) {
                     FolderChips(
                         tabs,
-                        if (appearance.folderTitle == FolderTitle.ActiveName) tabs.getOrNull(pager.targetPage)?.id ?: folder else folder,
+                        tabs.getOrNull(pager.targetPage)?.id ?: folder,
                         appearance.folderTitle,
                         onSelect = { id ->
                             val index = tabs.indexOfFirst { it.id == id }

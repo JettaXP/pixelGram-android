@@ -234,11 +234,13 @@ fun UserInfoRows(
                 }
                 "user" -> {
                     val main = names.first()
+                    var linkOpen by remember(main) { mutableStateOf(false) }
+                    if (linkOpen) com.pixelgram.android.ui.components.SettingLinkDialog("@$main", usernameLink(main)) { linkOpen = false }
                     MenuRow(
                         buildList {
                             if (self && onEditUsername != null) add(MenuEntry(Icons.Rounded.Edit, stringResource(R.string.action_edit), onClick = onEditUsername))
                             add(MenuEntry(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy)) { copy("@${normalizeUsername(main)}") })
-                            add(MenuEntry(Icons.Rounded.Link, stringResource(R.string.profile_copy_link)) { copy(usernameLink(main)) })
+                            add(MenuEntry(Icons.Rounded.Link, stringResource(R.string.profile_link)) { linkOpen = true })
                             add(MenuEntry(Icons.Rounded.QrCode2, stringResource(R.string.profile_qr)) { onQr() })
                         },
                         onClick = { onUsername(main) },

@@ -267,22 +267,14 @@ fun Modifier.settingLink(title: String): Modifier {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SettingLinkDialog(title: String, link: String, onDismiss: () -> Unit) {
+internal fun SettingLinkDialog(title: String, link: String, onDismiss: () -> Unit) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val copied = androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.settings_link_copied)
     androidx.compose.material3.BasicAlertDialog(onDismissRequest = onDismiss) {
-        val appear = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f)) }
         androidx.compose.material3.Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.graphicsLayer {
-                val p = appear.value
-                scaleX = 0.86f + 0.14f * p
-                scaleY = 0.86f + 0.14f * p
-                alpha = p.coerceIn(0f, 1f)
-            },
         ) {
             androidx.compose.foundation.layout.Column(Modifier.padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -300,6 +292,7 @@ private fun SettingLinkDialog(title: String, link: String, onDismiss: () -> Unit
                             onDismiss()
                         },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f),
                     ) { Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.shot_share)) }
                     androidx.compose.material3.Button(
@@ -309,8 +302,9 @@ private fun SettingLinkDialog(title: String, link: String, onDismiss: () -> Unit
                             onDismiss()
                         },
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f),
-                    ) { Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.settings_copy_link), maxLines = 1) }
+                    ) { Text(androidx.compose.ui.res.stringResource(com.pixelgram.android.R.string.action_copy), maxLines = 1) }
                 }
             }
         }
