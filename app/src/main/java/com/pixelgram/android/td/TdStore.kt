@@ -311,6 +311,7 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
             }
             is TdApi.UpdateChatPosition -> chats[update.chatId]?.let { setPosition(it, update.position) }
             is TdApi.UpdateForumTopic -> { refreshForumUnread(update.chatId); return }
+            is TdApi.UpdateChatIsMarkedAsUnread -> chats[update.chatId]?.isMarkedAsUnread = update.isMarkedAsUnread
             is TdApi.UpdateChatReadInbox -> chats[update.chatId]?.let {
                 forumRefreshes.remove(update.chatId)?.cancel()
                 it.lastReadInboxMessageId = update.lastReadInboxMessageId

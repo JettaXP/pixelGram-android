@@ -468,11 +468,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     var seenNewest by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(newest) {
         if (newest == null) return@LaunchedEffect
-        val first = seenNewest == null
+        val previous = seenNewest
         seenNewest = newest
         val own = ui.messages.firstOrNull()?.let { it.outgoing && it.pending } == true
         val atBottom = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        if (!first && !jumping && !ui.detached && !listState.isScrollInProgress && (own || atBottom && ui.unreadAnchor == 0L)) {
+        if (previous != null && !jumping && !ui.detached && !listState.isScrollInProgress && (own || atBottom && (ui.unreadAnchor == 0L || ui.lastReadInbox >= previous))) {
             if (own && listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
@@ -1069,20 +1069,20 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     Text(dayHeader(shown), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                 }
             }
-            var scrolledToRead by remember { mutableStateOf(false) }
+            var scrolledToRead by remember(controller) { mutableStateOf(false) }
             val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
             val window = androidx.compose.ui.platform.LocalWindowInfo.current
             val reactions = if (topicId == 0) chat?.unreadReactionCount else ui.topicReactions
+            val visibleMessages by androidx.compose.runtime.rememberUpdatedState(
+                remember(ui.messages) { ui.messages.associateBy { it.id } },
+            )
             LaunchedEffect(controller, ui.unreadAnchor, window, reactions) {
                 androidx.compose.runtime.snapshotFlow {
                     if (!canReadChat(lifecycle, window.isWindowFocused, com.pixelgram.android.feature.security.PasscodeLock.locked) ||
                         (!scrolledToRead && ui.unreadAnchor != 0L)) emptyList() else {
-                        val messages = ui.messages
-                        val shift = if (appearance.typingBubble) 1 else 0
                         listState.layoutInfo.visibleItemsInfo.flatMap { item ->
-                            val message = messages.getOrNull(item.index - shift)
-                            if (message == null || item.key != message.id) emptyList()
-                            else message.parts.ifEmpty { listOf(message) }.filter { it.id > 0 && !it.pending }.map { it.id }
+                            val message = (item.key as? Long)?.let(visibleMessages::get)
+                            message?.viewedIds().orEmpty()
                         }
                     }
                 }.collect { controller.view(it) }
@@ -1103,7 +1103,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                     return@LaunchedEffect
                 }
                 val shift = if (appearance.typingBubble) 1 else 0
-                listState.scrollToItem(firstUnread + shift)
+                listState.positionAtUnread(ui.messages[firstUnread].id, firstUnread + shift)
                 scrolledToRead = true
             }
             val unreadBadge by remember { derivedStateOf {

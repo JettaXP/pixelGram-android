@@ -616,9 +616,20 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         })
     }
 
+    private val clearedUnreadMark = java.util.concurrent.atomic.AtomicBoolean()
+
     fun view(ids: List<Long>) {
         if (ids.isEmpty()) return
-        graph.td.fire(TdApi.ViewMessages(chatId, ids.toLongArray(), readSource, false))
+        val clearMark = topicId == 0 && threadId == 0L &&
+            graph.store.chat(chatId)?.isMarkedAsUnread == true && clearedUnreadMark.compareAndSet(false, true)
+        graph.scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                graph.td.send(TdApi.ViewMessages(chatId, ids.toLongArray(), readSource, true))
+                if (clearMark) graph.td.send(TdApi.ToggleChatIsMarkedAsUnread(chatId, false))
+            } catch (_: TdException) {
+                if (clearMark) clearedUnreadMark.set(false)
+            }
+        }
     }
 
     fun loadMore() {
