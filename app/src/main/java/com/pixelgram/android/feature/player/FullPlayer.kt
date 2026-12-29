@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.player
 
+import com.pixelgram.android.music.playbackMime
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
@@ -718,7 +719,10 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val path = audio.audio.local.path.takeIf { audio.audio.local.isDownloadingCompleted && it.isNotEmpty() }
-    val name = audio.fileName.ifBlank { "${audio.performer} - ${audio.title}.mp3" }
+    val name = audio.fileName.ifBlank {
+        val ext = if (audio.playbackMime() == "audio/mp4") "m4a" else "mp3"
+        "${audio.performer} - ${audio.title}.$ext"
+    }
     val savedText = stringResource(R.string.player_saved_music)
     Row {
         androidx.compose.animation.AnimatedVisibility(castState.connected != null) {
@@ -792,7 +796,7 @@ private fun PlayerMenu(graph: AppGraph, state: PlayerState, saved: Boolean) {
                     val file = withContext(Dispatchers.IO) {
                         path ?: runCatching { graph.td.send(TdApi.DownloadFile(audio.audio.id, 32, 0, 0, true)).local.path }.getOrNull()
                     } ?: return@launch
-                    val ok = withContext(Dispatchers.IO) { saveToMusic(context, File(file), name, audio.mimeType) }
+                    val ok = withContext(Dispatchers.IO) { saveToMusic(context, File(file), name, audio.playbackMime()) }
                     if (ok) android.widget.Toast.makeText(context, savedText, android.widget.Toast.LENGTH_SHORT).show()
                 }
             },

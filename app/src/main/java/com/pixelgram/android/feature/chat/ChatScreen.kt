@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.chat
 
+import com.pixelgram.android.music.withAudioDocuments
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.AlternateEmail
@@ -973,7 +974,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     },
                                     onReact = { emoji -> react(message, emoji) },
                                     onPlayAudio = { audio ->
-                                        val all = ui.messages.reversed().mapNotNull { m -> (m.content as? TdApi.MessageAudio)?.audio ?: musicDocument(m.content) }
+                                        val all = ui.messages.reversed().mapNotNull { m -> (m.content.withAudioDocuments() as? TdApi.MessageAudio)?.audio }
                                         val start = all.indexOfFirst { it.audio.id == audio.audio.id }.coerceAtLeast(0)
                                         if (graph.music.state.value.track?.fileId == audio.audio.id) graph.music.toggle()
                                         else graph.music.play(all.ifEmpty { listOf(audio) }, start, ui.title)
@@ -1930,11 +1931,11 @@ internal fun MessageBubble(
                             }) else null)
                         }
                     }
-                    (message.content as? TdApi.MessageDocument)?.let {
-                        val music = musicDocument(message.content)
-                        if (music != null) AudioRow(music, message.outgoing) { onPlayAudio(music) } else DocumentRow(it.document, onContainer)
+                    when (val attachment = message.content.withAudioDocuments()) {
+                        is TdApi.MessageAudio -> AudioRow(attachment.audio, message.outgoing) { onPlayAudio(attachment.audio) }
+                        is TdApi.MessageDocument -> DocumentRow(attachment.document, onContainer)
+                        else -> Unit
                     }
-                    (message.content as? TdApi.MessageAudio)?.let { AudioRow(it.audio, message.outgoing) { onPlayAudio(it.audio) } }
                     if (bigEmoji != null && !zalgo) {
                         val size = BigEmojiSizes.getOrElse(bigEmoji.size - 1) { BigEmojiSizes.last() }
                         androidx.compose.foundation.layout.FlowRow(
@@ -2304,23 +2305,6 @@ internal fun DocumentRow(document: TdApi.Document, tint: Color) {
             importing = null
             if (result != null) android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_SHORT).show()
         }
-    }
-}
-
-internal fun musicDocument(content: TdApi.MessageContent): TdApi.Audio? {
-    if (content !is TdApi.MessageDocument) return null
-    val document = content.document
-    val ext = document.fileName.substringAfterLast('.', "").lowercase()
-    if (ext == "icons") return null
-    val music = document.mimeType.startsWith("audio/") || ext in setOf("opus", "mp3", "m4a", "ogg", "flac", "wav")
-    if (!music) return null
-    return TdApi.Audio().apply {
-        duration = 0
-        title = document.fileName.substringBeforeLast('.')
-        performer = ""
-        this.fileName = document.fileName
-        mimeType = document.mimeType
-        this.audio = document.document
     }
 }
 

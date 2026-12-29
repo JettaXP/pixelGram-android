@@ -1,5 +1,6 @@
 package com.pixelgram.android.feature.profile
 
+import com.pixelgram.android.music.withAudioDocuments
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.AnimatedContent
@@ -430,10 +431,11 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
     val musicState by music.state.collectAsState()
     val voiceState by com.pixelgram.android.feature.chat.VoicePlayer.playing.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val playlist = remember(list) { list.mapNotNull { (it.content as? TdApi.MessageAudio)?.audio } }
+    val attachments = remember(list) { list.map { it.content.withAudioDocuments() } }
+    val playlist = remember(attachments) { attachments.mapNotNull { (it as? TdApi.MessageAudio)?.audio } }
     Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
         list.forEachIndexed { index, message ->
-            val (icon, title, subtitle) = when (val c = message.content) {
+            val (icon, title, subtitle) = when (val c = attachments[index]) {
                 is TdApi.MessageDocument -> Triple(Icons.Rounded.InsertDriveFile, c.document.fileName, size(c.document.document.size))
                 is TdApi.MessageAudio -> Triple(Icons.Rounded.MusicNote, c.audio.title.ifBlank { c.audio.fileName }, c.audio.performer)
                 is TdApi.MessageVoiceNote -> Triple(Icons.Rounded.Mic, com.pixelgram.android.feature.chat.duration(c.voiceNote.duration), date(message.date))
@@ -463,7 +465,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                 },
                 supportingContent = {
                     var line = subtitle
-                    when (val c = message.content) {
+                    when (val c = attachments[index]) {
                         is TdApi.MessageAudio -> {
                             val current = musicState.track?.fileId == c.audio.audio.id
                             val pos = if (current) musicState.position else 0L
@@ -488,7 +490,7 @@ private fun MessageList(graph: AppGraph, navigator: Navigator, userId: Long, cha
                     }
                     if (line.isNotBlank()) Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
-                trailingContent = when (val c = message.content) {
+                trailingContent = when (val c = attachments[index]) {
                     is TdApi.MessageAudio -> {
                         {
                             val current = musicState.track?.fileId == c.audio.audio.id

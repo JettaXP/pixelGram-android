@@ -100,14 +100,12 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         cast.onStatus = { main.launch { castStatus() } }
     }
 
-    private fun mime(audio: TdApi.Audio): String = audio.mimeType.ifBlank { "audio/mpeg" }
-
     private fun castCurrent(position: Long, autoplay: Boolean) {
         val audio = stateFlow.value.audio ?: return
         val path = currentPath ?: return
         castEnded = false
         castLoadedAt = android.os.SystemClock.elapsedRealtime()
-        cast.load(File(path), mime(audio), audio.title.ifBlank { audio.fileName }, audio.performer, currentCover?.let(::File), position, autoplay)
+        cast.load(File(path), audio.playbackMime(), audio.title.ifBlank { audio.fileName }, audio.performer, currentCover?.let(::File), position, autoplay)
         cast.setSpeed(stateFlow.value.speed)
     }
 
@@ -131,7 +129,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         val path = currentPath ?: return
         val audio = stateFlow.value.audio ?: return
         if (exo.mediaItemCount == 0) {
-            exo.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title.ifBlank { audio.fileName }).setArtist(audio.performer).build()).build())
+            exo.setMediaItem(MediaItem.Builder().setMimeType(audio.playbackMime()).setUri(Uri.fromFile(File(path))).setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title.ifBlank { audio.fileName }).setArtist(audio.performer).build()).build())
             exo.prepare()
         }
         exo.seekTo(position)
@@ -535,14 +533,14 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
                 .setArtist(audio.performer)
                 .apply { currentCover?.let { setArtworkUri(Uri.fromFile(File(it))) } }
                 .build()
-            val item = MediaItem.Builder().setMediaMetadata(metadata).setMediaId(fileId.toString())
+            val item = MediaItem.Builder().setMimeType(audio.playbackMime()).setMediaMetadata(metadata).setMediaId(fileId.toString())
             if (path != null) {
                 exo.setMediaItem(item.setUri(Uri.fromFile(File(path))).build(), position)
             } else {
                 streaming = true
                 val factory = androidx.media3.datasource.DataSource.Factory { com.pixelgram.android.feature.chat.TdStreamSource(td, fileId) }
                 val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory)
-                    .createMediaSource(item.setUri("tdfile://$fileId").setMimeType(mime(audio)).build())
+                    .createMediaSource(item.setUri("tdfile://$fileId").build())
                 exo.setMediaSource(source, position)
             }
             exo.prepare()
@@ -650,7 +648,7 @@ class MusicPlayer(private val context: Context, private val td: TdClient) {
         val audio = stateFlow.value.audio ?: return
         if (exo.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return
         if (exo.playbackState == Player.STATE_IDLE || exo.playerError != null || exo.mediaItemCount == 0) {
-            exo.setMediaItem(MediaItem.Builder().setUri(Uri.fromFile(File(path))).setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title.ifBlank { audio.fileName }).setArtist(audio.performer).build()).build())
+            exo.setMediaItem(MediaItem.Builder().setMimeType(audio.playbackMime()).setUri(Uri.fromFile(File(path))).setMediaMetadata(MediaMetadata.Builder().setTitle(audio.title.ifBlank { audio.fileName }).setArtist(audio.performer).build()).build())
             exo.prepare()
         }
         exo.seekTo(position)
