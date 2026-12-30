@@ -1015,18 +1015,21 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    fun sendContent(content: TdApi.InputMessageContent, options: TdApi.MessageSendOptions? = null) {
+    fun sendContent(content: TdApi.InputMessageContent, options: TdApi.MessageSendOptions? = null, saveAnimation: Boolean = false) {
         if (ui.value.topicClosed) return
         val reply = ui.value.replyTo
         ui.value = ui.value.copy(replyTo = null)
         postMessage(reply) { _ ->
-            this.send(TdApi.SendMessage().apply {
+            val request = TdApi.SendMessage().apply {
                 chatId = this@ChatController.chatId
                 topicId = topic
                 replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
                 this.options = options
                 inputMessageContent = content
-            })
+            }
+            if (saveAnimation && content is TdApi.InputMessageAnimation && graph.store.chat(chatId)?.type !is TdApi.ChatTypeSecret) {
+                sendAndSaveAnimation(request)
+            } else send(request)
         }
     }
 

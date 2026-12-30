@@ -172,13 +172,14 @@ fun MediaEditScreen(
     onSend: () -> Unit,
     above: Boolean = false,
     onPositionChange: ((Boolean) -> Unit)? = null,
+    addPhoto: ((String) -> Boolean)? = null,
 ) {
     var page by remember { mutableStateOf(EditorPage.Main) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "editor-page") { current ->
                 when (current) {
-                    EditorPage.Main -> MainPage(path, edit, hd, caption, onCaption, onHd, onClose, onSend, above, onPositionChange) { page = it }
+                    EditorPage.Main -> MainPage(path, edit, hd, caption, onCaption, addPhoto, onHd, onClose, onSend, above, onPositionChange) { page = it }
                     EditorPage.Crop -> CropPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
                     EditorPage.Draw -> DrawPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
                     EditorPage.Adjust -> AdjustPage(path, edit, onCancel = { page = EditorPage.Main }) { onApply(it); page = EditorPage.Main }
@@ -204,6 +205,7 @@ private fun MainPage(
     hd: Boolean,
     caption: String,
     onCaption: (String) -> Unit,
+    addPhoto: ((String) -> Boolean)?,
     onHd: () -> Unit,
     onClose: () -> Unit,
     onSend: () -> Unit,
@@ -222,15 +224,17 @@ private fun MainPage(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
-            OutlinedTextField(
-                caption,
-                onCaption,
-                placeholder = { Text(stringResource(R.string.send_caption_hint), color = Color.White.copy(alpha = 0.6f)) },
-                shape = RoundedCornerShape(28.dp),
-                maxLines = 3,
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            CaptionMediaField(addPhoto) {
+                OutlinedTextField(
+                    caption,
+                    onCaption,
+                    placeholder = { Text(stringResource(R.string.send_caption_hint), color = Color.White.copy(alpha = 0.6f)) },
+                    shape = RoundedCornerShape(28.dp),
+                    maxLines = 3,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, unfocusedBorderColor = Color.White.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (canMove && onPositionChange != null) {
                 Surface(shape = CircleShape) { CaptionPosition(above, onPositionChange) }
             }

@@ -2744,7 +2744,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
         }
     }
     var attach by remember { mutableStateOf(false) }
-    var preparing by remember { mutableStateOf<List<String>?>(null) }
+    var preparing by remember(draftKey) { mutableStateOf<List<String>?>(null) }
     var emoji by remember { mutableStateOf(false) }
     var panelTab by remember(controller) { mutableStateOf(PanelTab.Emoji) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -2859,6 +2859,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
             paths = paths,
             caption = draft,
             captionLimit = captionLimit,
+            allowPhotos = controller.state.value.permissions?.canSendPhotos != false,
             canMoveCaption = graphForSend.store.chat(controller.chatId)?.type !is TdApi.ChatTypeSecret,
             onDismiss = { preparing = null },
             onRound = { path ->
@@ -3192,87 +3193,105 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                         }
                         var trailJump by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
                         val ghostColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = GhostAlpha)
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = draft.value,
-                            onValueChange = { next ->
-                                val answer = mathAnswer
-                                if (answer != null && next.text == draft.text + " " && next.selection.collapsed && next.selection.end == next.text.length) {
-                                    val filled = draft.text + answer + " "
-                                    settled = draft.text.length until draft.text.length + answer.length
-                                    trailJump++
-                                    draft = draft.edit(androidx.compose.ui.text.input.TextFieldValue(filled, androidx.compose.ui.text.TextRange(filled.length)))
-                                } else {
-                                    draft = draft.edit(autoReplace(draft.value, next))
+                        val access by controller.state.collectAsState()
+                        val allowMedia = editing == null && access.canSend && preparing == null
+                        KeyboardMediaField(
+                            destination = controller,
+                            policy = KeyboardPolicy(
+                                photos = allowMedia && access.permissions?.canSendPhotos != false,
+                                animations = allowMedia && access.permissions?.canSendOtherMessages != false,
+                            ),
+                            receive = { media ->
+                                if (preparing != null || editing != null || !access.canSend) false
+                                else {
+                                    if (media.content == null) preparing = listOf(media.file.path)
+                                    else controller.sendContent(media.content, saveAnimation = media.content is TdApi.InputMessageAnimation)
+                                    true
                                 }
                             },
-                            visualTransformation = DraftStyles(
-                                draft.entities,
-                                accent,
-                                onSurface,
-                                ghost,
-                                ghostColor.copy(alpha = GhostAlpha * ghostFade.value),
-                                settled,
-                                androidx.compose.ui.graphics.lerp(ghostColor, onSurface, settle.value),
-                                draft.variables,
-                                reserveEquals = mathAnswer == null && ghost != null,
-                            ),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                lineHeight = 24.sp,
-                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
-                            ),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(if (caretPrefs.liquidCursor) Color.Transparent else MaterialTheme.colorScheme.primary),
-                            onTextLayout = { fieldLayout = it },
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
-                            ),
-                            modifier = Modifier.weight(1f).heightIn(max = 176.dp).verticalScroll(fieldScroll).padding(vertical = if (telegramStyle) 12.dp else 16.dp).then(Modifier.bringIntoViewRequester(caretRequester)).focusRequester(focus).onFocusChanged { fieldFocused = it.isFocused },
-                            decorationBox = { inner ->
-                                Box {
-                                    if (text.isEmpty() && price > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(stringResource(R.string.paid_message_hint) + " ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tg_star_small), null, Modifier.size(18.dp))
-                                        Text(" $price", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    } else if (text.isEmpty()) Text(stringResource(if (controller.threadId != 0L) R.string.channel_leave_comment else R.string.chat_message_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val placeholder = (inlineBot?.user?.type as? TdApi.UserTypeBot)?.inlineQueryPlaceholder
-                                    val hintLayout = fieldLayout
-                                    if (inlineBot != null && inlineBot.query.isEmpty() && !placeholder.isNullOrBlank() && hintLayout != null && text.isNotEmpty()) {
-                                        val x = hintLayout.getHorizontalPosition(text.length.coerceAtMost(hintLayout.layoutInput.text.length), true)
-                                        val startPad = with(androidx.compose.ui.platform.LocalDensity.current) { x.toDp() }
-                                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.matchParentSize().padding(start = startPad))
+                        ) {
+                            androidx.compose.foundation.text.BasicTextField(
+                                value = draft.value,
+                                onValueChange = { next ->
+                                    val answer = mathAnswer
+                                    if (answer != null && next.text == draft.text + " " && next.selection.collapsed && next.selection.end == next.text.length) {
+                                        val filled = draft.text + answer + " "
+                                        settled = draft.text.length until draft.text.length + answer.length
+                                        trailJump++
+                                        draft = draft.edit(androidx.compose.ui.text.input.TextFieldValue(filled, androidx.compose.ui.text.TextRange(filled.length)))
+                                    } else {
+                                        draft = draft.edit(autoReplace(draft.value, next))
                                     }
-                                    inner()
-                                    val layout = fieldLayout
-                                    if (layout != null) {
-                                        val strikes = draft.entities.filter { it.type is TdApi.TextEntityTypeStrikethrough }
-                                        if (strikes.isNotEmpty()) Spacer(Modifier.matchParentSize().drawBehind {
-                                            for (e in strikes) drawWavyStrike(layout, e.offset until (e.offset + e.length), onSurface)
-                                        })
-                                        val density = androidx.compose.ui.platform.LocalDensity.current
-                                        draft.entities.filter { it.type is TdApi.TextEntityTypeCustomEmoji }.forEachIndexed { index, e ->
-                                            val type = e.type as TdApi.TextEntityTypeCustomEmoji
-                                            val length = layout.layoutInput.text.length
-                                            if (e.length <= 0 || e.offset < 0 || e.offset >= length) return@forEachIndexed
-                                            val first = layout.getBoundingBox(e.offset.coerceIn(0, length - 1))
-                                            val last = layout.getBoundingBox((e.offset + e.length - 1).coerceIn(0, length - 1))
-                                            val side = first.height
-                                            val left = if (last.top == first.top) (first.left + last.right) / 2f - side / 2f else first.left
-                                            val start = e.offset.coerceIn(0, draft.text.length)
-                                            val end = (e.offset + e.length).coerceIn(start, draft.text.length)
-                                            key(index, type.customEmojiId) {
-                                                com.pixelgram.android.ui.components.CustomEmojiView(
-                                                    type.customEmojiId,
-                                                    draft.text.substring(start, end),
-                                                    Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), first.top.toInt()) },
-                                                    size = with(density) { side.toDp() },
-                                                )
+                                },
+                                visualTransformation = DraftStyles(
+                                    draft.entities,
+                                    accent,
+                                    onSurface,
+                                    ghost,
+                                    ghostColor.copy(alpha = GhostAlpha * ghostFade.value),
+                                    settled,
+                                    androidx.compose.ui.graphics.lerp(ghostColor, onSurface, settle.value),
+                                    draft.variables,
+                                    reserveEquals = mathAnswer == null && ghost != null,
+                                ),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    lineHeight = 24.sp,
+                                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
+                                ),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(if (caretPrefs.liquidCursor) Color.Transparent else MaterialTheme.colorScheme.primary),
+                                onTextLayout = { fieldLayout = it },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                                ),
+                                modifier = Modifier.weight(1f).heightIn(max = 176.dp).verticalScroll(fieldScroll).padding(vertical = if (telegramStyle) 12.dp else 16.dp).then(Modifier.bringIntoViewRequester(caretRequester)).focusRequester(focus).onFocusChanged { fieldFocused = it.isFocused },
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (text.isEmpty() && price > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(stringResource(R.string.paid_message_hint) + " ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tg_star_small), null, Modifier.size(18.dp))
+                                            Text(" $price", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        } else if (text.isEmpty()) Text(stringResource(if (controller.threadId != 0L) R.string.channel_leave_comment else R.string.chat_message_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val placeholder = (inlineBot?.user?.type as? TdApi.UserTypeBot)?.inlineQueryPlaceholder
+                                        val hintLayout = fieldLayout
+                                        if (inlineBot != null && inlineBot.query.isEmpty() && !placeholder.isNullOrBlank() && hintLayout != null && text.isNotEmpty()) {
+                                            val x = hintLayout.getHorizontalPosition(text.length.coerceAtMost(hintLayout.layoutInput.text.length), true)
+                                            val startPad = with(androidx.compose.ui.platform.LocalDensity.current) { x.toDp() }
+                                            Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.matchParentSize().padding(start = startPad))
+                                        }
+                                        inner()
+                                        val layout = fieldLayout
+                                        if (layout != null) {
+                                            val strikes = draft.entities.filter { it.type is TdApi.TextEntityTypeStrikethrough }
+                                            if (strikes.isNotEmpty()) Spacer(Modifier.matchParentSize().drawBehind {
+                                                for (e in strikes) drawWavyStrike(layout, e.offset until (e.offset + e.length), onSurface)
+                                            })
+                                            val density = androidx.compose.ui.platform.LocalDensity.current
+                                            draft.entities.filter { it.type is TdApi.TextEntityTypeCustomEmoji }.forEachIndexed { index, e ->
+                                                val type = e.type as TdApi.TextEntityTypeCustomEmoji
+                                                val length = layout.layoutInput.text.length
+                                                if (e.length <= 0 || e.offset < 0 || e.offset >= length) return@forEachIndexed
+                                                val first = layout.getBoundingBox(e.offset.coerceIn(0, length - 1))
+                                                val last = layout.getBoundingBox((e.offset + e.length - 1).coerceIn(0, length - 1))
+                                                val side = first.height
+                                                val left = if (last.top == first.top) (first.left + last.right) / 2f - side / 2f else first.left
+                                                val start = e.offset.coerceIn(0, draft.text.length)
+                                                val end = (e.offset + e.length).coerceIn(start, draft.text.length)
+                                                key(index, type.customEmojiId) {
+                                                    com.pixelgram.android.ui.components.CustomEmojiView(
+                                                        type.customEmojiId,
+                                                        draft.text.substring(start, end),
+                                                        Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), first.top.toInt()) },
+                                                        size = with(density) { side.toDp() },
+                                                    )
+                                                }
                                             }
                                         }
+                                        if (caretPrefs.liquidCursor) com.pixelgram.android.ui.components.AnimatedCaret(draft.value.selection, fieldLayout, fieldFocused, caretPrefs, MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), trailJump)
                                     }
-                                    if (caretPrefs.liquidCursor) com.pixelgram.android.ui.components.AnimatedCaret(draft.value.selection, fieldLayout, fieldFocused, caretPrefs, MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), trailJump)
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                         }
                         selectionMenu?.let { menu ->
                             FormatPopup(
@@ -3539,7 +3558,7 @@ private fun FormatRow(label: String, style: androidx.compose.ui.text.TextStyle, 
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimit: Int, canMoveCaption: Boolean, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, TdApi.FormattedText, Boolean, Boolean) -> Unit) {
+private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimit: Int, allowPhotos: Boolean, canMoveCaption: Boolean, onDismiss: () -> Unit, onRound: (String) -> Unit = {}, onSend: (List<String>, TdApi.FormattedText, Boolean, Boolean) -> Unit) {
     val items = remember(paths) { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(paths) } }
     var above by remember(paths) { mutableStateOf(false) }
     val changePosition: ((Boolean) -> Unit)? = if (canMoveCaption) ({ above = it }) else null
@@ -3559,6 +3578,14 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
     val scope = rememberCoroutineScope()
     val single = items.singleOrNull()
     val round = items.size == 1 && single != null && isVideoPath(single) && videoEdits[single]?.round == true
+    val addPhoto: ((String) -> Boolean)? = if (allowPhotos && !round && !exporting && items.size < 10) {
+        { path ->
+            if (exporting || items.size >= 10) false else {
+                items.add(path)
+                true
+            }
+        }
+    } else null
     val photoCarousel = com.pixelgram.android.ui.theme.LocalAppearance.current.photoCarousel
     val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val send = {
@@ -3622,6 +3649,7 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
             caption = draft.text,
             above = above,
             onPositionChange = changePosition,
+            addPhoto = addPhoto,
             onCaption = { draft = draft.edit(androidx.compose.ui.text.input.TextFieldValue(it)) },
             onHd = { hd = !hd },
             onApply = { edits[path] = it },
@@ -3683,16 +3711,18 @@ private fun SendPhotosSheet(paths: List<String>, caption: RichDraft, captionLimi
                     }
                 }
             }
-            if (!round) androidx.compose.material3.OutlinedTextField(
-                value = draft.value,
-                onValueChange = { draft = draft.edit(it) },
-                isError = formatted == null,
-                supportingText = if (formatted == null) ({ Text(stringResource(R.string.variable_too_long, captionLimit)) }) else null,
-                placeholder = { Text(stringResource(R.string.send_caption_hint)) },
-                shape = RoundedCornerShape(24.dp),
-                maxLines = 5,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!round) CaptionMediaField(addPhoto) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft.value,
+                    onValueChange = { draft = draft.edit(it) },
+                    isError = formatted == null,
+                    supportingText = if (formatted == null) ({ Text(stringResource(R.string.variable_too_long, captionLimit)) }) else null,
+                    placeholder = { Text(stringResource(R.string.send_caption_hint)) },
+                    shape = RoundedCornerShape(24.dp),
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (!round && !exporting && draft.text.isNotBlank() && changePosition != null) CaptionPosition(above, changePosition)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (videos < items.size) androidx.compose.material3.FilterChip(

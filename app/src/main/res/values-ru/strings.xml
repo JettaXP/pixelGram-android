@@ -493,6 +493,7 @@
     <string name="badge_supporter_someone">Этот пользователь</string>
     <string name="badge_supporter_label">Значок поддержки #%1$d</string>
     <string name="chat_scroll_down">Вниз</string>
+    <string name="keyboard_media_error">Не удалось открыть изображение из клавиатуры.</string>
     <string name="send_caption_hint">Добавить подпись</string>
     <string name="action_remove">Убрать</string>
     <plurals name="send_videos_title">

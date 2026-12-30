@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -132,6 +136,34 @@ class TdClient(
                 }
             }
         }
+
+    internal suspend fun sendAndSaveAnimation(request: TdApi.SendMessage) {
+        val pending = CompletableDeferred<Long>()
+        val observer = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val result = withTimeoutOrNull(600000L) {
+                updates.first { update ->
+                    when (update) {
+                        is TdApi.UpdateMessageSendSucceeded -> update.message.chatId == request.chatId && update.oldMessageId == pending.await()
+                        is TdApi.UpdateMessageSendFailed -> update.message.chatId == request.chatId && update.oldMessageId == pending.await()
+                        else -> false
+                    }
+                }
+            }
+            if (result is TdApi.UpdateMessageSendSucceeded) saveSentAnimation(result.message)
+        }
+        try {
+            val message = send(request)
+            if (message.sendingState is TdApi.MessageSendingStatePending) pending.complete(message.id)
+            else if (message.sendingState == null) saveSentAnimation(message)
+        } finally {
+            if (!pending.isCompleted) observer.cancel()
+        }
+    }
+
+    private suspend fun saveSentAnimation(message: TdApi.Message) {
+        val animation = (message.content as? TdApi.MessageAnimation)?.animation ?: return
+        if (animation.mimeType == "video/mp4") runCatching { send(TdApi.AddSavedAnimation(TdApi.InputFileId(animation.animation.id))) }
+    }
 
     fun fire(function: TdApi.Function<*>) {
         client?.send(function, null)

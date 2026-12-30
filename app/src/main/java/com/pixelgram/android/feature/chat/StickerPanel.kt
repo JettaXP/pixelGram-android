@@ -3,6 +3,7 @@ package com.pixelgram.android.feature.chat
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.onSubscription
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.togetherWith
@@ -324,8 +325,11 @@ internal fun StickersTab(onSticker: (TdApi.Sticker) -> Unit) {
 private fun GifsTab(onGif: (TdApi.Animation) -> Unit) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
-    val gifs by produceState(emptyList<TdApi.Animation>()) {
-        value = runCatching { graph.td.send(TdApi.GetSavedAnimations()).animations.toList() }.getOrDefault(emptyList())
+    val gifs by produceState(emptyList<TdApi.Animation>(), graph.td) {
+        suspend fun refresh() {
+            runCatching { graph.td.send(TdApi.GetSavedAnimations()).animations.toList() }.onSuccess { value = it }
+        }
+        graph.td.updates.onSubscription { refresh() }.collect { if (it is TdApi.UpdateSavedAnimations) refresh() }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val gap = 4.dp
