@@ -41,7 +41,7 @@ sed -i '/#include <tgcalls\/VideoCaptureInterface.h>/a #include <tgcalls/StaticT
 /^JNI_OBJECT_FUNC(jlong, voip_TgCallsController, preferredConnectionId/i #include "video.inc"' tgvoip/tgvoip.cpp
 cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DDEPS="$deps" \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG"
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.10 -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG"
 cmake --build build --target tgcallsjni -j3
 llvm-strip -o "$out/libtgcallsjni.so" build/tgvoip/libtgcallsjni.so
 llvm-nm -D "$out/libtgcallsjni.so" > exports.txt
