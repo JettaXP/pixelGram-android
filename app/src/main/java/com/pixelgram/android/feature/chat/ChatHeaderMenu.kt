@@ -1,7 +1,6 @@
 package com.pixelgram.android.feature.chat
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,13 +45,9 @@ internal suspend fun cacheAttachment(context: Context, uri: Uri): File = withCon
 }
 
 internal fun telegramCall(context: Context, user: UserInfo, video: Boolean) {
-    val uri = Uri.parse("tg://call").buildUpon().appendQueryParameter("format", if (video) "video" else "audio")
-        .appendQueryParameter("name", listOf(user.firstName, user.lastName).joinToString(" ").trim())
-    if (user.phone.isNotBlank()) uri.appendQueryParameter("phone", user.phone)
-    for (app in listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.messenger.beta")) {
-        if (runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri.build()).setPackage(app)) }.isSuccess) return
-    }
-    Notice.show(context.getString(R.string.call_telegram_required))
+    context.startActivity(com.pixelgram.android.calls.VoiceActivity.intent(context)
+        .putExtra("dial", user.id).putExtra("video", video))
+
 }
 
 @Composable

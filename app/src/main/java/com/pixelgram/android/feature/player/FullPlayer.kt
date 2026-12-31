@@ -379,6 +379,7 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                             Icon(Icons.Rounded.Shuffle, stringResource(R.string.player_shuffle), tint = if (state.shuffle) colors.primary else colors.onSurfaceVariant)
                         }
                         MorphControls(
+                            cookie = appearance.cookiePlay && phonePlayer(),
                             playing = state.playing,
                             onPrevious = music::previous,
                             onPlay = music::toggle,
@@ -849,9 +850,18 @@ internal fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
     )
 }
 
+@Composable
+private fun phonePlayer(): Boolean {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return config.smallestScreenWidthDp in 1..599 &&
+        config.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_NORMAL
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
+    val phone = phonePlayer()
+    val count = if (phone) 8 else 7
     val graph = com.pixelgram.android.LocalGraph.current
     val appearance by graph.appearance.state.collectAsState()
     val collapse = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -870,7 +880,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
             com.pixelgram.android.ui.components.SettingsItem(
                 title = stringResource(R.string.player_lyrics_api),
                 subtitle = stringResource(R.string.player_lyrics_api_sub),
-                position = com.pixelgram.android.ui.components.segmentPosition(0, 7),
+                position = com.pixelgram.android.ui.components.segmentPosition(0, count),
                 icon = Icons.Rounded.Lyrics,
                 enabled = false,
                 pill = true,
@@ -879,7 +889,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_lyrics_blur),
                 appearance.lyricsBlur,
                 { value -> graph.appearance.update { it.copy(lyricsBlur = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(1, 7),
+                com.pixelgram.android.ui.components.segmentPosition(1, count),
                 stringResource(R.string.player_lyrics_blur_sub),
                 icon = Icons.Rounded.Lyrics,
             )
@@ -887,7 +897,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_cover_colors),
                 appearance.playerCoverColors,
                 { value -> graph.appearance.update { it.copy(playerCoverColors = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(2, 7),
+                com.pixelgram.android.ui.components.segmentPosition(2, count),
                 stringResource(R.string.player_cover_colors_sub),
                 icon = Icons.Rounded.Palette,
             )
@@ -895,14 +905,21 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_animated_background),
                 appearance.playerAnimatedBackground,
                 { value -> graph.appearance.update { it.copy(playerAnimatedBackground = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(3, 7),
+                com.pixelgram.android.ui.components.segmentPosition(3, count),
                 icon = Icons.Rounded.Animation,
+            )
+            if (phone) com.pixelgram.android.ui.components.SettingsSwitch(
+                stringResource(R.string.player_cookie),
+                appearance.cookiePlay,
+                { value -> graph.appearance.update { it.copy(cookiePlay = value) } },
+                com.pixelgram.android.ui.components.segmentPosition(4, count),
+                icon = Icons.Rounded.MusicNote,
             )
             com.pixelgram.android.ui.components.SettingsSwitch(
                 stringResource(R.string.player_art_search),
                 appearance.searchArtwork,
                 { value -> graph.appearance.update { it.copy(searchArtwork = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(4, 7),
+                com.pixelgram.android.ui.components.segmentPosition(count - 3, count),
                 stringResource(R.string.player_art_search_sub),
                 icon = androidx.compose.material.icons.Icons.Rounded.Search,
             )
@@ -910,7 +927,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 stringResource(R.string.player_touchwiz),
                 appearance.touchWizArtworks,
                 { value -> graph.appearance.update { it.copy(touchWizArtworks = value) } },
-                com.pixelgram.android.ui.components.segmentPosition(5, 7),
+                com.pixelgram.android.ui.components.segmentPosition(count - 2, count),
                 stringResource(R.string.player_touchwiz_sub),
                 icon = Icons.Rounded.MusicNote,
             )
@@ -919,7 +936,7 @@ fun PlayerSettingsScreen(navigator: com.pixelgram.android.nav.Navigator) {
                 "Crystal Sound",
                 crystal,
                 graph.music::setCrystalSound,
-                com.pixelgram.android.ui.components.segmentPosition(6, 7),
+                com.pixelgram.android.ui.components.segmentPosition(count - 1, count),
                 stringResource(R.string.player_crystal_sub),
                 icon = Icons.Rounded.Tune,
             )

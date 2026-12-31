@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -57,6 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.pixelgram.android.R
+import com.pixelgram.android.ui.theme.AvatarShape
+import com.pixelgram.android.ui.theme.MorphShape
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -73,6 +76,7 @@ internal fun MorphControls(
     iconSize: Dp = 28.dp,
     playIcon: Dp = 34.dp,
     wide: Boolean = true,
+    cookie: Boolean = false,
     onHold: ((Int) -> Unit)? = null,
 ) {
     val sources = remember { Control.entries.associateWith { MutableInteractionSource() } }
@@ -120,7 +124,9 @@ internal fun MorphControls(
         MorphButton(sideWidth(Control.Previous), 64f, if (pressed == Control.Previous) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Previous), release(onPrevious), scale) {
             Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), Modifier.size(iconSize))
         }
-        MorphButton(
+        if (cookie) {
+            CookiePlayButton(playing, scale, sources.getValue(Control.Play), onPlay)
+        } else MorphButton(
             playWidth,
             88f,
             when {
@@ -135,6 +141,34 @@ internal fun MorphControls(
         ) { PlayPauseMorph(playing, playIcon) }
         MorphButton(sideWidth(Control.Next), 64f, if (pressed == Control.Next) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Next), release(onNext), scale) {
             Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(iconSize))
+        }
+    }
+}
+
+@Composable
+private fun CookiePlayButton(playing: Boolean, scale: Float, source: MutableInteractionSource, onPlay: () -> Unit) {
+    val morph = remember {
+        androidx.graphics.shapes.Morph(AvatarShape.Circle.morphPolygon(50), AvatarShape.Cookie12Sided.morphPolygon(50))
+    }
+    val progress by animateFloatAsState(if (playing) 1f else 0f, spring(dampingRatio = 1f, stiffness = 330f))
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(playing) {
+        while (playing) {
+            val duration = ((360f - rotation.value) * 16000f / 360f).roundToInt().coerceAtLeast(1)
+            rotation.animateTo(360f, tween(duration, easing = androidx.compose.animation.core.LinearEasing))
+            rotation.snapTo(0f)
+            androidx.compose.runtime.withFrameNanos { }
+        }
+    }
+    val feedback = com.pixelgram.android.ui.components.rememberImmediatePress(source)
+    androidx.compose.material3.FilledIconButton(
+        onClick = onPlay,
+        shape = if (progress == 0f) CircleShape else MorphShape(morph, progress),
+        interactionSource = feedback,
+        modifier = feedback.track(Modifier.size((88 * scale).dp), true).graphicsLayer { rotationZ = rotation.value },
+    ) {
+        Box(Modifier.graphicsLayer { rotationZ = -rotation.value }) {
+            PlayPauseMorph(playing, (40 * scale).dp, turn = 0f)
         }
     }
 }
@@ -165,7 +199,7 @@ private fun MorphButton(
 }
 
 @Composable
-internal fun PlayPauseMorph(playing: Boolean, size: Dp, tint: Color = LocalContentColor.current) {
+internal fun PlayPauseMorph(playing: Boolean, size: Dp, tint: Color = LocalContentColor.current, turn: Float = MorphTurn) {
     val alt by animateFloatAsState(if (playing) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 480f))
     Box(contentAlignment = Alignment.Center) {
         Icon(
@@ -174,7 +208,7 @@ internal fun PlayPauseMorph(playing: Boolean, size: Dp, tint: Color = LocalConte
             tint = tint,
             modifier = Modifier.size(size).graphicsLayer {
                 alpha = (1f - alt * 1.6f).coerceIn(0f, 1f)
-                rotationZ = MorphTurn * alt
+                rotationZ = turn * alt
                 scaleX = 1f - 0.3f * alt
                 scaleY = 1f - 0.3f * alt
             },
@@ -185,7 +219,7 @@ internal fun PlayPauseMorph(playing: Boolean, size: Dp, tint: Color = LocalConte
             tint = tint,
             modifier = Modifier.size(size).graphicsLayer {
                 alpha = ((alt - 0.35f) * 1.6f).coerceIn(0f, 1f)
-                rotationZ = -MorphTurn * (1f - alt)
+                rotationZ = -turn * (1f - alt)
                 scaleX = 0.7f + 0.3f * alt
                 scaleY = 0.7f + 0.3f * alt
             },

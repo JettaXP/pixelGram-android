@@ -181,6 +181,7 @@ private fun FolderPill(tab: FolderTab, shapes: ToggleButtonShapes, selected: Boo
     val content = if (fraction != null) androidx.compose.ui.graphics.lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, fraction) else animatedContent
     val showIcon = mode != FolderTitle.Names
     val activeName = mode == FolderTitle.ActiveName
+    val feedback = rememberImmediatePress()
     ToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
@@ -191,8 +192,11 @@ private fun FolderPill(tab: FolderTab, shapes: ToggleButtonShapes, selected: Boo
             checkedContainerColor = container,
             checkedContentColor = content,
         ),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = modifier.height(PillHeight),
+        contentPadding = PaddingValues(horizontal = if (mode == FolderTitle.Icons) 8.dp else 12.dp),
+        interactionSource = feedback,
+        modifier = feedback.track(modifier, true).height(PillHeight).then(
+            if (mode == FolderTitle.Icons && tab.unreadChats == 0) Modifier.width(44.dp) else Modifier
+        ),
     ) {
         Row(
             if (activeName) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 2200f)),

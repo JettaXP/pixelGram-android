@@ -373,7 +373,8 @@ internal fun ChatsPage(settings: AppearanceSettings, open: (androidx.navigation3
                         onClick = { open(PixelSettingsKey("conversions")) })
                 }
                 ChatSection.Notifications -> SettingsGroup(stringResource(R.string.notify_settings)) {
-                    SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Single, stringResource(R.string.notify_keep_alive_sub))
+                    SettingsSwitch(stringResource(R.string.voice_buttons), settings.callButtons, { v -> update { it.copy(callButtons = v) } }, SegmentPosition.Top, stringResource(R.string.voice_buttons_sub))
+                    SettingsSwitch(stringResource(R.string.notify_keep_alive), settings.keepAlive, { v -> update { it.copy(keepAlive = v) } }, SegmentPosition.Bottom, stringResource(R.string.notify_keep_alive_sub))
                 }
             }
         }
@@ -539,10 +540,10 @@ private fun FolderTitleSettings(settings: AppearanceSettings, update: ((Appearan
 }
 
 private enum class AppearanceSection(vararg val titles: Int) {
-    Header(R.string.pg_header, R.string.list_center_title, R.string.list_scroll_titles, R.string.list_hide_search, R.string.pixel_snow, R.string.pg_background_snow),
     Folders(R.string.section_folders, R.string.pixel_hide_all, R.string.pixel_folder_title, R.string.folder_title_icons_hint, R.string.folder_all,
         R.string.pixel_folder_sample_private, R.string.pixel_folder_sample_work, R.string.pixel_folder_sample_channels),
     Tools(R.string.pixel_app_icon, R.string.pixel_app_icon_sub, R.string.pixel_icon_pack, R.string.font_title),
+    Header(R.string.pg_header, R.string.list_center_title, R.string.list_scroll_titles, R.string.list_hide_search, R.string.pixel_snow, R.string.pg_background_snow),
     Emoji(R.string.emoji_style_title),
     Navigation(R.string.pixel_nav_bar, R.string.pixel_panels, R.string.pixel_show_drawer, R.string.pixel_show_bottom_bar),
     Tabs(R.string.pixel_nav_tabs),

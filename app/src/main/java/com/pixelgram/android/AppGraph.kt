@@ -47,6 +47,7 @@ class AppGraph(context: Context, val offline: Boolean = false) {
 
     internal val drafts = mutableMapOf<Triple<Long, Int, Long>, com.pixelgram.android.feature.chat.RichDraft>()
     val store = TdStore(td, scope, context.applicationContext)
+    internal val calls = com.pixelgram.android.calls.VoiceCalls(context.applicationContext, this)
     val appearance = AppearanceStore(context.applicationContext, scope)
     private val appContext = context.applicationContext
     private val variableStores = mutableMapOf<Long, com.pixelgram.android.settings.ChatVariableStore>()

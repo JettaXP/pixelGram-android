@@ -70,7 +70,11 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(appearance.haptics) { rootView.isHapticFeedbackEnabled = appearance.haptics }
             PixelTheme(appearance) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) {
-                    if (auth.step == AuthStep.Ready) AppNavigation(graph) else AuthFlow(graph.auth)
+                    com.pixelgram.android.feature.auth.Welcome(auth.step == AuthStep.Ready,
+                        auth.step == AuthStep.Phone || auth.step == AuthStep.Keys,
+                        androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ru") {
+                        if (auth.step == AuthStep.Ready) AppNavigation(graph) else AuthFlow(graph.auth)
+                    }
                     CrashReport()
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         getSharedPreferences(MetaFile, android.content.Context.MODE_PRIVATE)

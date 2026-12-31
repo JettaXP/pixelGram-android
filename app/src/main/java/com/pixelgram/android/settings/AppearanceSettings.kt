@@ -144,10 +144,12 @@ data class AppearanceSettings(
     val wideChannelPosts: Boolean = false,
     val photoCarousel: Boolean = false,
     val keepAlive: Boolean = true,
+    val callButtons: Boolean = false,
     val searchArtwork: Boolean = false,
     val touchWizArtworks: Boolean = true,
     val lyricsBlur: Boolean = true,
     val playerCoverColors: Boolean = true,
+    val cookiePlay: Boolean = false,
     val playerAnimatedBackground: Boolean = true,
     val snow: Boolean = false,
     val backgroundSnow: Boolean = false,
@@ -257,10 +259,12 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val WideChannelPosts = booleanPreferencesKey("wide_channel_posts")
         val PhotoCarousel = booleanPreferencesKey("photo_carousel")
         val K_keepAlive = booleanPreferencesKey("keep_alive")
+        val CallButtons = booleanPreferencesKey("call_buttons")
         val SearchArtwork = booleanPreferencesKey("search_artwork")
         val K_touchWiz = booleanPreferencesKey("touchwiz_artworks")
         val K_lyricsBlur = booleanPreferencesKey("lyrics_blur")
         val K_playerCover = booleanPreferencesKey("player_cover_colors")
+        val CookiePlay = booleanPreferencesKey("cookie_play")
         val K_playerBackground = booleanPreferencesKey("player_animated_background")
         val K_backgroundSnow = booleanPreferencesKey("background_snow")
     val K_fixedWallpaper = booleanPreferencesKey("fixed_wallpaper")
@@ -305,7 +309,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val C_cursorWidth = intPreferencesKey("cursor_width")
         val C_blinkCycle = intPreferencesKey("blink_cycle")
         val C_blinkSmoothness = intPreferencesKey("blink_smoothness")
-        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_centerTitle, K_scrollChatTitles, K_hideSearch, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, SearchArtwork, K_touchWiz, K_lyricsBlur, K_playerCover, K_playerBackground, K_snow, K_translator)
+        val booleans = listOf(K_fixedWallpaper, K_backgroundSnow, WideChannelPosts, PhotoCarousel, K_threeLines, K_themeReplies, K_themeWallpapers, K_settingsShapes, C_liquidCursor, C_smoothCursor, C_cursorBlink, C_kittyCursor, Dynamic, DynamicIcon, Mono, CustomIcon, HidePhone, K_materialRounded, PhoneDetails, K_messageSeconds, K_largeEmoji, K_inlineMath, K_previewsAboveText, K_chatRates, K_inlineRates, K_archivePull, K_exactNumbers, K_zalgoFilter, K_relativeLastSeen, K_haptics, K_inAppBackGesture, K_hideAllChats, K_centerTitle, K_scrollChatTitles, K_hideSearch, K_hideStories, K_drawer, K_bottomBar, K_typingBubble, K_keepAlive, CallButtons, SearchArtwork, K_touchWiz, K_lyricsBlur, K_playerCover, K_playerBackground, CookiePlay, K_snow, K_translator)
         val ints = listOf(K_themeSeed, K_telegramDarkSeed, C_trailFast, C_trailSlow, C_trailThreshold, C_cursorStretch, C_handleStretch, C_sidePull, C_cursorSpeed, C_cursorWidth, C_blinkCycle, C_blinkSmoothness, Corner, CapsuleInset, CapsuleSpacing, CapsuleHeight, K_bubbleRadius, StickerRadius, K_bubbleTailRadius, K_messageFontSize, K_fontStamp)
         val strings = listOf(Imported, CustomHeader, K_chatHeader, Conversions, K_telegramTheme, Theme, Shape, KindShapes, NavBar, Pack, DrawerHoliday, FolderTitleMode, NavTabs, NavOrder, DrawerItems, DrawerOrder, K_doubleTapEmoji, TapAction, ForumTabs, K_composerStyle, K_appFont, K_emojiStyle, K_composerLeft, K_composerRight, K_composerExtra, K_aiProvider, K_aiProviders, K_aiModel, K_aiApiKey, K_aiPrompt, K_aiTarget, K_channelButton, K_channelSwipe, CustomLauncher)
     }
@@ -440,10 +444,12 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         wideChannelPosts = p[Keys.WideChannelPosts] ?: false,
         photoCarousel = p[Keys.PhotoCarousel] ?: false,
         keepAlive = p[Keys.K_keepAlive] ?: true,
+        callButtons = p[Keys.CallButtons] ?: false,
         searchArtwork = p[Keys.SearchArtwork] ?: false,
         touchWizArtworks = p[Keys.K_touchWiz] ?: true,
         lyricsBlur = p[Keys.K_lyricsBlur] ?: true,
         playerCoverColors = p[Keys.K_playerCover] ?: true,
+        cookiePlay = p[Keys.CookiePlay] ?: false,
         playerAnimatedBackground = p[Keys.K_playerBackground] ?: true,
         backgroundSnow = p[Keys.K_backgroundSnow] ?: false,
         fixedWallpaper = p[Keys.K_fixedWallpaper] ?: false,
@@ -560,10 +566,12 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.WideChannelPosts] = next.wideChannelPosts
                 p[Keys.PhotoCarousel] = next.photoCarousel
                 p[Keys.K_keepAlive] = next.keepAlive
+                p[Keys.CallButtons] = next.callButtons
                 p[Keys.SearchArtwork] = next.searchArtwork
                 p[Keys.K_touchWiz] = next.touchWizArtworks
                 p[Keys.K_lyricsBlur] = next.lyricsBlur
                 p[Keys.K_playerCover] = next.playerCoverColors
+                p[Keys.CookiePlay] = next.cookiePlay
                 p[Keys.K_playerBackground] = next.playerAnimatedBackground
                 p[Keys.K_snow] = next.snow
             p[Keys.K_backgroundSnow] = next.backgroundSnow

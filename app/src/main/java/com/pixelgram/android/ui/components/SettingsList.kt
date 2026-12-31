@@ -173,9 +173,11 @@ fun SettingsItem(
     }
     val container = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.primaryContainer, glow.value)
     val colors = ListItemDefaults.segmentedColors(containerColor = container, disabledContainerColor = container)
-    val modifier = Modifier.bringIntoViewRequester(requester)
+    val feedback = rememberImmediatePress()
+    val modifier = feedback.track(Modifier.bringIntoViewRequester(requester), enabled && (onClick != null || onLongClick != null))
     if (onClick != null || onLongClick != null) {
         SegmentedListItem(
+            interactionSource = feedback,
             onClick = onClick ?: {},
             onLongClick = onLongClick,
             shapes = shapes,

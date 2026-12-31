@@ -1,0 +1,24 @@
+<resources>
+    <string name="player_cookie">Вращающаяся кнопка «Печенье»</string>
+    <string name="voice_buttons">Принимать звонки кнопками</string>
+    <string name="voice_buttons_sub">Две кнопки вместо свайпа</string>
+    <string name="voice_calls">Звонки</string>
+    <string name="voice_incoming">Входящий звонок</string>
+    <string name="voice_video_incoming">Входящий видеозвонок</string>
+    <string name="voice_calling">Вызов…</string>
+    <string name="voice_ringing">Идут гудки…</string>
+    <string name="voice_connecting">Соединение…</string>
+    <string name="voice_failed">Не удалось соединиться</string>
+    <string name="voice_ended">Звонок завершён</string>
+    <string name="voice_answer">Ответить</string>
+    <string name="voice_decline">Отклонить</string>
+    <string name="voice_end">Завершить</string>
+    <string name="voice_mute">Микрофон</string>
+    <string name="voice_speaker">Динамик</string>
+    <string name="voice_video">Видео</string>
+    <string name="voice_flip">Сменить</string>
+    <string name="voice_screen">Показать экран</string>
+    <string name="voice_stop">Остановить показ</string>
+    <string name="voice_permission">Разрешите доступ к микрофону</string>
+    <string name="voice_message">Сообщение</string>
+</resources>

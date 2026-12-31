@@ -9,3 +9,5 @@ tdlib/src/main/jniLibs/
 app/google-services.json
 *.keystore
 *.jks
+
+calls-out/

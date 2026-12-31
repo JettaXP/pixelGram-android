@@ -1,0 +1,24 @@
+<resources>
+    <string name="player_cookie">Rotating cookie play button</string>
+    <string name="voice_buttons">Answer with buttons</string>
+    <string name="voice_buttons_sub">Use two buttons instead of swiping</string>
+    <string name="voice_calls">Calls</string>
+    <string name="voice_incoming">Incoming call</string>
+    <string name="voice_video_incoming">Incoming video call</string>
+    <string name="voice_calling">Calling…</string>
+    <string name="voice_ringing">Ringing…</string>
+    <string name="voice_connecting">Connecting…</string>
+    <string name="voice_failed">Could not connect</string>
+    <string name="voice_ended">Call ended</string>
+    <string name="voice_answer">Answer</string>
+    <string name="voice_decline">Decline</string>
+    <string name="voice_end">End call</string>
+    <string name="voice_mute">Mute</string>
+    <string name="voice_speaker">Speaker</string>
+    <string name="voice_video">Video</string>
+    <string name="voice_flip">Flip</string>
+    <string name="voice_screen">Share screen</string>
+    <string name="voice_stop">Stop sharing</string>
+    <string name="voice_permission">Microphone access required</string>
+    <string name="voice_message">Message</string>
+</resources>

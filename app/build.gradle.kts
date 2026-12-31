@@ -27,6 +27,7 @@ android {
     sourceSets.getByName(if (pixelgramTest) "debug" else "testDebug").kotlin.srcDir("src/demo/kotlin")
     sourceSets.getByName("testRelease").kotlin.srcDir("src/demo/kotlin")
     sourceSets.getByName("main") {
+        jniLibs.srcDir(rootProject.file("calls-out"))
         kotlin.srcDir(if (googlePush) "src/gms/kotlin" else "src/noPush/kotlin")
     }
     if (googlePush) {
@@ -140,6 +141,7 @@ dependencies {
         implementation(libs.androidx.work)
     }
     implementation(project(":tdlib"))
+    implementation(files("libs/webrtc.jar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.exifinterface)
