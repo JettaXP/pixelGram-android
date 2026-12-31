@@ -426,6 +426,8 @@
     <string name="profile_remove_photo">Remove photo</string>
     <string name="profile_join">Join</string>
     <string name="profile_subscribe">Subscribe</string>
+    <string name="chat_join_verification">Verification by the channel’s bot is required.</string>
+    <string name="chat_join_requested">Join request sent</string>
     <string name="chat_join_failed">Couldn\'t join</string>
     <string name="invite_request">Request to join</string>
     <string name="invite_request_note">Admins will review your request.</string>

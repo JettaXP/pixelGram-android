@@ -6,6 +6,7 @@ import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -720,6 +721,148 @@ class ChatLayoutTest {
         assertEquals(PredictiveBack.Idle, bubble.phase)
         assertNull(bubble.closingKey)
         main.close()
+    }
+
+    @Test fun channelJoinFailureRunsOnMainAndAllowsRetry() {
+        val channel = TdApi.Chat().apply {
+            id = -10042L
+            title = "Channel"
+            type = TdApi.ChatTypeSupergroup(42, true)
+            positions = emptyArray()
+            permissions = TdApi.ChatPermissions()
+            notificationSettings = TdApi.ChatNotificationSettings()
+        }
+        graph.td.emit(TdApi.UpdateNewChat(channel))
+        rule.waitUntil(5000) { graph.store.chat(channel.id) != null }
+        var attempts = 0
+        val notices = CopyOnWriteArrayList<Int>()
+        graph.td.offlineReply = { request ->
+            when (request) {
+                is TdApi.GetSupergroup -> TdApi.Supergroup().apply { status = TdApi.ChatMemberStatusLeft() }
+                is TdApi.JoinChat -> when (++attempts) {
+                    1 -> TdApi.Error(400, "INVITE_REQUEST_SENT")
+                    2 -> TdApi.Error(403, "CHANNEL_PRIVATE")
+                    3 -> TdApi.ChatJoinResultRequestSent()
+                    4 -> TdApi.ChatJoinResultDeclined()
+                    5 -> TdApi.ChatJoinResultGuardBotApprovalRequired()
+                    else -> TdApi.ChatJoinResultSuccess(channel.id)
+                }
+                else -> null
+            }
+        }
+        val controller = ChatController(graph, channel.id)
+        rule.waitUntil(5000) { controller.state.value.needsJoin }
+        try {
+            rule.runOnUiThread {
+                repeat(6) {
+                    controller.join { notice ->
+                        assertTrue(controller.state.value.needsJoin)
+                        assertSame(android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                        android.widget.Toast.makeText(ApplicationProvider.getApplicationContext<Application>(), notice, android.widget.Toast.LENGTH_SHORT).show()
+                        notices.add(notice)
+                    }
+                }
+            }
+            rule.waitForIdle()
+            assertEquals(6, attempts)
+            assertEquals(listOf(
+                R.string.chat_join_requested, R.string.chat_join_failed, R.string.chat_join_requested,
+                R.string.chat_join_failed, R.string.chat_join_verification,
+            ), notices.toList())
+            assertTrue(controller.state.value.canLeaveChannel)
+            assertFalse(controller.state.value.needsJoin)
+            assertFalse(controller.state.value.writeAllowed)
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test fun composerKeepsTypedPrefixStillDuringImeComposition() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        val controller = ChatController(graph, 2)
+        lateinit var view: android.view.View
+        try {
+            show {
+                view = androidx.compose.ui.platform.LocalView.current
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                    Composer(null, null, controller, onOpenChat = {})
+                }
+            }
+            advanceLayout()
+            val field = rule.onNode(hasSetTextAction())
+            field.performClick()
+            advanceLayout()
+            val connection = rule.runOnIdle { requireNotNull(view.onCreateInputConnection(android.view.inputmethod.EditorInfo())) }
+            fun positions(): List<Float> {
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                field.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                val left = field.fetchSemanticsNode().boundsInRoot.left
+                return layout.layoutInput.text.text.indices.map { left + layout.getBoundingBox(it).left }
+            }
+            var previous = emptyList<Float>()
+            for (text in listOf("A", "AV", "AV T", "AV To", "AV To f", "AV To fi", "AV To fi привет")) {
+                rule.runOnUiThread { connection.setComposingText(text, 1) }
+                rule.mainClock.advanceTimeBy(48)
+                rule.waitForIdle()
+                val current = positions()
+                assertEquals(text.length, current.size)
+                previous.indices.forEach { assertEquals("Moved at $it in $text", previous[it], current[it], 0.1f) }
+                previous = current
+            }
+            rule.runOnUiThread { connection.finishComposingText() }
+            advanceLayout()
+            assertEquals(previous, positions())
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test fun swipeReplyReturnsWithoutOvershootingAndKeepsFieldStill() {
+        rule.mainClock.autoAdvance = false
+        fillDemoAndWait()
+        val controller = ChatController(graph, 2)
+        var replies = 0
+        try {
+            show {
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    SwipeToReply(onReply = { replies++ }) {
+                        Box(Modifier.fillMaxWidth().testTag("message")) {
+                            androidx.compose.material3.Text("Swipe to reply")
+                        }
+                    }
+                    Composer(null, null, controller, onOpenChat = {})
+                }
+            }
+            advanceLayout()
+            val field = rule.onNode(hasSetTextAction())
+            val message = rule.onNodeWithTag("message")
+            val start = message.fetchSemanticsNode().positionOnScreen.x
+            val fieldStart = field.fetchSemanticsNode().positionOnScreen.x
+            message.performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(width * 0.9f, centerY))
+                moveBy(androidx.compose.ui.geometry.Offset(-width * 0.35f, 0f))
+            }
+            rule.mainClock.advanceTimeBy(32)
+            rule.waitForIdle()
+            var previous = message.fetchSemanticsNode().positionOnScreen.x
+            assertTrue(previous < start)
+            message.performTouchInput { up() }
+            repeat(32) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                val x = message.fetchSemanticsNode().positionOnScreen.x
+                assertTrue(x in previous..start)
+                assertEquals(x.toInt().toFloat(), x, 0.01f)
+                assertEquals(fieldStart, field.fetchSemanticsNode().positionOnScreen.x, 0.01f)
+                previous = x
+            }
+            assertEquals(start, previous, 0.01f)
+            assertEquals(1, replies)
+        } finally {
+            controller.close()
+        }
     }
 
     @Test fun multilineComposerKeepsSendButtonSize() {

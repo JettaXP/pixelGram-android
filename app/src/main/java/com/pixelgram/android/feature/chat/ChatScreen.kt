@@ -679,14 +679,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             } else if (ui.needsJoin) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     var joining by remember { mutableStateOf(false) }
-                    val failed = stringResource(R.string.chat_join_failed)
                     val context = LocalContext.current
                     Button(
                         onClick = {
                             joining = true
-                            controller.join { error ->
+                            controller.join { notice ->
                                 joining = false
-                                android.widget.Toast.makeText(context, error ?: failed, android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, notice, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
                         enabled = !joining,
@@ -1541,13 +1540,14 @@ private fun ServiceMessage(message: UiMessage, sender: String, onActions: (andro
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+internal fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
     if (!enabled) {
         content()
         return
     }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val reply by androidx.compose.runtime.rememberUpdatedState(onReply)
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val trigger = with(density) { ReplyTrigger.toPx() }
@@ -1555,7 +1555,7 @@ private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: 
     var armed by remember { mutableStateOf(false) }
     val progress = (-offset.value / trigger).coerceIn(0f, 1f)
     Box(
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(trigger, limit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var total = androidx.compose.ui.geometry.Offset.Zero
@@ -1579,7 +1579,7 @@ private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: 
                     val resist = 1f - (current / limit).coerceIn(0f, 0.85f)
                     val next = (current - delta.x * resist).coerceIn(0f, limit)
                     change.consume()
-                    scope.launch { offset.snapTo(-next) }
+                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { offset.snapTo(-next) }
                     val reached = next >= trigger
                     if (reached && !armed) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                     armed = reached
@@ -1587,10 +1587,10 @@ private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: 
                 if (!active) return@awaitEachGesture
                 if (armed) {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onReply()
+                    reply()
                 }
                 armed = false
-                scope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 400f)) }
+                scope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 400f)) }
             }
         },
     ) {
@@ -1605,7 +1605,7 @@ private fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content: 
                 }
             }
         }
-        Box(Modifier.graphicsLayer { translationX = offset.value }) { content() }
+        Box(Modifier.graphicsLayer { translationX = offset.value.roundToInt().toFloat() }) { content() }
     }
 }
 
@@ -3236,6 +3236,8 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                                 ),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    letterSpacing = 0.sp,
+                                    fontFeatureSettings = "'kern' 0, 'liga' 0, 'clig' 0",
                                     lineHeight = 24.sp,
                                     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
                                 ),
@@ -3246,7 +3248,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                                 ),
                                 modifier = Modifier.weight(1f).heightIn(max = 176.dp).verticalScroll(fieldScroll).padding(vertical = if (telegramStyle) 12.dp else 16.dp).then(Modifier.bringIntoViewRequester(caretRequester)).focusRequester(focus).onFocusChanged { fieldFocused = it.isFocused },
                                 decorationBox = { inner ->
-                                    Box {
+                                    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
                                         if (text.isEmpty() && price > 0L) Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(stringResource(R.string.paid_message_hint) + " ", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tg_star_small), null, Modifier.size(18.dp))

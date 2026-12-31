@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
+import com.pixelgram.android.feature.chat.joinChatNotice
 import com.pixelgram.android.feature.chats.ChatRemovalDialog
 import com.pixelgram.android.td.ChatKind
 import com.pixelgram.android.nav.ChatKey
@@ -390,12 +391,24 @@ fun ProfileScreen(graph: AppGraph, userId: Long, chatId: Long, navigator: Naviga
                 }
                 val publicName = supergroup?.usernames?.activeUsernames?.firstOrNull()
                 val shareLink = publicName?.let { "https://t.me/$it" } ?: groupFull?.inviteLink?.inviteLink
+                val joinContext = LocalContext.current
+                var joining by remember(chatId) { mutableStateOf(false) }
                 var joined by remember(chatId) { mutableStateOf<Boolean?>(null) }
                 val member = joined ?: (supergroup?.status?.let { it !is TdApi.ChatMemberStatusLeft && it !is TdApi.ChatMemberStatusBanned } == true)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!member) ProfileAction(Icons.Rounded.PersonAdd, stringResource(if (group.isChannel) R.string.profile_subscribe else R.string.profile_join)) {
-                        joined = true
-                        scope.launch { runCatching { graph.td.send(TdApi.JoinChat(chatId)) }.onFailure { joined = false } }
+                        if (!joining) {
+                            joining = true
+                            scope.launch {
+                                try {
+                                    val notice = graph.td.joinChatNotice(chatId)
+                                    if (notice == null) joined = true
+                                    else android.widget.Toast.makeText(joinContext, notice, android.widget.Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    joining = false
+                                }
+                            }
+                        }
                     }
                     if (!group.isChannel) ProfileAction(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.profile_message)) { navigator.toChat(chatId) }
                     if (member) androidx.compose.runtime.key(effectiveMuted) { MuteAction(graph, chatId, effectiveMuted) }

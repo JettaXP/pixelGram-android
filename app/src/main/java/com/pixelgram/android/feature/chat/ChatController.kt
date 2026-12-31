@@ -2,6 +2,8 @@ package com.pixelgram.android.feature.chat
 
 import androidx.compose.runtime.Immutable
 import com.pixelgram.android.AppGraph
+import com.pixelgram.android.R
+import com.pixelgram.android.td.TdClient
 import com.pixelgram.android.td.contentPreview
 import com.pixelgram.android.td.TdException
 import kotlinx.coroutines.CancellationException
@@ -119,6 +121,22 @@ internal val TdApi.MessageContent.captionAbove: Boolean
         is TdApi.MessagePaidMedia -> showCaptionAboveMedia
         else -> false
     }
+
+internal suspend fun TdClient.joinChatNotice(chatId: Long): Int? {
+    val result = try {
+        send(TdApi.JoinChat(chatId))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: TdException) {
+        return if (failure.error.message == "INVITE_REQUEST_SENT") R.string.chat_join_requested else R.string.chat_join_failed
+    }
+    return when (result) {
+        is TdApi.ChatJoinResultSuccess -> null
+        is TdApi.ChatJoinResultRequestSent -> R.string.chat_join_requested
+        is TdApi.ChatJoinResultGuardBotApprovalRequired -> R.string.chat_join_verification
+        else -> R.string.chat_join_failed
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatController(private val graph: AppGraph, val chatId: Long, val topicId: Int = 0, val threadId: Long = 0) {
@@ -334,15 +352,14 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    fun join(onFailure: (String?) -> Unit = {}) {
-        scope.launch {
-            runCatching { graph.td.send(TdApi.JoinChat(chatId)) }
-                .onSuccess {
-                    val channel = ui.value.channel
-                    val allowed = graph.store.chat(chatId)?.permissions?.canSendBasicMessages ?: true
-                    ui.value = ui.value.copy(needsJoin = false, writeAllowed = !channel && allowed)
-                }
-                .onFailure { onFailure(it.message) }
+    fun join(onNotice: (Int) -> Unit = {}) {
+        scope.launch(Dispatchers.Main.immediate) {
+            graph.td.joinChatNotice(chatId)?.let {
+                onNotice(it)
+                return@launch
+            }
+            val allowed = graph.store.chat(chatId)?.permissions?.canSendBasicMessages ?: true
+            ui.value = ui.value.copy(needsJoin = false, canLeaveChannel = ui.value.channel, writeAllowed = !ui.value.channel && allowed)
         }
     }
 

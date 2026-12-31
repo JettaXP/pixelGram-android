@@ -425,6 +425,8 @@
     <string name="profile_remove_photo">Убрать фото</string>
     <string name="profile_join">Вступить</string>
     <string name="profile_subscribe">Подписаться</string>
+    <string name="chat_join_verification">Для вступления нужна проверка ботом.</string>
+    <string name="chat_join_requested">Заявка отправлена</string>
     <string name="chat_join_failed">Не удалось вступить</string>
     <string name="invite_request">Подать заявку</string>
     <string name="invite_request_note">Администраторы рассмотрят вашу заявку.</string>
