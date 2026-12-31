@@ -33,6 +33,7 @@ git clone -q --depth=1 --branch openssl-3.5.5 https://github.com/openssl/openssl
 )
 cd app/jni
 cp "$here/CMakeLists.txt" .
+sed -i '/\/tgcalls\/group\//d; s/-Wall -Werror/-Wall/' tgvoip/BuildTgCalls.cmake
 sed -i '/^  WEBRTC_USE_H264$/d; /^  avcodec$/d; /^  WEBRTC_OPUS_SUPPORT_DRED$/d' tgvoip/BuildWebRTC.cmake
 sed -i '/-flto=full/d; /--exclude-libs/d' tgvoip/CMakeLists.txt
 cp "$here/video.inc" tgvoip/
