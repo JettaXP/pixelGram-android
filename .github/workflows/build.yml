@@ -55,8 +55,33 @@ jobs:
           name: tdlib-native
           path: tdlib-out
 
+  calls:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: calls
+        with:
+          path: calls-out
+          key: calls-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('native/calls/**') }}
+      - if: steps.calls.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VERSION"
+          bash native/calls/build.sh "${{ matrix.abi }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calls-${{ matrix.abi }}
+          path: calls-out
+
   apk:
-    needs: tdlib
+    needs: [tdlib, calls]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +103,12 @@ jobs:
         with:
           name: tdlib-native
           path: tdlib/src/main/jniLibs
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: calls-*
+          merge-multiple: true
+          path: app/src/main/jniLibs
 
       - name: Write secrets
         env:
