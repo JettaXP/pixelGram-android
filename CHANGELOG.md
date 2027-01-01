@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.398
+
+- Make voice and video calls, switch cameras and share your screen.
+- Explore the welcome screen with music that fades out after sign-in.
+- Enable the rotating play button in Player settings. Opening the queue moves progress from the timeline to the button.
+- Open pixelGram preferences with one tap while the settings list is settling.
+- Check for updates automatically and download the APK only when you tap Download.
+
 ## 0.2.370
 
 - Tap the speaker in the preview to mute a video. Single muted clips are sent as looping GIFs without a client-side duration or size cutoff. Albums keep their grouping. If audio removal fails, the original stays on your device.

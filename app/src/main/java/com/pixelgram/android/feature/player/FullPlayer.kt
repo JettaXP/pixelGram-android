@@ -153,6 +153,16 @@ import kotlin.math.cos
 
 enum class PlayerView { Cover, Lyrics, Queue }
 
+@Composable
+internal fun queueRingProgress(cookie: Boolean, view: PlayerView): Float {
+    val show = cookie && view == PlayerView.Queue
+    return animateFloatAsState(
+        targetValue = if (show) 1f else 0f,
+        animationSpec = tween(175, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "queue-ring",
+    ).value
+}
+
 object FullPlayer {
     var open by mutableStateOf(false)
     var view by mutableStateOf(PlayerView.Cover)
@@ -358,17 +368,27 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                             }
                         }
                     }
-                    WavySeekBar(
-                        fraction = if (state.duration > 0) state.position.toFloat() / state.duration else 0f,
-                        onSeek = { music.seekTo((it * state.duration).toLong()) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                        playing = state.playing,
-                        durationMs = state.duration,
-                    )
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                        Text(formatTime(state.position), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        Spacer(Modifier.weight(1f))
-                        Text(formatTime(state.duration), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    val cookie = appearance.cookiePlay && phonePlayer()
+                    val ring = queueRingProgress(cookie, FullPlayer.view)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !cookie || FullPlayer.view != PlayerView.Queue,
+                        enter = androidx.compose.animation.expandVertically(tween(190), expandFrom = Alignment.Bottom) + fadeIn(tween(120, 55)),
+                        exit = androidx.compose.animation.shrinkVertically(tween(190), shrinkTowards = Alignment.Bottom) + fadeOut(tween(85)),
+                    ) {
+                        Column {
+                            WavySeekBar(
+                                fraction = if (state.duration > 0) state.position.toFloat() / state.duration else 0f,
+                                onSeek = { music.seekTo((it * state.duration).toLong()) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                                playing = state.playing,
+                                durationMs = state.duration,
+                            )
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                Text(formatTime(state.position), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                Spacer(Modifier.weight(1f))
+                                Text(formatTime(state.duration), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                            }
+                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +399,10 @@ private fun PlayerScreen(graph: AppGraph, state: PlayerState) {
                             Icon(Icons.Rounded.Shuffle, stringResource(R.string.player_shuffle), tint = if (state.shuffle) colors.primary else colors.onSurfaceVariant)
                         }
                         MorphControls(
-                            cookie = appearance.cookiePlay && phonePlayer(),
+                            cookie = cookie,
+                            ring = ring,
+                            fraction = if (state.duration > 0) state.position.toFloat() / state.duration else 0f,
+                            onSeek = { music.seekTo((it * state.duration).toLong()) },
                             playing = state.playing,
                             onPrevious = music::previous,
                             onPlay = music::toggle,

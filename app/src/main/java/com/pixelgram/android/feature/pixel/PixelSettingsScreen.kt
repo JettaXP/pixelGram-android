@@ -1211,7 +1211,7 @@ private fun UpdateCard() {
     if (graph.offline) return
     val updater = com.pixelgram.android.update.Updater
     val state = updater.state
-    androidx.compose.runtime.LaunchedEffect(Unit) { if (state is com.pixelgram.android.update.UpdateState.Idle) updater.check(context, graph.scope) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (state is com.pixelgram.android.update.UpdateState.Idle) updater.check(graph.scope) }
     androidx.compose.material3.Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1296,7 +1296,7 @@ private fun UpdateCard() {
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.update_install)) }
                     else -> androidx.compose.material3.FilledTonalButton(
-                        onClick = { updater.check(context, graph.scope) },
+                        onClick = { updater.check(graph.scope) },
                         enabled = state !is com.pixelgram.android.update.UpdateState.Checking,
                         shapes = androidx.compose.material3.ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f),

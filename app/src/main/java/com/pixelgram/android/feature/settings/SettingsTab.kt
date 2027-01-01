@@ -1,6 +1,10 @@
 package com.pixelgram.android.feature.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.rounded.Star
 import kotlinx.coroutines.launch
 import androidx.compose.material3.toShape
@@ -127,17 +131,37 @@ fun SettingsTab(graph: AppGraph, navigator: Navigator, onOpenDrawer: (() -> Unit
                 }
             }
             SettingsGroup {
-                SettingsItem(
-                    title = stringResource(R.string.pixel_settings),
-                    subtitle = stringResource(R.string.pixel_settings_sub),
-                    painter = painterResource(R.drawable.ic_pixelgram),
-                    iconBackground = MaterialTheme.colorScheme.primary,
-                    iconTint = MaterialTheme.colorScheme.onPrimary,
-                    iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
-                    position = SegmentPosition.Single,
-                    onClick = { navigator.open(PixelSettingsKey()) },
-                    link = "pg://pixel",
-                )
+                val openPixelSettings = remember(navigator) { { navigator.open(PixelSettingsKey()) } }
+                Box(Modifier.pointerInput(scroll, navigator) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (!scroll.isScrollInProgress) return@awaitEachGesture
+                        var movement = androidx.compose.ui.geometry.Offset.Zero
+                        while (true) {
+                            val touch = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                            if (touch.id != down.id || touch.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
+                            movement += touch.position - touch.previousPosition
+                            if (movement.getDistance() > viewConfiguration.touchSlop) break
+                            if (!touch.pressed) {
+                                touch.consume()
+                                openPixelSettings()
+                                break
+                            }
+                        }
+                    }
+                }) {
+                    SettingsItem(
+                        title = stringResource(R.string.pixel_settings),
+                        subtitle = stringResource(R.string.pixel_settings_sub),
+                        painter = painterResource(R.drawable.ic_pixelgram),
+                        iconBackground = MaterialTheme.colorScheme.primary,
+                        iconTint = MaterialTheme.colorScheme.onPrimary,
+                        iconShape = if (appearance.settingsShapes) androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape() else androidx.compose.foundation.shape.CircleShape,
+                        position = SegmentPosition.Single,
+                        onClick = openPixelSettings,
+                        link = "pg://pixel",
+                    )
+                }
             }
             SettingsGroup {
                 val sections = SettingsSection.entries

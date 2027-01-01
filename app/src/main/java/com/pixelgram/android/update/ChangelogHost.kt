@@ -20,7 +20,7 @@ import com.pixelgram.android.R
 fun ChangelogHost(graph: AppGraph) {
     if (graph.offline) return
     val context = LocalContext.current
-    LaunchedEffect(Unit) { Updater.checkChangelog(context, graph.scope); Updater.resume(context, graph.scope); if (Updater.state is UpdateState.Idle) Updater.check(context, graph.scope) }
+    LaunchedEffect(Unit) { Updater.checkChangelog(context, graph.scope); Updater.resume(context, graph.scope); if (Updater.state is UpdateState.Idle) Updater.check(graph.scope) }
     val notes = Updater.changelog ?: return
     AlertDialog(
         onDismissRequest = { Updater.dismissChangelog() },

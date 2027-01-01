@@ -12,3 +12,7 @@ pixelGram Android is a Telegram client for Android. It is built with Kotlin and 
 ## Code
 
 Do not add comments to the code. Choose clear names and extract complex logic into separate functions.
+
+## Android releases
+
+After each completed change to the phone client, run the relevant tests and publish the update through the existing push-to-main workflow unless the user asks to hold the release. Check that the workflow succeeds and that the latest public release lists the new build number and both the universal and ARM64 APKs. A successful build on pixelgram-next alone leaves the phone updater on the previous version.

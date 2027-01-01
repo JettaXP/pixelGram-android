@@ -496,6 +496,39 @@ class MessagePreviewTest {
         assertTrue(library.installed(context).isEmpty())
     }
 
+    @Test fun pixelSettingsOpensWithOneTapFromSettings() = openPixelSettings(false)
+
+    @Test fun pixelSettingsOpensWithOneTapWhileSettling() = openPixelSettings(true)
+
+    @Test fun pixelSettingsOpensWithOneTapButNotASwipe() = openPixelSettings(true, swipe = true)
+
+    private fun openPixelSettings(scroll: Boolean, swipe: Boolean = false) {
+        val graph = AppGraph(context, offline = true)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    AppNavigation(graph, listOf(MainKey, com.pixelgram.android.nav.SettingsKey))
+                }
+            }
+        }
+        rule.waitForIdle()
+        if (scroll) {
+            rule.mainClock.autoAdvance = false
+            rule.onRoot().performTouchInput {
+                swipe(percentOffset(.5f, .8f), percentOffset(.5f, .71f), 110)
+            }
+            rule.mainClock.advanceTimeBy(32)
+        }
+        val row = rule.onNodeWithText(context.getString(R.string.pixel_settings))
+        row.performTouchInput {
+            if (swipe) swipe(center, center + androidx.compose.ui.geometry.Offset(0f, 140f), 120) else click()
+        }
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(800)
+        if (swipe) row.assertExists()
+        else rule.onNodeWithText(context.getString(R.string.pixel_appearance)).assertIsDisplayed()
+    }
+
     @Test fun swipeShowsPreviousSettingsAndCanCancelOrFinish() {
         val graph = AppGraph(context, offline = true)
         rule.setContent {

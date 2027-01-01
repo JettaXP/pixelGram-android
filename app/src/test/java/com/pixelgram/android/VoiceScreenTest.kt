@@ -9,10 +9,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.pixelgram.android.calls.*
 import com.pixelgram.android.feature.auth.Intro
+import com.pixelgram.android.feature.player.PlayerView
+import com.pixelgram.android.feature.player.queueRingProgress
 import com.pixelgram.android.ui.theme.PixelTheme
 import java.io.File
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.junit.Test
@@ -81,21 +84,53 @@ class VoiceScreenTest {
 
     @Test fun cookiePlayback() {
         var playing by mutableStateOf(false)
+        var seek = -1f
+        var view by mutableStateOf(PlayerView.Cover)
+        val orbit = hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo(.77f, 0f..1f))
         rule.mainClock.autoAdvance = false
         rule.setContent {
             com.pixelgram.android.feature.player.MorphControls(
-                playing, {}, { playing = !playing }, {}, cookie = true,
+                playing, {}, { playing = !playing }, {}, cookie = true, ring = queueRingProgress(true, view), fraction = .77f, onSeek = { seek = it },
             )
         }
         rule.mainClock.advanceTimeBy(32)
         rule.onNodeWithContentDescription("Play").performTouchInput { click() }
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        rule.onNode(orbit).assertDoesNotExist()
+        capture("playing-cover")
+        rule.runOnIdle { view = PlayerView.Queue }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(250)
         capture("cookie")
+        rule.mainClock.advanceTimeBy(1350)
+        capture("cookie-rotated")
+        val previous = rule.onNodeWithContentDescription("Previous")
+        val initialWidth = rule.onNode(orbit).fetchSemanticsNode().boundsInRoot.width
+        previous.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        val held = rule.onNode(orbit).fetchSemanticsNode().boundsInRoot
+        assertTrue(held.width < initialWidth && held.height > held.width)
+        capture("cookie-hold")
+        previous.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNode(orbit).performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * .95f, center.y))
+        }
+        rule.runOnIdle {
+            assertEquals(.25f, seek, .01f)
+            assertEquals(true, playing)
+        }
         rule.onNodeWithContentDescription("Pause").performTouchInput { click() }
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithContentDescription("Play").assertIsDisplayed()
         capture("circle")
+        rule.runOnIdle { view = PlayerView.Lyrics }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(250)
+        rule.onNode(orbit).assertDoesNotExist()
     }
 
     @Test fun welcome() {

@@ -56,10 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.pixelgram.android.R
-import com.pixelgram.android.ui.theme.AvatarShape
-import com.pixelgram.android.ui.theme.MorphShape
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlin.math.roundToInt
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -77,6 +74,9 @@ internal fun MorphControls(
     playIcon: Dp = 34.dp,
     wide: Boolean = true,
     cookie: Boolean = false,
+    ring: Float = 0f,
+    fraction: Float = 0f,
+    onSeek: (Float) -> Unit = {},
     onHold: ((Int) -> Unit)? = null,
 ) {
     val sources = remember { Control.entries.associateWith { MutableInteractionSource() } }
@@ -109,8 +109,8 @@ internal fun MorphControls(
     }
     val sideWidth = { me: Control ->
         when (pressed) {
-            me -> 76f
-            Control.Play -> 58f
+            me -> if (cookie) 80f else 76f
+            Control.Play -> if (cookie) 54f else 58f
             else -> 64f
         }
     }
@@ -121,11 +121,11 @@ internal fun MorphControls(
     } + if (wide) 44f else 0f
     val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-        MorphButton(sideWidth(Control.Previous), 64f, if (pressed == Control.Previous) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Previous), release(onPrevious), scale) {
+        MorphButton(sideWidth(Control.Previous), 64f, if (!cookie && pressed == Control.Previous) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Previous), release(onPrevious), scale) {
             Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), Modifier.size(iconSize))
         }
         if (cookie) {
-            CookiePlayButton(playing, scale, sources.getValue(Control.Play), onPlay)
+            CookiePlayButton(playing, scale, sources.getValue(Control.Play), onPlay, fraction, onSeek, ring, holding != 0)
         } else MorphButton(
             playWidth,
             88f,
@@ -139,36 +139,8 @@ internal fun MorphControls(
             onPlay,
             scale,
         ) { PlayPauseMorph(playing, playIcon) }
-        MorphButton(sideWidth(Control.Next), 64f, if (pressed == Control.Next) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Next), release(onNext), scale) {
+        MorphButton(sideWidth(Control.Next), 64f, if (!cookie && pressed == Control.Next) 18f else 32f, scheme.secondaryContainer to scheme.onSecondaryContainer, sources.getValue(Control.Next), release(onNext), scale) {
             Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(iconSize))
-        }
-    }
-}
-
-@Composable
-private fun CookiePlayButton(playing: Boolean, scale: Float, source: MutableInteractionSource, onPlay: () -> Unit) {
-    val morph = remember {
-        androidx.graphics.shapes.Morph(AvatarShape.Circle.morphPolygon(50), AvatarShape.Cookie12Sided.morphPolygon(50))
-    }
-    val progress by animateFloatAsState(if (playing) 1f else 0f, spring(dampingRatio = 1f, stiffness = 330f))
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(playing) {
-        while (playing) {
-            val duration = ((360f - rotation.value) * 16000f / 360f).roundToInt().coerceAtLeast(1)
-            rotation.animateTo(360f, tween(duration, easing = androidx.compose.animation.core.LinearEasing))
-            rotation.snapTo(0f)
-            androidx.compose.runtime.withFrameNanos { }
-        }
-    }
-    val feedback = com.pixelgram.android.ui.components.rememberImmediatePress(source)
-    androidx.compose.material3.FilledIconButton(
-        onClick = onPlay,
-        shape = if (progress == 0f) CircleShape else MorphShape(morph, progress),
-        interactionSource = feedback,
-        modifier = feedback.track(Modifier.size((88 * scale).dp), true).graphicsLayer { rotationZ = rotation.value },
-    ) {
-        Box(Modifier.graphicsLayer { rotationZ = -rotation.value }) {
-            PlayPauseMorph(playing, (40 * scale).dp, turn = 0f)
         }
     }
 }
