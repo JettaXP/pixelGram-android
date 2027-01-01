@@ -1,6 +1,7 @@
 package com.pixelgram.android.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
@@ -42,10 +43,11 @@ fun OverlayEmojiText(
     maxLines: Int = Int.MAX_VALUE,
     softWrap: Boolean = true,
     overflow: TextOverflow = TextOverflow.Clip,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     if (slots.isEmpty()) {
-        Text(text, modifier = modifier, style = style, color = color, maxLines = maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = onTextLayout)
+        Text(text, modifier = modifier, style = style, color = color, maxLines = maxLines, softWrap = softWrap, overflow = overflow, inlineContent = inlineContent, onTextLayout = onTextLayout)
         return
     }
     val hidden = remember(text, slots) {
@@ -54,7 +56,7 @@ fun OverlayEmojiText(
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
     Box(modifier) {
-        Text(hidden, style = style, color = color, maxLines = maxLines, softWrap = softWrap, overflow = overflow, onTextLayout = {
+        Text(hidden, style = style, color = color, maxLines = maxLines, softWrap = softWrap, overflow = overflow, inlineContent = inlineContent, onTextLayout = {
             layout = it
             onTextLayout(it)
         })

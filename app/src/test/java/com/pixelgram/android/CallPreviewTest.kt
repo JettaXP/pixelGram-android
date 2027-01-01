@@ -1,6 +1,13 @@
 package com.pixelgram.android
 
 import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.pixelgram.android.td.MessagePreview
+import com.pixelgram.android.td.PreviewKind
+import com.pixelgram.android.ui.theme.PixelTheme
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
@@ -11,6 +18,7 @@ import com.pixelgram.android.td.ChatKind
 import com.pixelgram.android.td.ChatRow
 import com.pixelgram.android.td.previewOf
 import org.drinkless.tdlib.TdApi
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +38,39 @@ class CallPreviewTest {
         val chat = TdApi.Chat().apply { type = TdApi.ChatTypePrivate(42) }
         return ChatRow(42, "Alex", ChatKind.Private, 42, 0, null, null, previewOf(message, chat, emptyMap()),
             0, outgoing, 0, 0, false, false, false, false, 1)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun forwardedPreviewFitsBeforeEmojiAndAfterSender() {
+        val graph = AppGraph(ApplicationProvider.getApplicationContext<Application>(), offline = true)
+        val saved = row(true, TdApi.CallDiscardReasonMissed()).copy(
+            kind = ChatKind.Saved, title = "Избранное",
+            preview = MessagePreview(null, PreviewKind.Text, "💎 Пример", forwarded = true),
+        )
+        val rows = listOf(saved, saved.copy(id = 43, title = "Группа", kind = ChatKind.Group, outgoing = false,
+            preview = saved.preview!!.copy(sender = "Анна")))
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value.copy(dynamicColor = false)) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    Column { rows.forEachIndexed { i, item -> ChatListItem(item, i, rows.size, {}, {}) } }
+                }
+            }
+        }
+        val screen = rule.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File(System.getProperty("screens.dir") ?: "build/screens").apply { mkdirs() }
+        File(dir, "forwarded-preview.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val previews = rule.onAllNodesWithText("💎 Пример", substring = true, useUnmergedTree = true)
+        previews.assertCountEquals(rows.size)
+        rows.indices.forEach { index ->
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            previews[index].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            val icon = requireNotNull(layout.placeholderRects.single())
+            val emoji = layout.getBoundingBox(layout.layoutInput.text.text.indexOf("💎"))
+            assertTrue(icon.left >= 0f && icon.top >= 0f && icon.bottom <= layout.size.height)
+            assertTrue(icon.width >= icon.height && icon.right < emoji.left)
+            if (index == 1) assertTrue(icon.left > layout.getBoundingBox(4).right)
+        }
     }
 
     @Test fun chatRowsShowDirectionAndElapsedTimeWithoutSenderPrefix() {

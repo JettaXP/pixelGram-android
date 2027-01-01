@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.402
+
+- Keep the entire forward arrow visible in chat list previews, including Saved Messages.
+
 ## 0.2.401
 
 - Show a steady circle once a swipe triggers a reply and keep it through release.

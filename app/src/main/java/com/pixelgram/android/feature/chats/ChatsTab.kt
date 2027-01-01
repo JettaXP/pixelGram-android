@@ -105,6 +105,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import com.pixelgram.android.AppGraph
 import com.pixelgram.android.R
 import com.pixelgram.android.nav.ChatKey
@@ -854,6 +859,8 @@ private class AlbumThumb(val thumb: ByteArray?, val fileId: Int, val playable: B
 
 private class AlbumInfo(val thumbs: List<AlbumThumb>, val count: Int, val videos: Int, val caption: TdApi.FormattedText?)
 
+private const val ForwardPreviewIcon = "forward"
+
 private val albumCache = java.util.concurrent.ConcurrentHashMap<Long, AlbumInfo>()
 
 @Composable
@@ -913,13 +920,12 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val forward = preview?.forwarded == true
     val fileIcon = !hasThumb && preview?.kind == PreviewKind.File
     val audioIcon = !hasThumb && preview?.kind == PreviewKind.Audio
-    var forwardOffset = -1
-    val prefix = buildString {
-        if (row.outgoing && row.kind != ChatKind.Saved) append(stringResource(R.string.preview_you)).append(": ")
-        else if (preview?.sender != null) append(preview.sender).append(": ")
+    val prefix = androidx.compose.ui.text.buildAnnotatedString {
+        if (row.outgoing && row.kind != ChatKind.Saved) append("${stringResource(R.string.preview_you)}: ")
+        else if (preview?.sender != null) append("${preview.sender}: ")
         if (forward) {
-            forwardOffset = length
-            append("\u2003 ")
+            appendInlineContent(ForwardPreviewIcon)
+            append(" ")
         }
         if (fileIcon) append("\u25A4 ")
         if (hasThumb) {
@@ -932,11 +938,12 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             if (raw.isNotBlank()) append(", ")
         }
     }
-    val body = prefix + raw.replace('\n', ' ')
+    val body = prefix.text + raw.replace('\n', ' ')
     val entities = caption?.let { com.pixelgram.android.td.LocalPremiumEmoji.incoming(it.text, it.entities.toList()) } ?: preview?.entities.orEmpty()
     val shifted = entities.map { org.drinkless.tdlib.TdApi.TextEntity(it.offset + prefix.length, it.length, it.type) }
     val annotated = androidx.compose.ui.text.buildAnnotatedString {
-        append(body)
+        append(prefix)
+        append(body, prefix.length, body.length)
         shifted.forEach { e ->
             val type = e.type as? org.drinkless.tdlib.TdApi.TextEntityTypeCustomEmoji ?: return@forEach
             val start = e.offset.coerceIn(0, body.length)
@@ -947,11 +954,11 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyMedium
     val round = preview?.round == true
     val slots = ArrayList<com.pixelgram.android.ui.components.OverlaySlot>()
-    if (forwardOffset >= 0) {
-        slots += com.pixelgram.android.ui.components.OverlaySlot(forwardOffset, forwardOffset + 1) { side ->
-            Icon(Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
-        }
-    }
+    val inlineContent = if (forward) {
+        mapOf(ForwardPreviewIcon to InlineTextContent(Placeholder(20.sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(Icons.AutoMirrored.Rounded.Forward, null, Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.primary)
+        })
+    } else emptyMap()
     if (fileIcon) {
         val at = body.indexOf('\u25A4')
         if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
@@ -981,6 +988,7 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
             com.pixelgram.android.ui.components.customEmojiSlots(shifted, body, clickable = false) + slots,
             style = style,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            inlineContent = inlineContent,
             softWrap = lines > 1,
             maxLines = lines,
             overflow = TextOverflow.Clip,
