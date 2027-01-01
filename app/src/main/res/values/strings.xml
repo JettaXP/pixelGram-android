@@ -1860,4 +1860,7 @@
     <string name="proxy_secret">Secret</string>
     <string name="lang_file_label">Language file</string>
     <string name="lang_file_note">Apply %1$d translations from this file? Only install files from sources you trust.</string>
+    <string name="reply_other_chat">Reply in another chat</string>
+    <string name="reply_unavailable">You cannot reply to this post in another chat</string>
+    <string name="quote_selection">Quote</string>
 </resources>

@@ -1,6 +1,13 @@
 package com.pixelgram.android
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.pixelgram.android.feature.chat.GifView
+import com.pixelgram.android.feature.chat.asInputReply
 import android.graphics.Bitmap
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -97,6 +104,73 @@ class MessagePreviewTest {
         }
         checkLayout()
         capture("bot-photo-inline")
+    }
+
+    private fun portraitGif() = TdApi.Animation().apply {
+        width = 4
+        height = 5
+        animation = TdApi.File().apply {
+            id = 111
+            local = TdApi.LocalFile().apply { path = "" }
+        }
+    }
+
+    @Test fun wideChannelGifUsesAvailableWidth() {
+        val wide = mutableStateOf(true)
+        val animation = portraitGif()
+        rule.setContent {
+            Box(Modifier.width(380.dp)) {
+                Box(Modifier.testTag("media")) { GifView(animation, emptyMap(), {}, wide.value) }
+            }
+        }
+        rule.onNodeWithTag("media").assertWidthIsEqualTo(380.dp).assertHeightIsEqualTo(474.dp)
+        rule.runOnIdle { wide.value = false }
+        rule.onNodeWithTag("media").assertWidthIsEqualTo(304.dp)
+    }
+
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    @Config(shadows = [SelectionMagnifier::class])
+    @Test fun selectedCaptionOffersCopyAndQuotesOnlyTheWord() {
+        val graph = AppGraph(context, offline = true)
+        val content = TdApi.MessageAnimation().apply {
+            caption = TdApi.FormattedText("Это остатки тут", emptyArray())
+            animation = portraitGif()
+        }
+        val post = UiMessage(1, 42, false, 3600, content.caption.text, emptyList(), content, 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        var quote = ""
+        val original = androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled
+        try {
+            androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = false
+            rule.setContent {
+                PixelTheme(graph.appearance.state.value) {
+                    CompositionLocalProvider(LocalGraph provides graph) {
+                        MessageBubble(message = post, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, channelPost = true, selecting = true,
+                            reply = null, replySender = null, inlineSelection = true, quoteLimit = 1024, onQuote = { a, b -> quote = post.text.substring(a, b) })
+                    }
+                }
+            }
+            rule.onNodeWithText(post.text, useUnmergedTree = true).performTouchInput { longClick(center) }
+            rule.onNodeWithText(context.getString(R.string.action_copy)).assertIsDisplayed()
+            rule.onNodeWithText(context.getString(R.string.quote_selection)).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals("остатки", quote) }
+        } finally {
+            androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = original
+        }
+    }
+
+    @Test fun externalReplyKeepsChannelAndQuotePosition() {
+        val quote = TdApi.InputTextQuote(TdApi.FormattedText("post", emptyArray()), emptyArray(), 6)
+        val post = UiMessage(123L, 42, false, 3600, "Short post", emptyList(), TdApi.MessageText(), 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0, selectedQuote = quote)
+        assertTrue(post.asInputReply() is TdApi.InputMessageReplyToMessage)
+        val reply = post.copy(replySourceChatId = -10042L).asInputReply() as TdApi.InputMessageReplyToExternalMessage
+        assertEquals(-10042L, reply.chatId)
+        assertEquals(123L, reply.messageId)
+        assertSame(quote, reply.quote)
     }
 
     @Test fun wideChannelPostKeepsViewsAndTimeAtTheTrailingEdge() {

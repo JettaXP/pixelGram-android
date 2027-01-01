@@ -31,6 +31,8 @@ data class UiMessage(
     val replyToId: Long,
     val replyQuote: String = "",
     val selectedQuote: TdApi.InputTextQuote? = null,
+    val replySourceChatId: Long = 0L,
+    val replyToChatId: Long = 0L,
     val pollOptionId: String = "",
     val replyPollOptionId: String = "",
     val guestCallerId: Long = 0L,
@@ -85,7 +87,7 @@ data class ChatUi(
     val detached: Boolean = false,
     val replyTo: UiMessage? = null,
     val editing: UiMessage? = null,
-    val replies: Map<Long, UiMessage> = emptyMap(),
+    val replies: Map<Pair<Long, Long>, UiMessage> = emptyMap(),
     val writeAllowed: Boolean = true,
     val manageTopics: Boolean = false,
     val needsJoin: Boolean = false,
@@ -166,8 +168,8 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
     private val worker = Dispatchers.Default.limitedParallelism(1)
     private val messages = LinkedHashMap<Long, TdApi.Message>()
     private val threadMessages = LinkedHashMap<Long, TdApi.Message>()
-    private val replies = HashMap<Long, TdApi.Message>()
-    private val loadingReplies = HashSet<Long>()
+    private val replies = HashMap<Pair<Long, Long>, TdApi.Message>()
+    private val loadingReplies = HashSet<Pair<Long, Long>>()
     private var loadingHistoryPage = false
     private var generation = 0
     internal val posting = androidx.compose.runtime.mutableStateOf<PostingProfile?>(null)
@@ -185,7 +187,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         graph.scope.launch {
             try {
                 check(graph.hasPostingAccount(author.client.accountId, author.userId))
-                author.post(chatId, reply?.id ?: 0L) {
+                author.post(chatId, reply?.takeIf { it.replySourceChatId == 0L }?.id ?: 0L) {
                     if (topicId == 0) action(author) else {
                         send(TdApi.OpenChat(chatId))
                         try {
@@ -519,15 +521,16 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 id = parts.last().id,
                 parts = parts,
                 replyToId = parts.first().replyToId,
+                replyToChatId = parts.first().replyToChatId,
                 comments = commentsPost?.comments ?: captioned.comments,
                 commentsMessageId = commentsPost?.commentsMessageId ?: captioned.commentsMessageId,
                 commenters = commentsPost?.commenters ?: captioned.commenters,
             )
             index = end + 1
         }
-        val wanted = sorted.map { it.replyToId }.filter { it != 0L && it !in messages && it !in replies }
+        val wanted = sorted.filter { it.replyToId != 0L && (it.replyToChatId != chatId || it.replyToId !in messages) }
         ui.value = ui.value.copy(messages = grouped, replies = replies.mapValues { it.value.toUi(readOutbox) }, loading = loading, reachedEnd = reachedEnd)
-        for (id in wanted) loadReply(id)
+        for (item in wanted) loadReply(item)
     }
 
     suspend fun loadFullMessage(message: UiMessage) = kotlinx.coroutines.withContext(worker) {
@@ -543,13 +546,13 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         }
     }
 
-    private fun loadReply(id: Long) {
-        if (!loadingReplies.add(id)) return
-        val source = messages.values.firstOrNull { (it.replyTo as? TdApi.MessageReplyToMessage)?.messageId == id } ?: return
+    private fun loadReply(item: UiMessage) {
+        val key = item.replyToChatId to item.replyToId
+        if (key in replies || !loadingReplies.add(key)) return
         scope.launch(worker) {
-            val found = runCatching { graph.td.send(TdApi.GetRepliedMessage(chatId, source.id)) }.getOrNull()
+            val found = runCatching { graph.td.send(TdApi.GetRepliedMessage(chatId, item.id)) }.getOrNull()
             if (found != null) {
-                replies[id] = found
+                replies[key] = found
                 publish()
             }
         }
@@ -718,7 +721,19 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
         reply(source.copy(selectedQuote = TdApi.InputTextQuote(text, emptyArray(), start)))
     }
 
+    val chooseReplyChat = androidx.compose.runtime.mutableStateOf<UiMessage?>(null)
+
     fun reply(message: UiMessage?) {
+        if (message != null && message.replySourceChatId == 0L && ui.value.channel) {
+            val chat = graph.store.chat(chatId) ?: return
+            if (chat.hasProtectedContent || chatId in graph.store.snapshot.value.protectedChats) return
+            scope.launch {
+                if (properties(message)?.canBeRepliedInAnotherChat == true) {
+                    chooseReplyChat.value = message.copy(replySourceChatId = chatId)
+                } else graph.replyUnavailable()
+            }
+            return
+        }
         ui.value = ui.value.copy(replyTo = message, editing = null)
     }
 
@@ -782,7 +797,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 graph.td.send(TdApi.SendInlineQueryResultMessage().apply {
                     chatId = this@ChatController.chatId
                     topicId = topic
-                    replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
+                    replyTo = reply?.asInputReply()
                     this.queryId = queryId
                     this.resultId = resultId
                 })
@@ -965,7 +980,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             }
         }
         postMessage(reply) { _ ->
-            val replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
+            val replyTo = reply?.asInputReply()
             if (contents.size == 1) {
                 this.send(TdApi.SendMessage().apply {
                     chatId = this@ChatController.chatId
@@ -998,7 +1013,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
                 this.send(TdApi.SendMessage().apply {
                     chatId = this@ChatController.chatId
                     topicId = topic
-                    if (first) replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
+                    if (first) replyTo = reply?.asInputReply()
                     this.options = options?.let { original ->
                         TdApi.MessageSendOptions().apply {
                             disableNotification = original.disableNotification
@@ -1040,7 +1055,7 @@ class ChatController(private val graph: AppGraph, val chatId: Long, val topicId:
             val request = TdApi.SendMessage().apply {
                 chatId = this@ChatController.chatId
                 topicId = topic
-                replyTo = reply?.let { TdApi.InputMessageReplyToMessage(it.id, it.selectedQuote, 0, it.pollOptionId) }
+                replyTo = reply?.asInputReply()
                 this.options = options
                 inputMessageContent = content
             }
@@ -1161,6 +1176,10 @@ private fun TdApi.MessageContent.messageBody(): TdApi.FormattedText? = when (thi
     else -> null
 }
 
+internal fun UiMessage.asInputReply(): TdApi.InputMessageReplyTo =
+    if (replySourceChatId != 0L) TdApi.InputMessageReplyToExternalMessage(replySourceChatId, id, selectedQuote, 0, pollOptionId)
+    else TdApi.InputMessageReplyToMessage(id, selectedQuote, 0, pollOptionId)
+
 internal fun UiMessage.quoteSource(): UiMessage? {
     val source = parts.firstOrNull { it.text == text } ?: this
     return source.takeIf { it.id > 0 && !it.service && !it.pending && !it.failed && text.isNotBlank() && it.content.messageBody()?.text == text }
@@ -1191,6 +1210,7 @@ internal fun TdApi.Message.toUi(readOutbox: Long): UiMessage {
         entities = com.pixelgram.android.td.LocalPremiumEmoji.incoming(text, entities),
         content = content,
         replyToId = (replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0,
+        replyToChatId = (replyTo as? TdApi.MessageReplyToMessage)?.chatId ?: 0,
         replyPollOptionId = (replyTo as? TdApi.MessageReplyToMessage)?.pollOptionId.orEmpty(),
         replyQuote = (replyTo as? TdApi.MessageReplyToMessage)?.quote?.text?.text.orEmpty(),
         senderTag = senderTag.orEmpty(),

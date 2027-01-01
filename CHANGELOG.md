@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.400
+
+- Copy or quote selected words directly from a message or caption.
+- Choose where to reply to a channel post and review the reply before sending.
+- Fit GIFs and videos to the full width of wide channel posts.
+
 ## 0.2.399
 
 - Keep the play button and queue progress ring moving together when pressing and releasing the controls.

@@ -104,7 +104,7 @@ suspend fun sendForward(graph: com.pixelgram.android.AppGraph, toChatId: Long, d
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ForwardPicker(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+fun ForwardPicker(onPick: (Long) -> Unit, onDismiss: () -> Unit, replyFrom: Long? = null) {
     val graph = LocalGraph.current
     val snapshot by graph.store.snapshot.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -114,6 +114,9 @@ fun ForwardPicker(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
         listOf(FolderTab(0, allTitle, "All")) + snapshot.folders.map { FolderTab(it.id, it.title, it.icon ?: "Custom") }
     }
     val rows = (if (folder == 0) snapshot.lists[LIST_MAIN] else snapshot.lists[folderKey(folder)]).orEmpty()
+        .filter { row ->
+            replyFrom == null || (row.id != replyFrom && !row.deleted && graph.store.canReceiveExternalReply(row.id))
+        }
         .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
@@ -122,7 +125,7 @@ fun ForwardPicker(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
                     IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
                     }
-                    Text(stringResource(R.string.forward_to_title), style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.align(Alignment.Center))
+                    Text(stringResource(if (replyFrom == null) R.string.forward_to_title else R.string.reply_other_chat), style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.align(Alignment.Center))
                 }
                 TextField(
                     value = query,

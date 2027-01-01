@@ -257,6 +257,12 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     val controller = remember(graph, chatId, topicId, threadId) { ChatController(graph, chatId, topicId, threadId) }
     DisposableEffect(controller) { onDispose { controller.close() } }
     val ui by controller.state.collectAsState()
+    LaunchedEffect(controller) {
+        graph.channelReplyDrafts.remove(chatId)?.let { source ->
+            ForwardDrafts.map.remove(chatId)
+            controller.reply(source)
+        }
+    }
     val translations = remember(controller) { ChatTranslation() }
     val language = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
     var confirmAi by remember(controller) { mutableStateOf(false) }
@@ -321,7 +327,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
     fun doubleTap(message: UiMessage) {
         when (appearance.doubleTapAction) {
             "reaction" -> controller.react(message, appearance.doubleTapEmoji)
-            "reply" -> if (ui.canSend) controller.reply(message)
+            "reply" -> if (ui.canSend || ui.channel) controller.reply(message)
             "save" -> if (chat?.hasProtectedContent != true && snapshot.meId != 0L) controller.forward(message, snapshot.meId)
         }
     }
@@ -331,8 +337,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             chat?.hasProtectedContent == false && chatId !in snapshot.protectedChats
     }?.let { item -> item.parts.firstOrNull { it.text == item.text } ?: item }
     var selectableId by remember(controller, selectionSource?.id) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(controller, selectionSource?.id) {
-        if (selectionSource != null && controller.properties(selectionSource)?.canBeSaved == true) {
+    var quoteAllowed by remember(controller, selectionSource?.id) { mutableStateOf(false) }
+    LaunchedEffect(controller, selectionSource?.id, ui.channel, ui.canSend) {
+        val rights = selectionSource?.let { controller.properties(it) }
+        quoteAllowed = chat?.type !is TdApi.ChatTypeSecret && (if (ui.channel) rights?.canBeRepliedInAnotherChat == true else ui.canSend && rights?.canBeReplied == true)
+        if (selectionSource != null && rights?.canBeSaved == true) {
             selectableId = selectionSource.id
         }
     }
@@ -635,9 +644,9 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             ) { selecting ->
             if (selecting) {
                 SelectionBottomBar(
-                    canReply = selected.size == 1,
+                    canReply = selected.size == 1 && (!ui.channel || chat?.hasProtectedContent == false && chatId !in snapshot.protectedChats),
                     onReply = {
-                        controller.reply(selected.first())
+                        controller.reply(selectionSource ?: selected.first())
                         selected = emptyList()
                     },
                     onForward = { forwardingAll = selected },
@@ -836,9 +845,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                             }
                         } else {
                             val swipeReply: () -> Unit = { if (ui.channel && appearance.channelSwipe == "forward") forwarding = message else controller.reply(message) }
-                            SwipeToReply(onReply = swipeReply, enabled = forumTab == null && !(appearance.photoCarousel && message.parts.size > 1) && !deletedUser && (ui.canSend || ui.channel && appearance.channelSwipe == "forward" && chat?.hasProtectedContent != true)) {
+                            SwipeToReply(onReply = swipeReply, enabled = forumTab == null && !(appearance.photoCarousel && message.parts.size > 1) && !deletedUser && (ui.canSend || ui.channel && chat?.hasProtectedContent != true)) {
+                                val externalReply = message.replyToChatId != 0L && message.replyToChatId != chatId
                                 val reply = message.replyToId.takeIf { it != 0L }?.let { id ->
-                                    ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } } ?: ui.replies[id]
+                                    val local = if (externalReply) null else ui.messages.firstOrNull { it.id == id || it.parts.any { p -> p.id == id } }
+                                    local ?: ui.replies[message.replyToChatId to id]
                                 }
                                 val guest = message.guestCallerId != 0L
                                 val group = (privateUserId == 0L && !ui.channel && !saved) || guest
@@ -923,6 +934,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                                 }
                                             }
                                         }
+                                    } else if (externalReply) {
+                                        {
+                                            navigator.open(ChatKey(message.replyToChatId))
+                                            com.pixelgram.android.nav.PendingNav.jump = message.replyToChatId to message.replyToId
+                                        }
                                     } else ({ jumpTo(message.replyToId) }),
                                     hideForward = repliesChat,
                                     squareMedia = repliesChat,
@@ -960,6 +976,11 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
                                     onSelectDrag = { y -> dragY = y },
                                     selected = selected.any { it.id == message.id } && message.parts.size < 2,
                                     selecting = selected.isNotEmpty(),
+                                    onQuote = if (quoteAllowed && translations.mode == TranslationMode.Original && selectionSource != null) { start, end ->
+                                        controller.quote(selectionSource, start, end)
+                                        selected = emptyList()
+                                    } else null,
+                                    quoteLimit = controller.quoteLengthMax,
                                     inlineSelection = selectableId != null && (message.id == selectableId || message.parts.any { it.id == selectableId }),
                                     selectedParts = selected.flatMap { s -> if (s.parts.isNotEmpty()) s.parts.map { it.id } else listOf(s.id) }.toSet(),
                                     onTogglePart = { part ->
@@ -1301,7 +1322,7 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         )
     }
     selecting?.takeIf { chat?.hasProtectedContent == false }?.let { message ->
-        val canQuote = ui.canSend && chat != null && chat.type !is TdApi.ChatTypeSecret && translations.mode == TranslationMode.Original
+        val canQuote = (ui.canSend || ui.channel) && chat != null && chat.type !is TdApi.ChatTypeSecret && translations.mode == TranslationMode.Original
         SelectTextDialog(message, controller, canQuote) { selecting = null }
     }
     pinning?.let { message ->
@@ -1309,6 +1330,17 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
             pinning = null
             controller.pin(message, notify, onlyForSelf)
         }
+    }
+    controller.chooseReplyChat.value?.let { source ->
+        ForwardPicker(
+            replyFrom = chatId,
+            onPick = { target ->
+                controller.chooseReplyChat.value = null
+                graph.channelReplyDrafts[target] = source
+                navigator.open(ChatKey(target))
+            },
+            onDismiss = { controller.chooseReplyChat.value = null },
+        )
     }
     forwarding?.let { message ->
         ForwardPicker(
@@ -1643,6 +1675,8 @@ internal fun MessageBubble(
     selected: Boolean = false,
     selecting: Boolean = false,
     inlineSelection: Boolean = false,
+    quoteLimit: Int = 0,
+    onQuote: ((Int, Int) -> Unit)? = null,
     onPlayAudio: (TdApi.Audio) -> Unit = {},
     onReact: (String) -> Unit = {},
     onReplyClick: () -> Unit = {},
@@ -1912,10 +1946,10 @@ internal fun MessageBubble(
                             }
                         }
                         if (linkPreview != null) LinkPreviewCard(linkPreview, files, onNeedFile, onContainer)
-                        (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile) }
+                        (message.content as? TdApi.MessageAnimation)?.let { GifView(it.animation, files, onNeedFile, wide = channelPost && prefs.wideChannelPosts) }
                         if (photos.isEmpty() && (message.content is TdApi.MessageVideo || message.content is TdApi.MessagePaidMedia)) {
                             Box {
-                                RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = null)
+                                RichContent(message, files, onNeedFile, onContainer, onOpenUser, onVote, onPay, meta = null, wide = channelPost && prefs.wideChannelPosts)
                                 if (photoMeta) Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
                                     Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) { meta(Color.White) }
                                 }
@@ -1976,7 +2010,11 @@ internal fun MessageBubble(
                                 }
                                 if (inlineSelection) {
                                     Box(Modifier.onGloballyPositioned { textBounds = it.boundsInWindow() }) {
-                                        androidx.compose.foundation.text.selection.SelectionContainer(content = body)
+                                        SelectableMessageText(
+                                            shown, if (shown == text) entities else emptyList(), linkColor, onContainer,
+                                            MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
+                                            quoteLimit, onQuote.takeIf { shown == message.text },
+                                        )
                                     }
                                 } else body()
                             }
@@ -2529,7 +2567,7 @@ private fun androidx.compose.foundation.layout.BoxScope.AlbumVideoBadge(seconds:
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+internal fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeedFile: (Int) -> Unit, wide: Boolean = false) {
     val file = animation.animation
     val path = files[file.id] ?: file.local.path.takeIf { file.local.isDownloadingCompleted && it.isNotEmpty() }
     if (path == null) LaunchedEffect(file.id) { onNeedFile(file.id) }
@@ -2540,7 +2578,7 @@ internal fun GifView(animation: TdApi.Animation, files: Map<Int, String>, onNeed
     Box(
         Modifier
             .padding(2.dp)
-            .widthIn(max = 300.dp)
+            .then(if (wide) Modifier else Modifier.widthIn(max = 300.dp))
             .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(RoundedCornerShape(16.dp))
@@ -2915,7 +2953,7 @@ internal fun Composer(replyTo: UiMessage?, editing: UiMessage?, controller: Chat
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     leadingContent = { Icon(if (editing != null) Icons.Rounded.Edit else Icons.AutoMirrored.Rounded.Reply, null, tint = MaterialTheme.colorScheme.primary) },
                     overlineContent = {
-                        val replyName = replyTo?.let { targetUser -> replySnapshot.users[targetUser.senderId]?.name ?: com.pixelgram.android.LocalGraph.current.store.chat(targetUser.senderId)?.title }
+                        val replyName = replyTo?.let { targetUser -> targetUser.replySourceChatId.takeIf { it != 0L }?.let { com.pixelgram.android.LocalGraph.current.store.chat(it)?.title } ?: replySnapshot.users[targetUser.senderId]?.name ?: com.pixelgram.android.LocalGraph.current.store.chat(targetUser.senderId)?.title }
                         Text(
                             when {
                                 editing != null -> stringResource(R.string.chat_editing)
@@ -3521,7 +3559,10 @@ private fun FormatPopup(
     }
 }
 
-internal class SelectionPopupPosition(private val gap: Int) : androidx.compose.ui.window.PopupPositionProvider {
+internal class SelectionPopupPosition(
+    private val gap: Int,
+    private val selection: androidx.compose.ui.geometry.Rect? = null,
+) : androidx.compose.ui.window.PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: androidx.compose.ui.unit.IntRect,
         windowSize: androidx.compose.ui.unit.IntSize,
@@ -3529,10 +3570,10 @@ internal class SelectionPopupPosition(private val gap: Int) : androidx.compose.u
         popupContentSize: androidx.compose.ui.unit.IntSize,
     ): androidx.compose.ui.unit.IntOffset {
         val maxX = (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap)
-        val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(gap, maxX)
+        val x = ((selection?.center?.x?.toInt() ?: anchorBounds.center.x) - popupContentSize.width / 2).coerceIn(gap, maxX)
         val maxY = (windowSize.height - popupContentSize.height - gap).coerceAtLeast(gap)
-        val above = anchorBounds.top - popupContentSize.height - gap
-        val below = anchorBounds.bottom + gap
+        val above = (selection?.top?.toInt() ?: anchorBounds.top) - popupContentSize.height - gap
+        val below = (selection?.bottom?.toInt() ?: anchorBounds.bottom) + gap
         val y = when {
             above >= gap -> above
             below <= maxY -> below
@@ -4045,7 +4086,7 @@ internal fun MessageMenu(
                         }
                     }
                     val primary = buildList<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> {
-                        if (!restrict && props?.canBeReplied != false) add(Triple(Icons.AutoMirrored.Rounded.Reply, context.getString(R.string.action_reply)) { close { controller.reply(message) } })
+                        if (!restrict && (if (controller.state.value.channel) props?.canBeRepliedInAnotherChat == true else props?.canBeReplied != false)) add(Triple(Icons.AutoMirrored.Rounded.Reply, context.getString(R.string.action_reply)) { close { controller.reply(message) } })
                         if (message.text.isNotBlank() && props?.canBeSaved == true && graphHere.store.chat(controller.chatId)?.hasProtectedContent != true) {
                         if (message.content !is TdApi.MessageRichMessage) add(Triple(Icons.Rounded.SelectAll, context.getString(R.string.action_select_text)) { close(onSelect) })
                         add(Triple(Icons.Rounded.ContentCopy, context.getString(R.string.action_copy)) { close { clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text)) } })
@@ -4215,7 +4256,7 @@ private fun SelectTextDialog(message: UiMessage, controller: ChatController, can
     val range = field.selection
     val source = message.quoteSource()
     val allowed by androidx.compose.runtime.produceState(false, source?.id, canSend) {
-        value = canSend && source != null && controller.properties(source)?.let { it.canBeReplied && it.canBeSaved } == true
+        value = canSend && source != null && controller.properties(source)?.let { (if (controller.state.value.channel) it.canBeRepliedInAnotherChat else it.canBeReplied) && it.canBeSaved } == true
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -5551,4 +5592,55 @@ internal fun serviceLabel(content: TdApi.MessageContent?, senderId: Long, fallba
     }
     val actor = snapshot.users[senderId]?.name ?: if (senderId > 0L) missing else graph.store.chat(senderId)?.title ?: fallback.ifBlank { missing }
     return serviceText(androidx.compose.ui.platform.LocalContext.current, content, actor, senderId) { snapshot.users[it]?.name ?: missing }
+}
+
+
+@Composable
+internal fun SelectableMessageText(
+    text: String,
+    entities: List<TdApi.TextEntity>,
+    link: Color,
+    content: Color,
+    style: androidx.compose.ui.text.TextStyle,
+    limit: Int,
+    onQuote: ((Int, Int) -> Unit)?,
+) {
+    val annotated = remember(text, entities, link, content) {
+        val base = formatted(text, entities, link, content)
+        androidx.compose.ui.text.AnnotatedString(base.text, base.spanStyles, base.paragraphStyles)
+    }
+    var field by remember(annotated) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(annotated)) }
+    var menu by remember { mutableStateOf<SelectionMenu?>(null) }
+    val toolbar = remember { SelectionToolbar { menu = it } }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalTextToolbar provides toolbar) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = field,
+            onValueChange = { field = it },
+            readOnly = true,
+            textStyle = style.copy(color = content),
+        )
+    }
+    val range = field.selection
+    val currentMenu = menu ?: return
+    if (range.collapsed) return
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = remember(gap, currentMenu.rect) { SelectionPopupPosition(gap, currentMenu.rect) },
+        onDismissRequest = { toolbar.hide() },
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+    ) {
+        Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                currentMenu.copy?.let { copy ->
+                    MenuText(stringResource(R.string.action_copy)) { copy(); toolbar.hide() }
+                }
+                if (onQuote != null && range.length <= limit && text.substring(range.min, range.max).isNotBlank()) {
+                    MenuText(stringResource(R.string.quote_selection)) {
+                        toolbar.hide()
+                        onQuote(range.min, range.max)
+                    }
+                }
+            }
+        }
+    }
 }

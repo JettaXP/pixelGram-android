@@ -36,6 +36,10 @@ class AppGraph(context: Context, val offline: Boolean = false) {
     internal fun hasPostingAccount(id: Int, userId: Long) =
         com.pixelgram.android.account.Accounts.all(appContext).any { it.id == id && it.userId == userId }
 
+    internal fun replyUnavailable() {
+        com.pixelgram.android.ui.components.Notice.show(appContext.getString(R.string.reply_unavailable))
+    }
+
     internal fun postingError(reason: String? = null) {
         if (reason == "USER_BANNED_IN_CHANNEL") {
             com.pixelgram.android.ui.components.Notice.show(appContext.getString(R.string.posting_restricted))
@@ -46,6 +50,7 @@ class AppGraph(context: Context, val offline: Boolean = false) {
     }
 
     internal val drafts = mutableMapOf<Triple<Long, Int, Long>, com.pixelgram.android.feature.chat.RichDraft>()
+    internal val channelReplyDrafts = mutableMapOf<Long, com.pixelgram.android.feature.chat.UiMessage>()
     val store = TdStore(td, scope, context.applicationContext)
     internal val calls = com.pixelgram.android.calls.VoiceCalls(context.applicationContext, this)
     val appearance = AppearanceStore(context.applicationContext, scope)

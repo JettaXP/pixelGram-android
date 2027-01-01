@@ -126,9 +126,10 @@ internal fun RichContent(
     onVote: (IntArray) -> Unit,
     onPay: () -> Unit = {},
     meta: (@Composable () -> Unit)? = null,
+    wide: Boolean = false,
 ) {
     when (val c = message.content) {
-        is TdApi.MessageVideo -> VideoBubble(message, c.video, files, onNeedFile)
+        is TdApi.MessageVideo -> VideoBubble(message, c.video, files, onNeedFile, wide)
         is TdApi.MessageVoiceNote -> VoiceRow(message, c.voiceNote, files, onNeedFile, content, meta)
         is TdApi.MessageVideoNote -> androidx.compose.runtime.key(message.id, c.videoNote.video.id) {
             VideoNoteView(c.videoNote, files, onNeedFile)
@@ -189,7 +190,7 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit) {
+internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int, String>, onNeedFile: (Int) -> Unit, wide: Boolean = false) {
     val open = LocalOpenVideo.current
     val thumb = localPath(video.thumbnail?.file, files)
     val store = com.pixelgram.android.LocalGraph.current.store
@@ -209,14 +210,14 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
     }
     Box(Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
     if (ready && path != null) {
-        InlineAutoplayVideo(message, video, path, thumb)
+        InlineAutoplayVideo(message, video, path, thumb, wide)
         return@Box
     }
     val ratio = videoAspectRatio(video.width, video.height)
     Box(
         Modifier
             .padding(2.dp)
-            .inlineVideoSize(ratio)
+            .inlineVideoSize(ratio, wide)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { open(message) },
@@ -235,7 +236,8 @@ internal fun VideoBubble(message: UiMessage, video: TdApi.Video, files: Map<Int,
 }
 
 @Composable
-internal fun Modifier.inlineVideoSize(ratio: Float): Modifier {
+internal fun Modifier.inlineVideoSize(ratio: Float, wide: Boolean = false): Modifier {
+    if (wide) return fillMaxWidth().aspectRatio(ratio)
     val height = with(androidx.compose.ui.platform.LocalDensity.current) {
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp()
     }
@@ -258,7 +260,7 @@ private fun inlineAutoplayAllowed(context: android.content.Context): Boolean {
 }
 
 @Composable
-private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String, thumb: String?) {
+private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: String, thumb: String?, wide: Boolean) {
     val open = LocalOpenVideo.current
     val context = LocalContext.current
     val player = remember(path) {
@@ -301,7 +303,7 @@ private fun InlineAutoplayVideo(message: UiMessage, video: TdApi.Video, path: St
     Box(
         Modifier
             .padding(2.dp)
-            .inlineVideoSize(ratio)
+            .inlineVideoSize(ratio, wide)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable { muted = true; open(message) },

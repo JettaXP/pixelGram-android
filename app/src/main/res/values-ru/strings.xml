@@ -1921,4 +1921,7 @@
     <string name="proxy_secret">Секретный ключ</string>
     <string name="lang_file_label">Языковой файл</string>
     <string name="lang_file_note">Применить переводы из файла (%1$d строк)? Устанавливайте файлы только из доверенных источников.</string>
+    <string name="reply_other_chat">Ответить в другом чате</string>
+    <string name="reply_unavailable">На этот пост нельзя ответить в другом чате</string>
+    <string name="quote_selection">Цитировать</string>
 </resources>

@@ -567,6 +567,19 @@ class TdStore(private val td: TdClient, private val scope: CoroutineScope, conte
 
     fun chat(chatId: Long): TdApi.Chat? = chats[chatId]
 
+    internal fun canReceiveExternalReply(chatId: Long): Boolean {
+        val chat = chats[chatId] ?: return false
+        if (chat.type is TdApi.ChatTypeSecret) return false
+        val type = chat.type as? TdApi.ChatTypeSupergroup ?: return chat.permissions.canSendBasicMessages
+        return when (val status = supergroups[type.supergroupId]?.status) {
+            is TdApi.ChatMemberStatusCreator -> true
+            is TdApi.ChatMemberStatusAdministrator -> !type.isChannel || status.rights.canPostMessages
+            is TdApi.ChatMemberStatusRestricted -> !type.isChannel && status.isMember && status.permissions.canSendBasicMessages
+            is TdApi.ChatMemberStatusBanned, is TdApi.ChatMemberStatusLeft -> false
+            else -> !type.isChannel && chat.permissions.canSendBasicMessages
+        }
+    }
+
     fun isOfficial(chatId: Long): Boolean {
         if (chatId in OfficialChatIds) return true
         val id = (chats[chatId]?.type as? TdApi.ChatTypeSupergroup)?.supergroupId ?: return false
