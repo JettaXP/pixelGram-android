@@ -22,9 +22,13 @@ env:
   TDLIB_ABIS: arm64-v8a armeabi-v7a x86_64
 
 jobs:
-  tdlib:
+  native:
+    name: TDLib + calls
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v4
       - name: Restore TDLib
         id: cache
         uses: actions/cache@v4
@@ -50,43 +54,52 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/tdlib-out"
           cp -r tdlib/libs/* "$GITHUB_WORKSPACE/tdlib-out/"
 
-      - uses: actions/upload-artifact@v4
+      - name: Restore combined call libraries
+        id: combined
+        uses: actions/cache@v4
         with:
-          name: tdlib-native
-          path: tdlib-out
+          path: calls-out
+          key: calls-all-${{ env.NDK_VERSION }}-${{ env.TDLIB_ABIS }}-${{ hashFiles('native/calls/**') }}
 
-  calls:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        abi: [arm64-v8a, armeabi-v7a, x86_64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        id: calls
+      - uses: actions/cache/restore@v4
+        if: steps.combined.outputs.cache-hit != 'true'
+        id: cache-arm64-v8a
         with:
           path: calls-out
-          key: calls-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('native/calls/**') }}
-      - if: steps.calls.outputs.cache-hit != 'true'
+          key: calls-arm64-v8a-${{ env.NDK_VERSION }}-${{ hashFiles('native/calls/**') }}
+      - uses: actions/cache/restore@v4
+        if: steps.combined.outputs.cache-hit != 'true'
+        id: cache-armeabi-v7a
+        with:
+          path: calls-out
+          key: calls-armeabi-v7a-${{ env.NDK_VERSION }}-${{ hashFiles('native/calls/**') }}
+      - uses: actions/cache/restore@v4
+        if: steps.combined.outputs.cache-hit != 'true'
+        id: cache-x86_64
+        with:
+          path: calls-out
+          key: calls-x86_64-${{ env.NDK_VERSION }}-${{ hashFiles('native/calls/**') }}
+      - name: Prepare call libraries
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          set -euo pipefail
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VERSION"
-          if ! bash native/calls/build.sh "${{ matrix.abi }}" >calls-build.log 2>&1; then
-            tail -80 calls-build.log
-            grep -iE 'error|failed|cannot|not found|fatal' calls-build.log | tail -10 | cut -c1-380 | sed 's/^/::error::/'
-            tail -10 calls-build.log | cut -c1-380 | sed 's/^/::error::/'
-            exit 1
-          fi
+          for abi in $TDLIB_ABIS; do
+            if [ ! -s "calls-out/$abi/libtgcallsjni.so" ]; then
+              if [ ! -d "$ANDROID_NDK_ROOT" ]; then
+                yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null || test -d "$ANDROID_NDK_ROOT"
+              fi
+              bash native/calls/build.sh "$abi"
+            fi
+            install -D "calls-out/$abi/libtgcallsjni.so" "android-native/$abi/libtgcallsjni.so"
+          done
+          cp -r tdlib-out/. android-native/
       - uses: actions/upload-artifact@v4
         with:
-          name: calls-${{ matrix.abi }}
-          path: calls-out
+          name: android-native
+          path: android-native
 
   apk:
-    needs: [tdlib, calls]
+    needs: native
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,14 +119,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: tdlib-native
+          name: android-native
           path: tdlib/src/main/jniLibs
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: calls-*
-          merge-multiple: true
-          path: app/src/main/jniLibs
 
       - name: Write secrets
         env:

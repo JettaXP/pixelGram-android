@@ -122,7 +122,16 @@ class VoiceScreenTest {
             assertEquals(.25f, seek, .01f)
             assertEquals(true, playing)
         }
-        rule.onNodeWithContentDescription("Pause").performTouchInput { click() }
+        val pause = rule.onNodeWithContentDescription("Pause")
+        pause.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(160)
+        val expanding = rule.onNode(orbit).fetchSemanticsNode().boundsInRoot
+        capture("cookie-expanding")
+        rule.mainClock.advanceTimeBy(500)
+        val wide = rule.onNode(orbit).fetchSemanticsNode().boundsInRoot
+        assertTrue(wide.width > initialWidth && wide.width - expanding.width < initialWidth * .05f)
+        capture("cookie-wide")
+        pause.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithContentDescription("Play").assertIsDisplayed()
         capture("circle")

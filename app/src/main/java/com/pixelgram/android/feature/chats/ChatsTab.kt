@@ -913,10 +913,14 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val forward = preview?.forwarded == true
     val fileIcon = !hasThumb && preview?.kind == PreviewKind.File
     val audioIcon = !hasThumb && preview?.kind == PreviewKind.Audio
+    var forwardOffset = -1
     val prefix = buildString {
         if (row.outgoing && row.kind != ChatKind.Saved) append(stringResource(R.string.preview_you)).append(": ")
         else if (preview?.sender != null) append(preview.sender).append(": ")
-        if (forward) append("\u21AA ")
+        if (forward) {
+            forwardOffset = length
+            append("\u2003 ")
+        }
         if (fileIcon) append("\u25A4 ")
         if (hasThumb) {
             repeat(thumbs.size) { append("\u2B1B") }
@@ -943,9 +947,8 @@ private fun PreviewText(row: ChatRow, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyMedium
     val round = preview?.round == true
     val slots = ArrayList<com.pixelgram.android.ui.components.OverlaySlot>()
-    if (forward) {
-        val at = body.indexOf('\u21AA')
-        if (at >= 0) slots += com.pixelgram.android.ui.components.OverlaySlot(at, at + 1) { side ->
+    if (forwardOffset >= 0) {
+        slots += com.pixelgram.android.ui.components.OverlaySlot(forwardOffset, forwardOffset + 1) { side ->
             Icon(Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(side), tint = MaterialTheme.colorScheme.primary)
         }
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.399
+
+- Keep the play button and queue progress ring moving together when pressing and releasing the controls.
+- Show a single forward icon in chat previews.
+
 ## 0.2.398
 
 - Make voice and video calls, switch cameras and share your screen.
