@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.401
+
+- Show a steady circle once a swipe triggers a reply and keep it through release.
+- Select words in partially scrolled messages and captions after selecting the message.
+- Display bold words distinctly in both incoming and outgoing messages.
+
 ## 0.2.400
 
 - Copy or quote selected words directly from a message or caption.

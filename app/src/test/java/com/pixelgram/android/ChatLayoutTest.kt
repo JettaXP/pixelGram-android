@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -817,6 +818,60 @@ class ChatLayoutTest {
         } finally {
             controller.close()
         }
+    }
+
+    @Test fun swipeReplyKeepsFullCircleOnHoldAndReleaseButResetsOnRetreat() {
+        rule.mainClock.autoAdvance = false
+        var replies = 0
+        show {
+            SwipeToReply(onReply = { replies++ }) {
+                Box(Modifier.fillMaxWidth().height(80.dp).testTag("message"))
+            }
+        }
+        advanceLayout()
+        val message = rule.onNodeWithTag("message")
+        val indicator = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+        fun progress(): Float {
+            repeat(3) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            return indicator.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        }
+        fun swipe(distance: Int) {
+            message.performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(width * 0.9f, centerY))
+                moveBy(androidx.compose.ui.geometry.Offset(-distance.dp.toPx(), 0f))
+            }
+        }
+        swipe(68)
+        assertEquals(1f, progress(), 0f)
+        val circle = indicator.captureToImage().asAndroidBitmap()
+        capture("swipe-reply-circle")
+        rule.mainClock.advanceTimeBy(350)
+        rule.waitForIdle()
+        assertTrue(circle.sameAs(indicator.captureToImage().asAndroidBitmap()))
+        message.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(40.dp.toPx(), 0f)) }
+        assertTrue(progress() < 1f)
+        message.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+        assertEquals(0, replies)
+        swipe(76)
+        assertEquals(1f, progress(), 0f)
+        message.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(48)
+        assertEquals(1f, progress(), 0f)
+        assertEquals(1, replies)
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+        indicator.assertDoesNotExist()
+        swipe(32)
+        assertTrue(progress() < 1f)
+        message.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+        assertEquals(1, replies)
     }
 
     @Test fun swipeReplyReturnsWithoutOvershootingAndKeepsFieldStill() {

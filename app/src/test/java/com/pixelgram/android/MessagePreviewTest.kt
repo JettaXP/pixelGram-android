@@ -3,6 +3,9 @@ package com.pixelgram.android
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import com.pixelgram.android.feature.chat.SwipeToReply
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -139,6 +142,7 @@ class MessagePreviewTest {
         val post = UiMessage(1, 42, false, 3600, content.caption.text, emptyList(), content, 0,
             pending = false, failed = false, edited = false, read = true, service = false,
             mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        val selected = mutableStateOf(false)
         var quote = ""
         val original = androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled
         try {
@@ -146,18 +150,69 @@ class MessagePreviewTest {
             rule.setContent {
                 PixelTheme(graph.appearance.state.value) {
                     CompositionLocalProvider(LocalGraph provides graph) {
-                        MessageBubble(message = post, joinsAbove = false, joinsBelow = false, files = emptyMap(),
-                            onNeedFile = {}, onOpenPhoto = { _, _ -> }, channelPost = true, selecting = true,
-                            reply = null, replySender = null, inlineSelection = true, quoteLimit = 1024, onQuote = { a, b -> quote = post.text.substring(a, b) })
+                        LazyColumn(Modifier.height(170.dp), reverseLayout = true) {
+                            item {
+                                SwipeToReply(onReply = {}) {
+                                    MessageBubble(message = post, joinsAbove = false, joinsBelow = false, files = emptyMap(),
+                                        onNeedFile = {}, onOpenPhoto = { _, _ -> }, channelPost = true,
+                                        selected = selected.value, selecting = selected.value, inlineSelection = selected.value,
+                                        onLongPress = { selected.value = !selected.value }, onTap = { _, _ -> selected.value = false },
+                                        reply = null, replySender = null, quoteLimit = 1024, onQuote = { a, b -> quote = post.text.substring(a, b) })
+                                }
+                            }
+                        }
                     }
                 }
             }
-            rule.onNodeWithText(post.text, useUnmergedTree = true).performTouchInput { longClick(center) }
+            val caption = rule.onNodeWithText(post.text, useUnmergedTree = true)
+            caption.performTouchInput { longClick(center) }
+            rule.runOnIdle { assertTrue(selected.value) }
+            caption.performTouchInput { longClick(center) }
             rule.onNodeWithText(context.getString(R.string.action_copy)).assertIsDisplayed()
             rule.onNodeWithText(context.getString(R.string.quote_selection)).assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("остатки", quote) }
         } finally {
             androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = original
+        }
+    }
+
+    @Test fun boldWordsStandOutInIncomingAndOutgoingMessages() {
+        val graph = AppGraph(context, offline = true)
+        val outgoing = mutableStateOf(false)
+        val word = "Пример"
+        val body = "$word $word"
+        val bold = TdApi.TextEntity(word.length + 1, word.length, TdApi.TextEntityTypeBold())
+        val content = TdApi.MessageText().apply { text = TdApi.FormattedText(body, arrayOf(bold)) }
+        val post = UiMessage(1, 42, false, 3600, body, listOf(bold), content, 0,
+            pending = false, failed = false, edited = false, read = true, service = false,
+            mediaFileId = 0, mediaThumb = null, mediaWidth = 0, mediaHeight = 0)
+        rule.setContent {
+            PixelTheme(graph.appearance.state.value) {
+                CompositionLocalProvider(LocalGraph provides graph) {
+                    MessageBubble(message = post.copy(outgoing = outgoing.value), joinsAbove = false, joinsBelow = false,
+                        files = emptyMap(), onNeedFile = {}, onOpenPhoto = { _, _ -> }, reply = null, replySender = null)
+                }
+            }
+        }
+        for (sent in listOf(false, true)) {
+            rule.runOnIdle { outgoing.value = sent }
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNodeWithText(body, useUnmergedTree = true)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val image = rule.onNodeWithText(body, useUnmergedTree = true).captureToImage().asAndroidBitmap()
+            val background = android.graphics.Color.green(image.getPixel(0, 0))
+            fun ink(offset: Int): Int {
+                val left = layout.getBoundingBox(offset).left.toInt()
+                val right = layout.getBoundingBox(offset + word.lastIndex).right.toInt().coerceAtMost(image.width)
+                return (left until right).sumOf { x ->
+                    (0 until image.height).count { y ->
+                        kotlin.math.abs(android.graphics.Color.green(image.getPixel(x, y)) - background) > 80
+                    }
+                }
+            }
+            capture("bold-message-$sent")
+            assertTrue(ink(bold.offset) > ink(0) * 1.15f)
         }
     }
 

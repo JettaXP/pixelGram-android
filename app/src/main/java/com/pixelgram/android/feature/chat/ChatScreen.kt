@@ -54,6 +54,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.ui.draw.blur
@@ -336,14 +338,13 @@ fun ChatScreen(graph: AppGraph, chatId: Long, navigator: Navigator, topicId: Int
         it.text.isNotBlank() && it.content !is TdApi.MessageRichMessage &&
             chat?.hasProtectedContent == false && chatId !in snapshot.protectedChats
     }?.let { item -> item.parts.firstOrNull { it.text == item.text } ?: item }
-    var selectableId by remember(controller, selectionSource?.id) { mutableStateOf<Long?>(null) }
+    var canSelect by remember(controller, selectionSource?.id) { mutableStateOf(selectionSource?.canBeSaved == true) }
+    val selectableId = selectionSource?.id?.takeIf { canSelect }
     var quoteAllowed by remember(controller, selectionSource?.id) { mutableStateOf(false) }
     LaunchedEffect(controller, selectionSource?.id, ui.channel, ui.canSend) {
         val rights = selectionSource?.let { controller.properties(it) }
         quoteAllowed = chat?.type !is TdApi.ChatTypeSecret && (if (ui.channel) rights?.canBeRepliedInAnotherChat == true else ui.canSend && rights?.canBeReplied == true)
-        if (selectionSource != null && rights?.canBeSaved == true) {
-            selectableId = selectionSource.id
-        }
+        if (rights != null) canSelect = rights.canBeSaved
     }
     val toggleSelected: (UiMessage) -> Unit = { m -> selected = if (selected.any { it.id == m.id }) selected.filterNot { it.id == m.id } else selected + m }
     var dragAnchor by remember { mutableStateOf<Long?>(null) }
@@ -1584,7 +1585,7 @@ internal fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content:
     val density = androidx.compose.ui.platform.LocalDensity.current
     val trigger = with(density) { ReplyTrigger.toPx() }
     val limit = with(density) { ReplyLimit.toPx() }
-    var armed by remember { mutableStateOf(false) }
+    var showCircle by remember { mutableStateOf(false) }
     val progress = (-offset.value / trigger).coerceIn(0f, 1f)
     Box(
         Modifier.pointerInput(trigger, limit) {
@@ -1592,6 +1593,7 @@ internal fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content:
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var total = androidx.compose.ui.geometry.Offset.Zero
                 var active = false
+                var armed = false
                 while (true) {
                     val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -1615,13 +1617,13 @@ internal fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content:
                     val reached = next >= trigger
                     if (reached && !armed) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                     armed = reached
+                    showCircle = reached
                 }
                 if (!active) return@awaitEachGesture
                 if (armed) {
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     reply()
                 }
-                armed = false
                 scope.launch { offset.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 400f)) }
             }
         },
@@ -1632,7 +1634,15 @@ internal fun SwipeToReply(onReply: () -> Unit, enabled: Boolean = true, content:
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Box(Modifier.size(40.dp).graphicsLayer { scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress; alpha = progress }, contentAlignment = Alignment.Center) {
-                    CircularWavyProgressIndicator(progress = { progress }, modifier = Modifier.size(40.dp))
+                    if (showCircle) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            progress = { 1f },
+                            modifier = Modifier.size(40.dp),
+                            gapSize = 0.dp,
+                        )
+                    } else {
+                        CircularWavyProgressIndicator(progress = { progress }, modifier = Modifier.size(40.dp))
+                    }
                     Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -1738,7 +1748,7 @@ internal fun MessageBubble(
             Modifier
                 .fillMaxWidth()
                 .background(selectionTint, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                .onGloballyPositioned { rowBounds = it.boundsInWindow() }
+                .onGloballyPositioned { rowBounds = androidx.compose.ui.geometry.Rect(it.positionInWindow(), it.size.toSize()) }
                 .pointerInput(Unit) {
                     val doubleWindow = minOf(TapDelayMs, viewConfiguration.doubleTapTimeoutMillis)
                     awaitEachGesture {
@@ -1994,6 +2004,11 @@ internal fun MessageBubble(
                         val entities = if (zalgo) emptyList() else message.entities
                         val lastLine = remember(text) { androidx.compose.runtime.mutableFloatStateOf(-1f) }
                         val linkColor = if (kotlin.math.abs(MaterialTheme.colorScheme.primary.luminance() - baseContainer.luminance()) < 0.25f) onContainer else MaterialTheme.colorScheme.primary
+                        val messageStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = prefs.messageFontSize.sp,
+                            lineHeight = (prefs.messageFontSize * 1.3f).sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                        )
                         val inlineMeta = showMeta && !previewBelow
                         TextWithMeta(lastLine.floatValue, showMeta = inlineMeta, modifier = Modifier.layoutId(StretchWidth).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = if (showMeta || previewBelow) 5.dp else 2.dp)) {
                             androidx.compose.animation.Crossfade(text, label = "translation") { shown ->
@@ -2003,7 +2018,7 @@ internal fun MessageBubble(
                                         if (shown == text) entities else emptyList(),
                                         linkColor,
                                         onContainer,
-                                        MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
+                                        messageStyle,
                                         prefs.messageFontSize.toFloat(),
                                         onLastLine = { if (shown == text) lastLine.floatValue = it },
                                     )
@@ -2012,7 +2027,7 @@ internal fun MessageBubble(
                                     Box(Modifier.onGloballyPositioned { textBounds = it.boundsInWindow() }) {
                                         SelectableMessageText(
                                             shown, if (shown == text) entities else emptyList(), linkColor, onContainer,
-                                            MaterialTheme.typography.bodyLarge.copy(fontSize = prefs.messageFontSize.sp, lineHeight = (prefs.messageFontSize * 1.3f).sp, fontWeight = if (message.outgoing) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal),
+                                            messageStyle,
                                             quoteLimit, onQuote.takeIf { shown == message.text },
                                         )
                                     }

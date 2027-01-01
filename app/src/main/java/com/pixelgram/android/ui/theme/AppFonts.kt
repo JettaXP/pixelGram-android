@@ -6,7 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
+import androidx.compose.ui.text.font.AndroidFont
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontLoadingStrategy
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import com.pixelgram.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,15 +42,40 @@ object AppFonts {
 
     fun emojiReady(context: Context, style: String) = style == EmojiSystem || emojiFile(context, style).let { it.isFile && it.length() > 0 }
 
+    private class WeightedFont(
+        val base: Typeface,
+        override val weight: FontWeight,
+    ) : AndroidFont(FontLoadingStrategy.Blocking, Loader, FontVariation.Settings()) {
+        override val style = FontStyle.Normal
+
+        private object Loader : TypefaceLoader {
+            override fun loadBlocking(context: Context, font: AndroidFont): Typeface {
+                val base = (font as WeightedFont).base
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Typeface.create(base, font.weight.weight, false)
+                } else {
+                    Typeface.create(base, if (font.weight >= FontWeight.SemiBold) Typeface.BOLD else Typeface.NORMAL)
+                }
+            }
+
+            override suspend fun awaitLoad(context: Context, font: AndroidFont) = loadBlocking(context, font)
+        }
+    }
+
+    private fun weightedFamily(base: Typeface) = FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { WeightedFont(base, it) }
+    )
+
     fun family(context: Context, font: String, emoji: String): FontFamily {
         val emojiPath = emojiFile(context, emoji).takeIf { emoji != EmojiSystem && it.isFile }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { build(context, font, emojiPath) }.getOrNull()?.let { return FontFamily(androidx.compose.ui.text.font.Typeface(it)) }
+        val bundled = font == GoogleSansKey || font == FlexKey
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && (emojiPath != null || !bundled)) {
+            runCatching { build(context, font, emojiPath) }.getOrNull()?.let { return weightedFamily(it) }
         }
         return when (font) {
             SystemKey -> FontFamily.Default
             FlexKey -> FontFamily(FlexFonts.map { (res, w) -> androidx.compose.ui.text.font.Font(res, androidx.compose.ui.text.font.FontWeight(w)) })
-            else -> FontLibrary.files(context, font).firstOrNull()?.let { runCatching { FontFamily(androidx.compose.ui.text.font.Typeface(Typeface.createFromFile(it))) }.getOrNull() } ?: GoogleSans
+            else -> FontLibrary.files(context, font).firstOrNull()?.let { runCatching { weightedFamily(Typeface.createFromFile(it)) }.getOrNull() } ?: GoogleSans
         }
     }
 
