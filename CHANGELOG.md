@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.405
+
+- Handle the first tap on drawer items while the panel opens.
+- Match the profile playback bar to the track artwork.
+- Remove the snowflake icon from the Snow setting.
+- Show Terminal with the same rounded square preview as other launcher icons.
+
 ## 0.2.402
 
 - Keep the entire forward arrow visible in chat list previews, including Saved Messages.

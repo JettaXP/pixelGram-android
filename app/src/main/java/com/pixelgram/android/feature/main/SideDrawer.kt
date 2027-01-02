@@ -59,7 +59,7 @@ internal fun SideDrawer(
     ModalNavigationDrawer(
         modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
         drawerState = drawerState,
-        gesturesEnabled = gesturesEnabled,
+        gesturesEnabled = gesturesEnabled && !drawerState.isAnimationRunning,
         scrimColor = Color.Transparent,
         drawerContent = {
             Box(Modifier.onSizeChanged { width = it.width }.graphicsLayer {

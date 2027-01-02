@@ -394,7 +394,6 @@ internal fun SnowSettings(settings: AppearanceSettings, update: ((AppearanceSett
         { value -> update { it.copy(snow = value) } },
         if (settings.snow) SegmentPosition.Middle else SegmentPosition.Bottom,
         if (settings.backgroundSnow) null else stringResource(R.string.pixel_snow_sub),
-        Icons.Rounded.AcUnit,
         link = "pg://settings/chats",
     )
     val motion = MaterialTheme.motionScheme

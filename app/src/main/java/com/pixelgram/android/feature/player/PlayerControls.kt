@@ -200,7 +200,15 @@ internal fun PlayPauseMorph(playing: Boolean, size: Dp, tint: Color = LocalConte
 }
 
 @Composable
-internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Modifier = Modifier, playing: Boolean = true, durationMs: Long = 0) {
+internal fun WavySeekBar(
+    fraction: Float,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    playing: Boolean = true,
+    durationMs: Long = 0,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
     val amplitude = remember { Animatable(if (playing) 1f else 0f) }
@@ -289,16 +297,16 @@ internal fun WavySeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Mod
                     px = (px + 1f).coerceAtMost(end)
                     path.lineTo(px, mid + amp * sin((px / wavelength + phase) * 2f * PI.toFloat()))
                 }
-                drawPath(path, colors.primary, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawPath(path, activeColor, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             val rest = x + gap
             if (rest < size.width - stroke / 2) {
-                drawLine(colors.secondaryContainer, Offset(rest, mid), Offset(size.width - stroke / 2, mid), stroke, StrokeCap.Round)
+                drawLine(inactiveColor, Offset(rest, mid), Offset(size.width - stroke / 2, mid), stroke, StrokeCap.Round)
             }
-            drawCircle(colors.primary, stroke / 2, Offset(size.width - stroke / 2, mid))
+            drawCircle(activeColor, stroke / 2, Offset(size.width - stroke / 2, mid))
             val thumb = thumbWidth.toPx()
             drawRoundRect(
-                colors.primary,
+                activeColor,
                 topLeft = Offset(x - thumb / 2, mid - 11.dp.toPx()),
                 size = Size(thumb, 22.dp.toPx()),
                 cornerRadius = CornerRadius(thumb / 2),

@@ -570,6 +570,23 @@ class MessagePreviewTest {
         assertEquals(expected, paint.measureText(text), 0.1f)
     }
 
+    @Test fun profileSeekBarUsesTheProvidedTrackColors() {
+        rule.setContent {
+            com.pixelgram.android.feature.player.WavySeekBar(
+                fraction = .5f,
+                onSeek = {},
+                modifier = Modifier.width(240.dp).testTag("track"),
+                playing = false,
+                activeColor = androidx.compose.ui.graphics.Color.Red,
+                inactiveColor = androidx.compose.ui.graphics.Color.Blue,
+            )
+        }
+        val bitmap = rule.onNodeWithTag("track").captureToImage().asAndroidBitmap()
+        assertEquals(android.graphics.Color.RED, bitmap.getPixel(bitmap.width / 4, bitmap.height / 2))
+        assertEquals(android.graphics.Color.RED, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+        assertEquals(android.graphics.Color.BLUE, bitmap.getPixel(3 * bitmap.width / 4, bitmap.height / 2))
+    }
+
     @Test fun seasonalDrawerKeepsActions() {
         val graph = AppGraph(context, offline = true)
         var picked: com.pixelgram.android.settings.DrawerEntry? = null
@@ -676,7 +693,7 @@ class MessagePreviewTest {
                 moveTo(percentOffset(0.65f, 0.45f), 160)
             }
             rule.mainClock.advanceTimeBy(180)
-            item(R.string.pixel_chats).assertIsDisplayed()
+            item(R.string.pixel_chats_sub).assertIsDisplayed()
             item(R.string.font_title).assertIsDisplayed()
         }
         drag()
@@ -684,11 +701,11 @@ class MessagePreviewTest {
         rule.onRoot().performTouchInput { moveTo(percentOffset(0.16f, 0.45f), 250); up() }
         rule.mainClock.advanceTimeBy(1000)
         item(R.string.font_title).assertIsDisplayed()
-        item(R.string.pixel_chats).assertDoesNotExist()
+        item(R.string.pixel_chats_sub).assertDoesNotExist()
         drag()
         rule.onRoot().performTouchInput { up() }
         rule.mainClock.advanceTimeBy(1000)
-        item(R.string.pixel_chats).assertIsDisplayed()
+        item(R.string.pixel_chats_sub).assertIsDisplayed()
         item(R.string.font_title).assertDoesNotExist()
     }
 

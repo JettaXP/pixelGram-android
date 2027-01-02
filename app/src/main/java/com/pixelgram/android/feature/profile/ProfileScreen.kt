@@ -794,6 +794,8 @@ private fun ProfileMusicCard(audio: TdApi.Audio, onOpen: () -> Unit, onPlay: () 
                         modifier = Modifier.fillMaxWidth(),
                         playing = playing,
                         durationMs = music.duration,
+                        activeColor = content,
+                        inactiveColor = content.copy(alpha = 0.28f),
                     )
                 }
             }
