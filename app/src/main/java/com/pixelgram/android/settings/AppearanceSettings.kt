@@ -163,6 +163,7 @@ data class AppearanceSettings(
     val aiProviders: String = "OpenAI;https://api.openai.com/v1|Gemini;https://generativelanguage.googleapis.com/v1beta/openai|Groq;https://api.groq.com/openai/v1|OpenRouter;https://openrouter.ai/api/v1|Mistral;https://api.mistral.ai/v1|DeepSeek;https://api.deepseek.com/v1|xAI;https://api.x.ai/v1|Together;https://api.together.xyz/v1",
     val aiModel: String = "",
     val aiApiKey: String = "",
+    val aiProviderKeys: String = "",
     val aiPrompt: String = "",
     val aiTarget: String = "",
     val showBottomBar: Boolean = true,
@@ -276,6 +277,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         val K_aiProviders = stringPreferencesKey("ai_providers")
         val K_aiModel = stringPreferencesKey("ai_model")
         val K_aiApiKey = stringPreferencesKey("ai_api_key")
+        val K_aiProviderKeys = stringPreferencesKey("ai_provider_keys")
         val K_aiPrompt = stringPreferencesKey("ai_prompt")
         val K_aiTarget = stringPreferencesKey("ai_target")
         val K_channelButton = stringPreferencesKey("channel_button")
@@ -315,7 +317,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
     }
 
     suspend fun exportValues(): Map<String, String> =
-        context.store.data.first().asMap().filterKeys { it != Keys.CustomPack }.mapKeys { it.key.name }.mapValues { it.value.toString() }
+        context.store.data.first().asMap().filterKeys { it != Keys.CustomPack && it != Keys.K_aiProviderKeys }.mapKeys { it.key.name }.mapValues { it.value.toString() }
 
     suspend fun importValues(values: Map<String, String>): Boolean {
         var applied = 0
@@ -461,6 +463,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
         aiProviders = p[Keys.K_aiProviders] ?: "OpenAI;https://api.openai.com/v1|Gemini;https://generativelanguage.googleapis.com/v1beta/openai|Groq;https://api.groq.com/openai/v1|OpenRouter;https://openrouter.ai/api/v1|Mistral;https://api.mistral.ai/v1|DeepSeek;https://api.deepseek.com/v1|xAI;https://api.x.ai/v1|Together;https://api.together.xyz/v1",
         aiModel = p[Keys.K_aiModel] ?: "",
         aiApiKey = p[Keys.K_aiApiKey] ?: "",
+        aiProviderKeys = p[Keys.K_aiProviderKeys] ?: "",
         aiPrompt = p[Keys.K_aiPrompt] ?: "",
         aiTarget = p[Keys.K_aiTarget] ?: "",
         channelButton = p[Keys.K_channelButton] ?: "notifications",
@@ -583,6 +586,7 @@ class AppearanceStore(private val context: Context, private val scope: Coroutine
                 p[Keys.K_aiProviders] = next.aiProviders
                 p[Keys.K_aiModel] = next.aiModel
                 p[Keys.K_aiApiKey] = next.aiApiKey
+                p[Keys.K_aiProviderKeys] = next.aiProviderKeys
                 p[Keys.K_aiPrompt] = next.aiPrompt
                 p[Keys.K_aiTarget] = next.aiTarget
                 p[Keys.K_channelButton] = next.channelButton

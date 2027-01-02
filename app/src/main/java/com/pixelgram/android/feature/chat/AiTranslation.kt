@@ -36,6 +36,13 @@ object AiTranslation {
     fun baseUrl(raw: String, provider: String): String? =
         providers(raw).firstOrNull { it.first == provider }?.second
 
+    fun selectProvider(settings: AppearanceSettings, provider: String): AppearanceSettings {
+        if (provider == settings.aiProvider) return settings
+        val keys = runCatching { JSONObject(settings.aiProviderKeys) }.getOrDefault(JSONObject())
+        keys.put(settings.aiProvider, settings.aiApiKey)
+        return settings.copy(aiProvider = provider, aiApiKey = keys.optString(provider), aiProviderKeys = keys.toString())
+    }
+
     fun targetLanguage(settings: AppearanceSettings, appLanguage: String): String =
         settings.aiTarget.ifBlank { appLanguage.ifBlank { "English" } }
 
