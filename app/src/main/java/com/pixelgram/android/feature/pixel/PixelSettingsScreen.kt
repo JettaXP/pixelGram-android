@@ -1619,7 +1619,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                         providers.forEachIndexed { index, (name, _) ->
                             androidx.compose.material3.FilterChip(
                                 selected = settings.aiProvider == name,
-                                onClick = { update { it.copy(aiProvider = name) } },
+                                onClick = { update { com.pixelgram.android.feature.chat.AiTranslation.selectProvider(it, name) } },
                                 label = { Text(name, maxLines = 1) },
                             )
                         }
@@ -1647,7 +1647,7 @@ internal fun TranslationPage(settings: AppearanceSettings, open: (androidx.navig
                                 Button(onClick = {
                                     if (name.isNotBlank() && url.isNotBlank()) {
                                         val entry = "$name;${url.trim()}"
-                                        update { it.copy(aiProviders = (if (settings.aiProviders.isBlank()) entry else settings.aiProviders + "|" + entry), aiProvider = name) }
+                                        update { com.pixelgram.android.feature.chat.AiTranslation.selectProvider(it.copy(aiProviders = (if (settings.aiProviders.isBlank()) entry else settings.aiProviders + "|" + entry)), name) }
                                     }
                                     addService = false
                                 }) { Text(stringResource(R.string.action_done)) }
